@@ -66,7 +66,7 @@ public:
 
 	// Create a new streaming image
 	// Thread-safe
-	Error loadNewImage(ResourceFilename filename, U32 resourceUuid, Bool async, U32& arrayIndex, StreamingImage*& img);
+	Error loadNewImage(CString filepath, U32 resourceUuid, Bool async, U32& arrayIndex, StreamingImage*& img);
 
 	// Free a streaming image
 	// Thread-safe

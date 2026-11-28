@@ -416,13 +416,13 @@ MeshComponent::~MeshComponent()
 	PrimitivesGeometryCache::getSingleton().removeUser(geometry);
 }
 
-MeshComponent& MeshComponent::setMeshFilename(CString fname)
+MeshComponent& MeshComponent::setMeshFilepath(CString filepath)
 {
 	MeshResourcePtr newRsrc;
-	const Error err = ResourceManager::getSingleton().loadResource(fname, newRsrc);
+	const Error err = ResourceManager::getSingleton().loadResource(filepath, newRsrc);
 	if(err)
 	{
-		ANKI_SCENE_LOGE("Failed to load resource: {}", fname);
+		ANKI_SCENE_LOGE("Failed to load resource: {}", filepath);
 	}
 	else
 	{
@@ -433,9 +433,9 @@ MeshComponent& MeshComponent::setMeshFilename(CString fname)
 	return *this;
 }
 
-CString MeshComponent::getMeshFilename() const
+CString MeshComponent::getMeshFilepath() const
 {
-	return (m_resource) ? m_resource->getFilename() : "*Error*";
+	return (m_resource) ? m_resource->getFilepath() : "*Error*";
 }
 
 Bool MeshComponent::isValid() const

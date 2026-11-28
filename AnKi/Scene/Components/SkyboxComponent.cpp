@@ -11,12 +11,12 @@
 
 namespace anki {
 
-SkyboxComponent& SkyboxComponent::setSkyImageFilename(CString filename)
+SkyboxComponent& SkyboxComponent::setSkyImageFilepath(CString filepath)
 {
 	ImageResourcePtr img;
-	if(ResourceManager::getSingleton().loadResource(filename, img))
+	if(ResourceManager::getSingleton().loadResource(filepath, img))
 	{
-		ANKI_SCENE_LOGE("Setting skybox image failed: {}", filename);
+		ANKI_SCENE_LOGE("Setting skybox image failed: {}", filepath);
 	}
 	else
 	{

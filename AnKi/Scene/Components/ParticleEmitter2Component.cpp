@@ -166,13 +166,13 @@ ParticleEmitter2Component::~ParticleEmitter2Component()
 	ParticleEmitterQuadGeometry::getSingleton().removeUser();
 }
 
-ParticleEmitter2Component& ParticleEmitter2Component::setParticleEmitterFilename(CString fname)
+ParticleEmitter2Component& ParticleEmitter2Component::setParticleEmitterFilepath(CString filepath)
 {
 	ParticleEmitterResource2Ptr newRsrc;
-	const Error err = ResourceManager::getSingleton().loadResource(fname, newRsrc);
+	const Error err = ResourceManager::getSingleton().loadResource(filepath, newRsrc);
 	if(err)
 	{
-		ANKI_SCENE_LOGE("Failed to load resource: {}", fname);
+		ANKI_SCENE_LOGE("Failed to load resource: {}", filepath);
 	}
 	else
 	{
@@ -183,11 +183,11 @@ ParticleEmitter2Component& ParticleEmitter2Component::setParticleEmitterFilename
 	return *this;
 }
 
-CString ParticleEmitter2Component::getParticleEmitterFilename() const
+CString ParticleEmitter2Component::getParticleEmitterFilepath() const
 {
 	if(m_resource)
 	{
-		return m_resource->getFilename();
+		return m_resource->getFilepath();
 	}
 	else
 	{
@@ -241,11 +241,11 @@ void ParticleEmitter2Component::update(SceneComponentUpdateInfo& info, Bool& upd
 	if(info.m_checkForResourceUpdates && m_resource->isObsolete()) [[unlikely]]
 	{
 		ANKI_SCENE_LOGV("Particle emitter resource is obsolete. Will reload it");
-		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> fname(info.m_framePool);
-		fname = m_resource->getFilename();
+		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> filepath(info.m_framePool);
+		filepath = m_resource->getFilepath();
 		ParticleEmitterResource2Ptr oldVersion = m_resource;
 		m_resource.reset(nullptr);
-		if(ResourceManager::getSingleton().loadResource(fname, m_resource))
+		if(ResourceManager::getSingleton().loadResource(filepath, m_resource))
 		{
 			ANKI_SCENE_LOGE("Can't update the particle resource. Ignoring the load");
 			m_resource = oldVersion;

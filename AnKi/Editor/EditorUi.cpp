@@ -157,8 +157,8 @@ void EditorUi::draw(UiCanvas& canvas)
 
 	if(!m_font)
 	{
-		const Array<CString, 2> fnames = {"EngineAssets/UbuntuRegular.ttf", "EngineAssets/Editor/materialdesignicons-webfont.ttf"};
-		m_font = canvas.addFonts(fnames);
+		const Array<CString, 2> filepaths = {"EngineAssets/UbuntuRegular.ttf", "EngineAssets/Editor/materialdesignicons-webfont.ttf"};
+		m_font = canvas.addFonts(filepaths);
 	}
 
 	if(!m_monospaceFont)
@@ -1385,7 +1385,7 @@ void EditorUi::saveScenes(Bool onlyActive)
 		Scene& activeScene = SceneGraph::getSingleton().getActiveScene();
 
 		ImGui::BeginDisabled(!activeScene.canBeSaved());
-		if(SceneGraph::getSingleton().saveScene(activeScene.getFilepath(), activeScene))
+		if(SceneGraph::getSingleton().saveScene(activeScene))
 		{
 			ANKI_EDITOR_LOGE("Failed to save scene");
 		}
@@ -1400,7 +1400,7 @@ void EditorUi::saveScenes(Bool onlyActive)
 		SceneGraph::getSingleton().visitScenes([&](Scene& scene) {
 			if(scene.canBeSaved())
 			{
-				if(SceneGraph::getSingleton().saveScene(scene.getFilepath(), scene))
+				if(SceneGraph::getSingleton().saveScene(scene))
 				{
 					ANKI_EDITOR_LOGE("Failed to save scene");
 				}

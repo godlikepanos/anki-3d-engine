@@ -76,7 +76,7 @@ public:
 		return U32(shader - m_shaders.getBegin());
 	}
 
-	void addGroup(CString filename, U64 mutationHash, U32 rayGen, U32 miss, U32 chit, U32 ahit)
+	void addGroup(CString filepath, U64 mutationHash, U32 rayGen, U32 miss, U32 chit, U32 ahit)
 	{
 		ResourceDynamicArray<ShaderGroup>* groupArray = nullptr;
 		RayTracingShaderGroupType groupType;
@@ -116,7 +116,7 @@ public:
 			pgroup->m_ahit = ahit;
 		}
 
-		const U64 groupHash = ShaderProgramRaytracingLibrary::generateShaderGroupGroupHash(filename, mutationHash, groupType);
+		const U64 groupHash = ShaderProgramRaytracingLibrary::generateShaderGroupGroupHash(filepath, mutationHash, groupType);
 #if ANKI_ASSERTIONS_ENABLED
 		for(U64 hash : pgroup->m_groupHashes)
 		{
@@ -128,11 +128,11 @@ public:
 	}
 };
 
-U64 ShaderProgramRaytracingLibrary::generateShaderGroupGroupHash(CString resourceFilename, U64 mutationHash, RayTracingShaderGroupType groupType)
+U64 ShaderProgramRaytracingLibrary::generateShaderGroupGroupHash(CString resourceFilepath, U64 mutationHash, RayTracingShaderGroupType groupType)
 {
-	ANKI_ASSERT(resourceFilename.getLength() > 0);
+	ANKI_ASSERT(resourceFilepath.getLength() > 0);
 	ANKI_ASSERT(groupType < RayTracingShaderGroupType::kCount);
-	const String basename = getFilename(resourceFilename);
+	const String basename = getFilename(resourceFilepath);
 	U64 hash = appendHash(basename.cstr(), basename.getLength(), mutationHash);
 	hash = appendHash(&groupType, sizeof(groupType), hash);
 	return hash;
@@ -163,9 +163,9 @@ Error ShaderProgramResourceSystem::createRayTracingPrograms(ResourceDynamicArray
 	ResourceDynamicArray<Lib> libs;
 
 	Error err = Error::kNone;
-	ResourceFilesystem::getSingleton().iterateAllFilenames([&](CString filename) {
+	ResourceFilesystem::getSingleton().iterateAllFilepaths([&](CString filepath) {
 		// Check file extension
-		const String extension = getFileExtension(filename);
+		const String extension = getFileExtension(filepath);
 		const Char binExtension[] = "ankiprogbin";
 		if(extension.getLength() != sizeof(binExtension) - 1 || extension != binExtension)
 		{
@@ -174,7 +174,7 @@ Error ShaderProgramResourceSystem::createRayTracingPrograms(ResourceDynamicArray
 
 		// Get the binary
 		ResourceFilePtr file;
-		if((err = ResourceFilesystem::getSingleton().openFile(filename, file)))
+		if((err = ResourceFilesystem::getSingleton().openFile(filepath, file)))
 		{
 			return FunctorContinue::kStop;
 		}
@@ -201,7 +201,7 @@ Error ShaderProgramResourceSystem::createRayTracingPrograms(ResourceDynamicArray
 		}
 
 		// Create the program name
-		const String progName = getFilename(filename);
+		const String progName = getFilename(filepath);
 
 		for(const ShaderBinaryTechnique& technique : binary->m_techniques)
 		{
@@ -255,7 +255,7 @@ Error ShaderProgramResourceSystem::createRayTracingPrograms(ResourceDynamicArray
 					const U32 codeBlockIndex = variant.m_techniqueCodeBlocks[techniqueIdx].m_codeBlockIndices[ShaderType::kRayGen];
 					const U32 shaderIdx = lib->addShader(binary->m_codeBlocks[codeBlockIndex], progName, ShaderType::kRayGen);
 
-					lib->addGroup(filename, mutation.m_hash, shaderIdx, kMaxU32, kMaxU32, kMaxU32);
+					lib->addGroup(filepath, mutation.m_hash, shaderIdx, kMaxU32, kMaxU32, kMaxU32);
 				}
 			}
 
@@ -283,7 +283,7 @@ Error ShaderProgramResourceSystem::createRayTracingPrograms(ResourceDynamicArray
 					ANKI_ASSERT(codeBlockIndex < kMaxU32);
 					const U32 shaderIdx = lib->addShader(binary->m_codeBlocks[codeBlockIndex], progName, ShaderType::kMiss);
 
-					lib->addGroup(filename, mutation.m_hash, kMaxU32, shaderIdx, kMaxU32, kMaxU32);
+					lib->addGroup(filepath, mutation.m_hash, kMaxU32, shaderIdx, kMaxU32, kMaxU32);
 				}
 			}
 
@@ -325,13 +325,13 @@ Error ShaderProgramResourceSystem::createRayTracingPrograms(ResourceDynamicArray
 												  ? lib->addShader(binary->m_codeBlocks[chitCodeBlockIndex], progName, ShaderType::kClosestHit)
 												  : kMaxU32;
 
-					lib->addGroup(filename, mutation.m_hash, kMaxU32, kMaxU32, chitShaderIdx, ahitShaderIdx);
+					lib->addGroup(filepath, mutation.m_hash, kMaxU32, kMaxU32, chitShaderIdx, ahitShaderIdx);
 				}
 			}
 		} // iterate techniques
 
 		return FunctorContinue::kContinue;
-	}); // For all RT filenames
+	}); // For all RT filepaths
 	ANKI_CHECK(err);
 
 	// Create the libraries. The value that goes to the m_resourceHashToShaderGroupHandleIndex hashmap is the index of the shader handle inside the

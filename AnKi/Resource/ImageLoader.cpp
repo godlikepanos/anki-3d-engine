@@ -436,40 +436,40 @@ Error ImageLoader::loadStb(Bool isFloat, FileInterface& fs, U32& width, U32& hei
 	return Error::kNone;
 }
 
-Error ImageLoader::loadHeaderFromResourceFile(CString filename, U32 maxSurfaceOrVolumeDimension)
+Error ImageLoader::loadHeaderFromResourceFile(CString filepath, U32 maxSurfaceOrVolumeDimension)
 {
-	ANKI_CHECK(ResourceFilesystem::getSingleton().openFile(filename, m_rsrcFile));
+	ANKI_CHECK(ResourceFilesystem::getSingleton().openFile(filepath, m_rsrcFile));
 	RsrcFile file(m_rsrcFile.get());
 	m_maxSurfaceOrVolumeDimension = maxSurfaceOrVolumeDimension;
 
-	const Error err = loadHeaderInternal(file, filename);
+	const Error err = loadHeaderInternal(file, filepath);
 	if(err)
 	{
-		ANKI_RESOURCE_LOGE("Failed to read image: {}", filename);
+		ANKI_RESOURCE_LOGE("Failed to read image: {}", filepath);
 	}
 
 	return err;
 }
 
-Error ImageLoader::loadHeaderFromSystemFile(CString filename, U32 maxSurfaceOrVolumeDimension)
+Error ImageLoader::loadHeaderFromSystemFile(CString filepath, U32 maxSurfaceOrVolumeDimension)
 {
-	ANKI_CHECK(m_systemFile.open(filename, FileOpenFlag::kRead | FileOpenFlag::kBinary));
+	ANKI_CHECK(m_systemFile.open(filepath, FileOpenFlag::kRead | FileOpenFlag::kBinary));
 	SystemFile file(m_systemFile);
 	m_maxSurfaceOrVolumeDimension = maxSurfaceOrVolumeDimension;
 
-	const Error err = loadHeaderInternal(file, filename);
+	const Error err = loadHeaderInternal(file, filepath);
 	if(err)
 	{
-		ANKI_RESOURCE_LOGE("Failed to read image: {}", filename);
+		ANKI_RESOURCE_LOGE("Failed to read image: {}", filepath);
 	}
 
 	return err;
 }
 
-Error ImageLoader::loadHeaderInternal(FileInterface& file, const CString& filename)
+Error ImageLoader::loadHeaderInternal(FileInterface& file, const CString& filepath)
 {
 	// get the extension
-	const String ext = getFileExtension(filename);
+	const String ext = getFileExtension(filepath);
 
 	if(ext.isEmpty())
 	{

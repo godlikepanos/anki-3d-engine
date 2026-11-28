@@ -569,22 +569,22 @@ Error UiCanvas::init(UVec2 size)
 	return Error::kNone;
 }
 
-ImFont* UiCanvas::addFont(CString fname)
+ImFont* UiCanvas::addFont(CString filepath)
 {
-	Array<CString, 1> fnames = {fname};
-	return addFonts(fnames);
+	Array<CString, 1> filepaths = {filepath};
+	return addFonts(filepaths);
 }
 
-ImFont* UiCanvas::addFonts(ConstWeakArray<CString> fnames)
+ImFont* UiCanvas::addFonts(ConstWeakArray<CString> filepaths)
 {
-	ANKI_ASSERT(fnames.getSize() > 0);
+	ANKI_ASSERT(filepaths.getSize() > 0);
 	ANKI_ASSERT(GImGui);
 	ImFont* font = nullptr;
 
-	U64 hash = fnames[0].computeHash();
-	for(U32 i = 1; i < fnames.getSize(); ++i)
+	U64 hash = filepaths[0].computeHash();
+	for(U32 i = 1; i < filepaths.getSize(); ++i)
 	{
-		hash = appendHash(fnames[i].getBegin(), fnames[i].getLength(), hash);
+		hash = appendHash(filepaths[i].getBegin(), filepaths[i].getLength(), hash);
 	}
 
 	auto it = m_fontCache.find(hash);
@@ -595,18 +595,18 @@ ImFont* UiCanvas::addFonts(ConstWeakArray<CString> fnames)
 	else
 	{
 		UiDynamicArray<GenericResourcePtr> resources;
-		resources.resize(fnames.getSize());
+		resources.resize(filepaths.getSize());
 
-		for(U32 i = 0; i < fnames.getSize(); ++i)
+		for(U32 i = 0; i < filepaths.getSize(); ++i)
 		{
-			if(ResourceManager::getSingleton().loadResource(fnames[i], resources[i]))
+			if(ResourceManager::getSingleton().loadResource(filepaths[i], resources[i]))
 			{
 				ANKI_UI_LOGE("Failed to add font. Will use the default one");
 				return m_defaultFont;
 			}
 		}
 
-		for(U32 i = 0; i < fnames.getSize(); ++i)
+		for(U32 i = 0; i < filepaths.getSize(); ++i)
 		{
 			ConstWeakArray<U8> data = resources[i]->getData();
 

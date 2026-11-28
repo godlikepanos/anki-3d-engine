@@ -19,7 +19,7 @@ constexpr ImU32 kTwistRangeColor = IM_COL32(255, 0, 255, 255);
 void SkeletonEditorUi::open(const SkeletonResource& resource)
 {
 	m_open = true;
-	m_filepath = resource.getFilename();
+	m_diskFilepath = ResourceFilesystem::getSingleton().getDiskFilepath(resource.getFilepath());
 	resetView();
 	initCache(resource);
 }
@@ -536,10 +536,8 @@ void SkeletonEditorUi::initCache(const SkeletonResource& resource)
 
 Error SkeletonEditorUi::saveCache()
 {
-	const ResourceString diskFilepath = ResourceFilesystem::getSingleton().getDiskFilepath(m_filepath);
-
 	File file;
-	ANKI_CHECK(file.open(diskFilepath, FileOpenFlag::kWrite));
+	ANKI_CHECK(file.open(m_diskFilepath, FileOpenFlag::kWrite));
 
 	auto writeMatrix = [&](const Char* attribName, const Mat3x4& m) -> Error {
 		ANKI_CHECK(file.writeTextf("\t\t\t{}=\"", attribName));

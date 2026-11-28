@@ -187,15 +187,15 @@ public:
 class MaterialResource : public ResourceObject
 {
 public:
-	MaterialResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kMaterialResource)
+	MaterialResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kMaterialResource)
 	{
 	}
 
 	~MaterialResource();
 
 	// Load a material file
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	Bool castsShadow() const
 	{

@@ -33,7 +33,7 @@ public:
 
 	void onKilled(Second prevUpdateTime, Second crntTime) override;
 
-	ScriptEvent& setScriptResourceFilename(CString fname);
+	ScriptEvent& setScriptResourceFilepath(CString filepath);
 
 	ScriptEvent& setScriptText(CString text);
 

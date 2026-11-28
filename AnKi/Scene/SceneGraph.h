@@ -12,6 +12,7 @@
 #include <AnKi/Util/BlockArray.h>
 #include <AnKi/Resource/Common.h>
 #include <AnKi/Util/CVarSet.h>
+#include <AnKi/Util/Optional.h>
 #include <AnKi/Core/Common.h>
 
 namespace anki {
@@ -87,12 +88,6 @@ public:
 		return m_nodes.getSize() == 0;
 	}
 
-	// Get the filename associated with that scene. Mainly used by the editor
-	CString getFilepath() const
-	{
-		return m_filepath;
-	}
-
 	ANKI_INTERNAL U32 getNewNodeUuid() const
 	{
 		return m_nodesUuid.fetchAdd(1);
@@ -129,7 +124,7 @@ private:
 	static inline Atomic<U32> m_scenesUuid = {1};
 	U32 m_sceneUuid = 0;
 
-	SceneString m_filepath;
+	SceneString m_diskFilepath;
 
 	U8 m_arrayIndex = kMaxU8; // Index in SceneGraph::m_scenes
 
@@ -203,7 +198,8 @@ public:
 		return m_scenes[m_activeSceneIndex];
 	}
 
-	Error saveScene(CString filename, Scene& scene);
+	// Save the scene to its original file or override the file to save it
+	Error saveScene(Scene& scene, Optional<CString> overrideSaveFilepath = kNullOptional);
 
 	Error loadScene(CString filepath, Scene*& scene);
 

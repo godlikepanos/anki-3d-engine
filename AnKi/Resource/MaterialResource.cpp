@@ -53,11 +53,11 @@ const MaterialVariable* MaterialResource::tryFindVariableInternal(CString name) 
 	return nullptr;
 }
 
-Error MaterialResource::load(const ResourceFilename& filename, Bool async)
+Error MaterialResource::load(CString filepath, Bool async)
 {
 	ResourceXmlDocument doc;
 	XmlElement el;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 
 	// <material>
 	XmlElement rootEl;
@@ -112,10 +112,10 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 	CString shaderName;
 	ANKI_CHECK(shaderProgramEl.getAttributeText("name", shaderName));
 
-	ResourceString fname;
-	fname.format("ShaderBinaries/{}.ankiprogbin", shaderName);
+	ResourceString filepath;
+	filepath.format("ShaderBinaries/{}.ankiprogbin", shaderName);
 
-	ANKI_CHECK(ResourceManager::getSingleton().loadResource(fname, m_prog, async));
+	ANKI_CHECK(ResourceManager::getSingleton().loadResource(filepath, m_prog, async));
 
 	// Find present techniques
 	for(const ShaderBinaryTechnique& t : m_prog->getBinary().m_techniques)
@@ -597,7 +597,7 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 
 	if(!progVariant)
 	{
-		ANKI_RESOURCE_LOGF("Fetched skipped mutation on program {}", getFilename());
+		ANKI_RESOURCE_LOGF("Fetched skipped mutation on program {}", getFilepath());
 	}
 
 	variant.m_prog.reset(&progVariant->getProgram());

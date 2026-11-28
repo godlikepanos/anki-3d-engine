@@ -34,11 +34,11 @@ public:
 	~ScriptComponent();
 
 	// Initialize using a script resource. Calling this will remove what was set with setScriptText()
-	ScriptComponent& setScriptResourceFilename(CString fname);
+	ScriptComponent& setScriptResourceFilepath(CString filepath);
 
-	CString getScriptResourceFilename() const;
+	CString getScriptResourceFilepath() const;
 
-	// Initialize using plain LUA text. Calling this will remove what was set with setScriptResourceFilename()
+	// Initialize using plain LUA text. Calling this will remove what was set with setScriptResourceFilepath()
 	ScriptComponent& setScriptText(CString text);
 
 	CString getScriptText() const;

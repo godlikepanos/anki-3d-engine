@@ -117,13 +117,13 @@ Bool EditorUiBase::textEditorWindow(CString windowTitle, Bool* pOpen, ImFont* te
 	return save;
 }
 
-DynamicArray<CString> EditorUiBase::gatherResourceFilenames(CString filenameContains)
+DynamicArray<CString> EditorUiBase::gatherResourceFilepaths(CString filepathContains)
 {
 	DynamicArray<CString> out;
-	ResourceFilesystem::getSingleton().iterateAllFilenames([&](CString fname) {
-		if(fname.find(filenameContains) != CString::kNpos)
+	ResourceFilesystem::getSingleton().iterateAllFilepaths([&](CString filepath) {
+		if(filepath.find(filepathContains) != CString::kNpos)
 		{
-			out.emplaceBack(fname);
+			out.emplaceBack(filepath);
 		}
 
 		return FunctorContinue::kContinue;

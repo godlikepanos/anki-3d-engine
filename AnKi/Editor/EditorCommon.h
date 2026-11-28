@@ -24,13 +24,13 @@ protected:
 	static constexpr U32 kMaxTextInputLen = 256;
 
 	// Drag and drop identifiers
-	static constexpr const Char* kMeshAssetDragDropPayload = "AnKiMeshRsrcFilename";
-	static constexpr const Char* kTextureAssetDragDropPayload = "AnKiTextureRsrcFilename";
-	static constexpr const Char* kMaterialAssetDragDropPayload = "AnKiMaterialRsrcFilename";
-	static constexpr const Char* kScriptAssetDragDropPayload = "AnKiScriptRsrcFilename";
-	static constexpr const Char* kParticleEmitterAssetDragDropPayload = "AnKiPartEmitterRsrcFilename";
-	static constexpr const Char* kAnimationAssetDragDropPayload = "AnKiAnimRsrcFilename";
-	static constexpr const Char* kSkeletonAssetDragDropPayload = "AnKiSkelRsrcFilename";
+	static constexpr const Char* kMeshAssetDragDropPayload = "AnKiMeshRsrcFilepath";
+	static constexpr const Char* kTextureAssetDragDropPayload = "AnKiTextureRsrcFilepath";
+	static constexpr const Char* kMaterialAssetDragDropPayload = "AnKiMaterialRsrcFilepath";
+	static constexpr const Char* kScriptAssetDragDropPayload = "AnKiScriptRsrcFilepath";
+	static constexpr const Char* kParticleEmitterAssetDragDropPayload = "AnKiPartEmitterRsrcFilepath";
+	static constexpr const Char* kAnimationAssetDragDropPayload = "AnKiAnimRsrcFilepath";
+	static constexpr const Char* kSkeletonAssetDragDropPayload = "AnKiSkelRsrcFilepath";
 
 	static constexpr Array<const Char*, U32(SceneComponentType::kCount)> kSceneComponentIcons = {
 #define ANKI_DEFINE_SCENE_COMPONENT(name, weight, sceneNodeCanHaveMany, icon, serializable, canBeDeleted) ICON_MDI_##icon,
@@ -105,8 +105,8 @@ end
 	// Returns true if the save button is pressed and the inout text has changed
 	static Bool textEditorWindow(CString windowTitle, Bool* pOpen, ImFont* textFont, String& inout);
 
-	// Iterate all resource filenames and gather the filenames
-	static DynamicArray<CString> gatherResourceFilenames(CString filenameContains);
+	// Iterate all resource filepaths and gather the filepaths
+	static DynamicArray<CString> gatherResourceFilepaths(CString filepathContains);
 
 	// Draw a filter textbox
 	static void drawfilteredText(ImGuiTextFilter& filter);

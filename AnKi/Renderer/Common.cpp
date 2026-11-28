@@ -118,7 +118,7 @@ void RendererShaderProgram::refresh()
 
 	if(isObsolete) [[unlikely]]
 	{
-		const RendererString filepath = m_resource->getFilename();
+		const RendererString filepath = m_resource->getFilepath();
 
 		ANKI_R_LOGI("Will refresh shader from: {}", filepath);
 

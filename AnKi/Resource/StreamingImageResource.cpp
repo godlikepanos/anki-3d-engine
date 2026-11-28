@@ -13,9 +13,9 @@ StreamingImageResource::~StreamingImageResource()
 	StreamingImageResourceManager::getSingleton().freeImage(m_image);
 }
 
-Error StreamingImageResource::load(const ResourceFilename& filename, Bool async)
+Error StreamingImageResource::load(CString filepath, Bool async)
 {
-	return StreamingImageResourceManager::getSingleton().loadNewImage(filename, getUuid(), async, m_imageDescIdx, m_image);
+	return StreamingImageResourceManager::getSingleton().loadNewImage(filepath, getUuid(), async, m_imageDescIdx, m_image);
 }
 
 Vec4 StreamingImageResource::getAverageColor() const

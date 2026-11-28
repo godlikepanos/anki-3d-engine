@@ -177,7 +177,7 @@ void SceneGraph::createDefaultScene()
 	MeshComponent* meshc = renderable->newComponent<MeshComponent>();
 	meshc->setMeshComponentType(MeshComponentType::kPrimitive);
 	MaterialComponent* mtlc = renderable->newComponent<MaterialComponent>();
-	mtlc->setMaterialFilename("EngineAssets/Default.ankimtl");
+	mtlc->setMaterialFilepath("EngineAssets/Default.ankimtl");
 
 	scene->m_immutable = true;
 	scene->m_canDelete = false;
@@ -650,7 +650,7 @@ void SceneGraph::serializeSerializableNodes(SceneSerializer& serializer, SceneNo
 	}
 }
 
-Error SceneGraph::saveScene(CString filename, Scene& scene)
+Error SceneGraph::saveScene(Scene& scene, Optional<CString> overrideSaveFilepath)
 {
 	// How it works:
 	// - Writes a header
@@ -674,10 +674,13 @@ Error SceneGraph::saveScene(CString filename, Scene& scene)
 
 	const U64 begin = HighRezTimer::getCurrentTimeUs();
 
-	ANKI_SCENE_LOGI("Saving scene: {}", filename);
+	const CString saveFilepath = (overrideSaveFilepath) ? *overrideSaveFilepath : scene.m_diskFilepath.toCString();
+	ANKI_ASSERT(!saveFilepath.isEmpty());
+
+	ANKI_SCENE_LOGI("Saving scene: {}", saveFilepath);
 
 	File file;
-	ANKI_CHECK(file.open(filename, FileOpenFlag::kWrite));
+	ANKI_CHECK(file.open(saveFilepath, FileOpenFlag::kWrite));
 
 	TextSceneSerializer serializer(&file);
 
@@ -800,8 +803,6 @@ Error SceneGraph::loadScene(CString filepath, Scene*& scene)
 		ANKI_CHECK(ResourceManager::getSingleton().loadResource(filepath, script));
 		ANKI_CHECK(ScriptManager::getSingleton().evalString(script->getSource()));
 
-		scene->m_filepath = filepath;
-
 		ANKI_SCENE_LOGI("Loading scene finished. {:f}ms", F64(HighRezTimer::getCurrentTimeUs() - begin) / 1000.0);
 		setActiveScene(&m_scenes[oldActiveScene]);
 
@@ -832,7 +833,9 @@ Error SceneGraph::loadScene(CString filepath, Scene*& scene)
 	serializer.setBinaryVersion(version);
 
 	ANKI_CHECK(newEmptyScene(getBasename(filepath), scene));
-	scene->m_filepath = filepath;
+#if ANKI_WITH_EDITOR
+	scene->m_diskFilepath = ResourceFilesystem::getSingleton().getDiskFilepath(filepath);
+#endif
 	scene->m_canBeSaved = true;
 
 	// Scene nodes

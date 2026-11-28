@@ -651,8 +651,8 @@ Error GltfImporter::visitNode(const cgltf_node& node, const Transform& parentTrf
 		ANKI_CHECK(getExtra(extras, "particleEmitterResource", extraValueStr, extraFound));
 		if(extraFound)
 		{
-			ImporterString materialFname;
-			ANKI_CHECK(getExtra(extras, "materialResource", materialFname, extraFound));
+			ImporterString materialFilepath;
+			ANKI_CHECK(getExtra(extras, "materialResource", materialFilepath, extraFound));
 			if(!extraFound)
 			{
 				ANKI_IMPORTER_LOGE("A \"particleEmitterResource\" also requires a \"materialResource\". Ignoring node");
@@ -662,10 +662,10 @@ Error GltfImporter::visitNode(const cgltf_node& node, const Transform& parentTrf
 				ANKI_CHECK(m_sceneFile.writeTextf("\nnode = scene:newSceneNode(\"{}\")\n", getNodeName(node)));
 
 				ANKI_CHECK(m_sceneFile.writeText("comp = node:newParticleEmitter2Component()\n"));
-				ANKI_CHECK(m_sceneFile.writeTextf("comp:setParticleEmitterFilename(\"{}\")\n", extraValueStr));
+				ANKI_CHECK(m_sceneFile.writeTextf("comp:setParticleEmitterFilepath(\"{}\")\n", extraValueStr));
 
 				ANKI_CHECK(m_sceneFile.writeText("comp = node:newMaterialComponent()\n"));
-				ANKI_CHECK(m_sceneFile.writeTextf("comp:setMaterialFilename(\"{}\")\n", materialFname));
+				ANKI_CHECK(m_sceneFile.writeTextf("comp:setMaterialFilepath(\"{}\")\n", materialFilepath));
 
 				Transform localTrf;
 				ANKI_CHECK(getNodeTransform(node, localTrf));
@@ -692,7 +692,7 @@ Error GltfImporter::visitNode(const cgltf_node& node, const Transform& parentTrf
 			if(extraFound)
 			{
 				ANKI_CHECK(m_sceneFile.writeText("comp:setSkyboxComponentType(SkyboxComponentType.kImage2D)\n"));
-				ANKI_CHECK(m_sceneFile.writeTextf("comp:setSkyImageFilename(\"{}\")\n", extraValueStr));
+				ANKI_CHECK(m_sceneFile.writeTextf("comp:setSkyImageFilepath(\"{}\")\n", extraValueStr));
 			}
 
 			ANKI_CHECK(getExtra(extras, "skybox_image_scale", extraValueVec3, extraFound));
@@ -802,7 +802,7 @@ Error GltfImporter::visitNode(const cgltf_node& node, const Transform& parentTrf
 			ANKI_CHECK(getExtra(extras, "decal_diffuse", extraValueStr, extraFound));
 			if(extraFound)
 			{
-				ANKI_CHECK(m_sceneFile.writeTextf("comp:setDiffuseImageFilename(\"{}\")\n", extraValueStr));
+				ANKI_CHECK(m_sceneFile.writeTextf("comp:setDiffuseImageFilepath(\"{}\")\n", extraValueStr));
 			}
 
 			ANKI_CHECK(getExtra(extras, "decal_diffuse_factor", extraValuef, extraFound));
@@ -814,7 +814,7 @@ Error GltfImporter::visitNode(const cgltf_node& node, const Transform& parentTrf
 			ANKI_CHECK(getExtra(extras, "decal_metal_roughness", extraValueStr, extraFound));
 			if(extraFound)
 			{
-				ANKI_CHECK(m_sceneFile.writeTextf("comp:setRoughnessMetalnessImageFilename(\"{}\")\n", extraValueStr));
+				ANKI_CHECK(m_sceneFile.writeTextf("comp:setRoughnessMetalnessImageFilepath(\"{}\")\n", extraValueStr));
 			}
 
 			ANKI_CHECK(getExtra(extras, "decal_metal_roughness_factor", extraValuef, extraFound));
@@ -1168,18 +1168,18 @@ Error GltfImporter::writeMeshMaterialNode(const cgltf_node& node, const Importer
 
 	const cgltf_mesh& mesh = *node.mesh;
 
-	ANKI_CHECK(m_sceneFile.writeTextf("node:newMeshComponent():setMeshFilename(\"{}{}\")\n", m_rpath, computeMeshResourceFilename(mesh)));
+	ANKI_CHECK(m_sceneFile.writeTextf("node:newMeshComponent():setMeshFilepath(\"{}{}\")\n", m_rpath, computeMeshResourceFilename(mesh)));
 
 	for(U32 primIdx = 0; primIdx < mesh.primitives_count; ++primIdx)
 	{
-		ANKI_CHECK(m_sceneFile.writeTextf("node:newMaterialComponent():setMaterialFilename(\"{}{}\"):setSubmeshIndex({})\n", m_rpath,
+		ANKI_CHECK(m_sceneFile.writeTextf("node:newMaterialComponent():setMaterialFilepath(\"{}{}\"):setSubmeshIndex({})\n", m_rpath,
 										  computeMaterialResourceFilename(*mesh.primitives[primIdx].material), primIdx));
 	}
 
 	if(node.skin)
 	{
 		ANKI_CHECK(
-			m_sceneFile.writeTextf("node:newSkinComponent():setSkeletonFilename(\"{}{}\")\n", m_rpath, computeSkeletonResourceFilename(*node.skin)));
+			m_sceneFile.writeTextf("node:newSkinComponent():setSkeletonFilepath(\"{}{}\")\n", m_rpath, computeSkeletonResourceFilename(*node.skin)));
 	}
 
 	return Error::kNone;

@@ -65,13 +65,13 @@ public:
 		return m_sky.m_color;
 	}
 
-	SkyboxComponent& setSkyImageFilename(CString filename);
+	SkyboxComponent& setSkyImageFilepath(CString filepath);
 
-	CString getSkyImageFilename() const
+	CString getSkyImageFilepath() const
 	{
 		if(m_sky.m_image)
 		{
-			return m_sky.m_image->getFilename();
+			return m_sky.m_image->getFilepath();
 		}
 		else
 		{
@@ -79,7 +79,7 @@ public:
 		}
 	}
 
-	Bool hasSkyImageFilename() const
+	Bool hasSkyImageFilepath() const
 	{
 		return !!m_sky.m_image;
 	}

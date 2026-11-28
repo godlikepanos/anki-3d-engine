@@ -150,15 +150,15 @@ private:
 class SkeletonResource : public ResourceObject
 {
 public:
-	SkeletonResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kSkeletonResource)
+	SkeletonResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kSkeletonResource)
 	{
 	}
 
 	~SkeletonResource() = default;
 
 	// Load file
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	ConstWeakArray<Bone> getBones() const
 	{

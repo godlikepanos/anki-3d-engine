@@ -47,7 +47,7 @@ public:
 	Error init(CString cacheDir);
 
 private:
-	GrString m_dumpFilename;
+	GrString m_dumpFilepath;
 	PtrSize m_dumpSize = 0;
 
 	void destroy();

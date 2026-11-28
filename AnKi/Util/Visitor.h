@@ -3,12 +3,11 @@
 // Code licensed under the BSD License.
 // http://www.anki3d.org/LICENSE
 
-/// @file
-/// The file contains visitor concepts
-///
-/// @par The main classes are:
-/// @li Visitable: For non related types
-/// @li VisitableCommonBase: For types with common base
+// The file contains visitor concepts
+//
+// The main classes are:
+// - Visitable: For non related types
+// - VisitableCommonBase: For types with common base
 
 #pragma once
 
@@ -18,21 +17,16 @@
 
 namespace anki {
 
-/// @addtogroup util_patterns
-/// @{
-
-/// Namespace for visitor internal classes
+// Namespace for visitor internal classes
 namespace visitor_detail {
 
-/// A smart struct that given a type and a list of types finds a const integer indicating the type's position from the
-/// back of the list.
-///
-/// Example of usage:
-/// @code
-/// GetVariadicTypeId<int, float, std::string>::get<float>() == 1
-/// GetVariadicTypeId<int, float, std::string>::get<int>() == 0
-/// GetVariadicTypeId<int, float, std::string>::get<char>() // Compiler error
-/// @endcode
+// A smart struct that given a type and a list of types finds a const integer indicating the type's position from the
+// back of the list.
+//
+// Example of usage:
+// GetVariadicTypeId<int, float, std::string>::get<float>() == 1
+// GetVariadicTypeId<int, float, std::string>::get<int>() == 0
+// GetVariadicTypeId<int, float, std::string>::get<char>() // Compiler error
 template<typename... Types>
 struct GetVariadicTypeId
 {
@@ -53,7 +47,7 @@ struct GetVariadicTypeId
 		static const I ID = sizeof...(Types_);
 	};
 
-	/// Get the id
+	// Get the id
 	template<typename Type>
 	static constexpr I get()
 	{
@@ -61,13 +55,11 @@ struct GetVariadicTypeId
 	}
 };
 
-/// A struct that from a variadic arguments list it returnes the type using an ID.
-/// Example of usage:
-/// @code
-/// GetTypeUsingId<std::string, int, float>::DataType<0> x = "a string";
-/// GetTypeUsingId<std::string, int, float>::DataType<1> y = 123;
-/// GetTypeUsingId<std::string, int, float>::DataType<2> y = 123.456f;
-/// @endcode
+// A struct that from a variadic arguments list it returnes the type using an ID.
+// Example of usage:
+// GetTypeUsingId<std::string, int, float>::DataType<0> x = "a string";
+// GetTypeUsingId<std::string, int, float>::DataType<1> y = 123;
+// GetTypeUsingId<std::string, int, float>::DataType<2> y = 123.456f;
 template<typename... Types>
 struct GetTypeUsingId
 {
@@ -94,7 +86,7 @@ struct GetTypeUsingId
 
 } // end namespace visitor_detail
 
-/// Visitable class
+// Visitable class
 template<typename... Types>
 class Visitable
 {
@@ -120,7 +112,7 @@ public:
 		return visitor_detail::GetVariadicTypeId<Types...>::template get<T>();
 	}
 
-	/// Apply visitor
+	// Apply visitor
 	template<typename TVisitor>
 	void acceptVisitor(TVisitor& v)
 	{
@@ -128,7 +120,7 @@ public:
 		acceptVisitorInternal<TVisitor, Types...>(v);
 	}
 
-	/// Apply visitor (const version)
+	// Apply visitor (const version)
 	template<typename TVisitor>
 	void acceptVisitor(TVisitor& v) const
 	{
@@ -136,7 +128,7 @@ public:
 		acceptVisitorInternalConst<TVisitor, Types...>(v);
 	}
 
-	/// Setup the data
+	// Setup the data
 	template<typename T>
 	void setupVisitable(T* t)
 	{
@@ -148,11 +140,11 @@ public:
 	}
 
 private:
-	I m_what = -1; ///< The type ID
-	void* address = nullptr; ///< The address to the data
+	I m_what = -1; // The type ID
+	void* address = nullptr; // The address to the data
 
-	/// @name Accept visitor template methods
-	/// @{
+	// Accept visitor template methods
+
 	template<typename TVisitor, typename TFirst>
 	void acceptVisitorInternal(TVisitor& v)
 	{
@@ -212,14 +204,13 @@ private:
 			break;
 		}
 	}
-	/// @}
 };
 
-/// Visitable for types with common base
-/// @tparam TBase The base class
-/// @tparam Types The types that compose the visitable. They are derived from TBase
-///
-/// @note In debug mode it uses dynamic cast as an extra protection reason
+// Visitable for types with common base
+// TBase: The base class
+// Types: The types that compose the visitable. They are derived from TBase
+//
+// Note: In debug mode it uses dynamic cast as an extra protection reason
 template<typename TBase, typename... Types>
 class VisitableCommonBase
 {
@@ -243,14 +234,14 @@ public:
 		return visitor_detail::GetVariadicTypeId<Types...>::template get<T>();
 	}
 
-	/// Check if this is of type
+	// Check if this is of type
 	template<typename T>
 	Bool isTypeOf() const
 	{
 		return getVariadicTypeId<T>() == getVisitableTypeId();
 	}
 
-	/// Apply mutable visitor
+	// Apply mutable visitor
 	template<typename TVisitor>
 	Error acceptVisitor(TVisitor& v)
 	{
@@ -258,7 +249,7 @@ public:
 		return acceptVisitorInternal<TVisitor, Types...>(v);
 	}
 
-	/// Apply const visitor
+	// Apply const visitor
 	template<typename TVisitor>
 	Error acceptVisitor(TVisitor& v) const
 	{
@@ -266,7 +257,7 @@ public:
 		return acceptVisitorInternalConst<TVisitor, Types...>(v);
 	}
 
-	/// Setup the type ID
+	// Setup the type ID
 	template<typename T>
 	void setupVisitable(const T*)
 	{
@@ -275,10 +266,10 @@ public:
 	}
 
 private:
-	I m_what = -1; ///< The type ID
+	I m_what = -1; // The type ID
 
-	/// @name Accept visitor template methods
-	/// @{
+	// Accept visitor template methods
+
 	template<typename TVisitor, typename TFirst>
 	Error acceptVisitorInternal(TVisitor& v)
 	{
@@ -384,8 +375,6 @@ private:
 
 		return err;
 	}
-	/// @}
 };
-/// @}
 
 } // end namespace anki

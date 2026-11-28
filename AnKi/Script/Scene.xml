@@ -273,13 +273,13 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 
 		<class name="DecalComponent">
 			<methods>
-				<method name="setDiffuseImageFilename">
+				<method name="setDiffuseImageFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>
 					<return>DecalComponent&amp;</return>
 				</method>
-				<method name="getDiffuseImageFilename">
+				<method name="getDiffuseImageFilepath">
 					<return>CString</return>
 				</method>
 				<method name="setDiffuseBlendFactor">
@@ -291,13 +291,13 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 				<method name="getDiffuseBlendFactor">
 					<return>F32</return>
 				</method>
-				<method name="setRoughnessMetalnessImageFilename">
+				<method name="setRoughnessMetalnessImageFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>
 					<return>DecalComponent&amp;</return>
 				</method>
-				<method name="getRoughnessMetalnessImageFilename">
+				<method name="getRoughnessMetalnessImageFilepath">
 					<return>CString</return>
 				</method>
 				<method name="setRoughnessMetalnessBlendFactor">
@@ -505,13 +505,13 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 
 		<class name="ParticleEmitter2Component">
 			<methods>
-				<method name="setParticleEmitterFilename">
+				<method name="setParticleEmitterFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>
 					<return>ParticleEmitter2Component&amp;</return>
 				</method>
-				<method name="getParticleEmitterFilename">
+				<method name="getParticleEmitterFilepath">
 					<return>CString</return>
 				</method>
 				<method name="setParticleGeometryType">
@@ -546,7 +546,7 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 					</args>
 					<return>MeshComponent&amp;</return>
 				</method>
-				<method name="setMeshFilename">
+				<method name="setMeshFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>
@@ -557,7 +557,7 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 
 		<class name="MaterialComponent">
 			<methods>
-				<method name="setMaterialFilename">
+				<method name="setMaterialFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>
@@ -574,7 +574,7 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 
 		<class name="SkinComponent">
 			<methods>
-				<method name="setSkeletonFilename">
+				<method name="setSkeletonFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>
@@ -741,7 +741,7 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 				<method name="getSkySolidColor">
 					<return>Vec3</return>
 				</method>
-				<method name="setSkyImageFilename">
+				<method name="setSkyImageFilepath">
 					<args>
 						<arg>CString</arg>
 					</args>

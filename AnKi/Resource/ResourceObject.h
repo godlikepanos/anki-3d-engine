@@ -27,13 +27,13 @@ class ResourceObject
 	friend class ResourceManager;
 
 public:
-	ResourceObject(CString fname, U32 uuid, ResourceType type)
-		: m_fname(fname)
+	ResourceObject(CString filepath, U32 uuid, ResourceType type)
+		: m_filepath(filepath)
 		, m_uuid(uuid)
 		, m_type(type)
 	{
 		ANKI_ASSERT(uuid > 0);
-		ANKI_ASSERT(!fname.isEmpty());
+		ANKI_ASSERT(!filepath.isEmpty());
 		ANKI_ASSERT(m_type < ResourceType::kCount);
 	}
 
@@ -46,10 +46,10 @@ public:
 
 	void release();
 
-	CString getFilename() const
+	CString getFilepath() const
 	{
-		ANKI_ASSERT(!m_fname.isEmpty());
-		return m_fname.toCString();
+		ANKI_ASSERT(!m_filepath.isEmpty());
+		return m_filepath.toCString();
 	}
 
 	// To check if 2 resource pointers are actually the same resource.
@@ -73,18 +73,18 @@ public:
 #endif
 
 protected:
-	Error openFile(const ResourceFilename& filename, ResourceFilePtr& file);
+	Error openFile(CString filepath, ResourceFilePtr& file);
 
-	Error openFileReadAllText(const ResourceFilename& filename, ResourceString& file);
+	Error openFileReadAllText(CString filepath, ResourceString& file);
 
-	Error openFileParseXml(const ResourceFilename& filename, ResourceXmlDocument& xml);
+	Error openFileParseXml(CString filepath, ResourceXmlDocument& xml);
 
 private:
 	mutable Atomic<I32> m_refcount = {0};
 #if ANKI_WITH_EDITOR
 	mutable Atomic<U32> m_isObsolete = {0}; // If the file of the resource changed in the filesystem then this flag is 1
 #endif
-	ResourceString m_fname; // Unique resource name
+	ResourceString m_filepath; // Unique resource name
 	U32 m_uuid;
 	U32 m_versionResourceIdx = kMaxU32; // Index TypeData::m_resources
 	ResourceType m_type;

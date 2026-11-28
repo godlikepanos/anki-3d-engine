@@ -27,12 +27,12 @@ MaterialComponent::~MaterialComponent()
 	m_gpuSceneRenderable.free();
 }
 
-MaterialComponent& MaterialComponent::setMaterialFilename(CString fname)
+MaterialComponent& MaterialComponent::setMaterialFilepath(CString filepath)
 {
 	MaterialResourcePtr newRsrc;
-	if(ResourceManager::getSingleton().loadResource(fname, newRsrc))
+	if(ResourceManager::getSingleton().loadResource(filepath, newRsrc))
 	{
-		ANKI_SCENE_LOGE("Failed to load resource: {}", fname);
+		ANKI_SCENE_LOGE("Failed to load resource: {}", filepath);
 	}
 	else
 	{
@@ -43,11 +43,11 @@ MaterialComponent& MaterialComponent::setMaterialFilename(CString fname)
 	return *this;
 }
 
-CString MaterialComponent::getMaterialFilename() const
+CString MaterialComponent::getMaterialFilepath() const
 {
 	if(m_resource)
 	{
-		return m_resource->getFilename();
+		return m_resource->getFilepath();
 	}
 	else
 	{
@@ -166,11 +166,11 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 	if(info.m_checkForResourceUpdates && m_resource->isObsolete()) [[unlikely]]
 	{
 		ANKI_SCENE_LOGV("Material resource is obsolete. Will reload it");
-		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> fname(info.m_framePool);
-		fname = m_resource->getFilename();
+		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> filepath(info.m_framePool);
+		filepath = m_resource->getFilepath();
 		MaterialResourcePtr oldVersion = m_resource;
 		m_resource.reset(nullptr);
-		if(ResourceManager::getSingleton().loadResource(fname, m_resource))
+		if(ResourceManager::getSingleton().loadResource(filepath, m_resource))
 		{
 			ANKI_SCENE_LOGE("Can't update the material resource. Ignoring the load");
 			m_resource = oldVersion;
@@ -300,7 +300,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			}
 			else
 			{
-				ANKI_SCENE_LOGW("Couldn't extract a diffuse value for material: {}", mtl.getFilename());
+				ANKI_SCENE_LOGW("Couldn't extract a diffuse value for material: {}", mtl.getFilepath());
 			}
 
 			// Search the material if it's alpha tested

@@ -74,11 +74,11 @@ Error ResourceManager::init(AllocAlignedCallback allocCallback, void* allocCallb
 }
 
 template<typename T>
-Error ResourceManager::loadResource(CString filename, IntrusiveNoDelPtr<T>& out, Bool async)
+Error ResourceManager::loadResource(CString filepath, IntrusiveNoDelPtr<T>& out, Bool async)
 {
-	if(filename.isEmpty()) [[unlikely]]
+	if(filepath.isEmpty()) [[unlikely]]
 	{
-		ANKI_RESOURCE_LOGE("Can't load resource with empty filename");
+		ANKI_RESOURCE_LOGE("Can't load resource with empty filepath");
 		return Error::kUserData;
 	}
 
@@ -91,7 +91,7 @@ Error ResourceManager::loadResource(CString filename, IntrusiveNoDelPtr<T>& out,
 	{
 		RLockGuard lock(type.m_mtx);
 
-		auto it = type.m_map.find(filename);
+		auto it = type.m_map.find(filepath);
 
 		if(it != type.m_map.getEnd())
 		{
@@ -106,7 +106,7 @@ Error ResourceManager::loadResource(CString filename, IntrusiveNoDelPtr<T>& out,
 		WLockGuard lock(type.m_mtx);
 
 		// Check again...
-		auto it = type.m_map.find(filename);
+		auto it = type.m_map.find(filepath);
 
 		// ... and create
 		if(it != type.m_map.getEnd())
@@ -120,7 +120,7 @@ Error ResourceManager::loadResource(CString filename, IntrusiveNoDelPtr<T>& out,
 			resourceArrayIdx = it.getArrayIndex();
 			rsrc = &(*it);
 
-			type.m_map.emplace(filename, resourceArrayIdx);
+			type.m_map.emplace(filepath, resourceArrayIdx);
 		}
 	}
 
@@ -143,17 +143,17 @@ Error ResourceManager::loadResource(CString filename, IntrusiveNoDelPtr<T>& out,
 
 	// Versioned resource hasn't been loaded or it needs update, load it
 
-	ver = newInstance<T>(ResourceMemoryPool::getSingleton(), filename, m_uuid.fetchAdd(1));
+	ver = newInstance<T>(ResourceMemoryPool::getSingleton(), filepath, m_uuid.fetchAdd(1));
 	ver->m_versionResourceIdx = resourceArrayIdx;
 
 	// Increment the refcount in that case where async jobs increment it and decrement it in the scope of a load()
 	ver->retain();
 
-	const Error err = ver->load(filename, async);
+	const Error err = ver->load(filepath, async);
 
 	if(err)
 	{
-		ANKI_RESOURCE_LOGE("Failed to load resource: {}", filename);
+		ANKI_RESOURCE_LOGE("Failed to load resource: {}", filepath);
 		deleteInstance(ResourceMemoryPool::getSingleton(), ver);
 	}
 	else
@@ -163,7 +163,7 @@ Error ResourceManager::loadResource(CString filename, IntrusiveNoDelPtr<T>& out,
 #if ANKI_WITH_EDITOR
 		if(m_trackFileUpdateTimes)
 		{
-			rsrc->m_fileUpdateTime = ResourceFilesystem::getSingleton().getFileUpdateTime(filename);
+			rsrc->m_fileUpdateTime = ResourceFilesystem::getSingleton().getFileUpdateTime(filepath);
 		}
 #endif
 
@@ -226,7 +226,7 @@ void ResourceManager::endFrame(Fence* fence)
 
 // Instansiate
 #define ANKI_INSTANTIATE_RESOURCE(className) \
-	template Error ResourceManager::loadResource<className>(CString filename, IntrusiveNoDelPtr<className> & out, Bool async); \
+	template Error ResourceManager::loadResource<className>(CString filepath, IntrusiveNoDelPtr<className> & out, Bool async); \
 	template void ResourceManager::freeResource<className>(U32, U32);
 #include <AnKi/Resource/Resources.def.h>
 
@@ -247,10 +247,10 @@ void ResourceManager::refreshFileUpdateTimesInternal()
 			continue;
 		}
 
-		const U64 newTime = ResourceFilesystem::getSingleton().getFileUpdateTime(entry.m_versions[0]->getFilename());
+		const U64 newTime = ResourceFilesystem::getSingleton().getFileUpdateTime(entry.m_versions[0]->getFilepath());
 		if(newTime != entry.m_fileUpdateTime)
 		{
-			ANKI_RESOURCE_LOGV("File updated, loaded resource now obsolete: {}", entry.m_versions[0]->getFilename());
+			ANKI_RESOURCE_LOGV("File updated, loaded resource now obsolete: {}", entry.m_versions[0]->getFilepath());
 			entry.m_fileUpdateTime = newTime;
 
 			for(T* rsrc : entry.m_versions)

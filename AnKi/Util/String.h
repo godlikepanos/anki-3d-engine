@@ -91,7 +91,7 @@ public:
 		return m_ptr[pos];
 	}
 
-	[[nodiscard]] Bool operator==(const CString& b) const
+	[[nodiscard]] Bool operator==(CString b) const
 	{
 		if(m_ptr == nullptr || b.m_ptr == nullptr)
 		{

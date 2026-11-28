@@ -196,7 +196,7 @@ std::tm getLocalTime()
 }
 
 #if ANKI_OS_ANDROID
-/// Get the name of the apk. Doesn't use File to open files because /proc files are a bit special.
+// Get the name of the apk. Doesn't use File to open files because /proc files are a bit special.
 static Error getAndroidApkName(BaseString<MemoryPoolPtrWrapper<HeapMemoryPool>>& name)
 {
 	const pid_t pid = getpid();

@@ -9,10 +9,6 @@
 
 namespace anki {
 
-/// @addtogroup util_memory
-/// @{
-
-/// @memberof BuddyAllocatorBuilder
 class BuddyAllocatorBuilderStats
 {
 public:
@@ -22,15 +18,15 @@ public:
 	F32 m_internalFragmentation;
 };
 
-/// This is a generic implementation of a buddy allocator.
-/// @tparam kMaxMemoryRangeLog2 The max memory to allocate.
-/// @tparam TLock This an optional lock. Can be a Mutex or SpinLock or some dummy class.
-/// @tparam TMemoryPool The type of the pool to be used in internal CPU allocations.
+// This is a generic implementation of a buddy allocator.
+// kMaxMemoryRangeLog2: The max memory to allocate.
+// TLock: This an optional lock. Can be a Mutex or SpinLock or some dummy class.
+// TMemoryPool: The type of the pool to be used in internal CPU allocations.
 template<U32 kMaxMemoryRangeLog2, typename TLock, typename TMemoryPool = SingletonMemoryPoolWrapper<DefaultMemoryPool>>
 class BuddyAllocatorBuilder
 {
 public:
-	/// The type of the address.
+	// The type of the address.
 	using Address = std::conditional_t<(kMaxMemoryRangeLog2 > 32), PtrSize, U32>;
 
 	using InternalMemoryPool = TMemoryPool;
@@ -39,7 +35,7 @@ public:
 	{
 	}
 
-	/// @copydoc init
+	// See init
 	BuddyAllocatorBuilder(U32 maxMemoryRangeLog2, const TMemoryPool& pool = TMemoryPool())
 		: m_freeLists(pool)
 	{
@@ -55,30 +51,30 @@ public:
 
 	BuddyAllocatorBuilder& operator=(const BuddyAllocatorBuilder&) = delete; // Non-copyable
 
-	/// Init the allocator.
-	/// @param maxMemoryRangeLog2 The max memory to allocate.
+	// Init the allocator.
+	// maxMemoryRangeLog2: The max memory to allocate.
 	void init(U32 maxMemoryRangeLog2);
 
-	/// Destroy the allocator.
+	// Destroy the allocator.
 	void destroy();
 
-	/// Allocate memory.
-	/// @param size The size of the allocation.
-	/// @param alignment The returned address should have this alignment.
-	/// @param[out] address The returned address if the allocation didn't fail. It will stay untouched if it failed.
-	/// @return True if the allocation succeeded.
+	// Allocate memory.
+	// size: The size of the allocation.
+	// alignment: The returned address should have this alignment.
+	// address: The returned address if the allocation didn't fail. It will stay untouched if it failed.
+	// Returns true if the allocation succeeded.
 	[[nodiscard]] Bool allocate(PtrSize size, PtrSize alignment, Address& address);
 
-	/// Free memory.
-	/// @param address The address to free.
-	/// @param alignment The alignment of the original allocation.
-	/// @param size The size of the allocation.
+	// Free memory.
+	// address: The address to free.
+	// alignment: The alignment of the original allocation.
+	// size: The size of the allocation.
 	void free(Address address, PtrSize size, PtrSize alignment);
 
-	/// Print a debug representation of the internal structures.
+	// Print a debug representation of the internal structures.
 	void debugPrint() const;
 
-	/// Get some info.
+	// Get some info.
 	void getStats(BuddyAllocatorBuilderStats& stats) const;
 
 private:
@@ -97,8 +93,8 @@ private:
 	using FreeList = DynamicArray<Address, TMemoryPool, PtrSize>;
 	DynamicArray<FreeList, TMemoryPool, U32> m_freeLists;
 	PtrSize m_maxMemoryRange = 0;
-	PtrSize m_userAllocatedSize = 0; ///< The total ammount of memory requested by the user.
-	PtrSize m_realAllocatedSize = 0; ///< The total ammount of memory actually allocated.
+	PtrSize m_userAllocatedSize = 0; // The total ammount of memory requested by the user.
+	PtrSize m_realAllocatedSize = 0; // The total ammount of memory actually allocated.
 	mutable TLock m_mutex;
 
 	U32 orderCount() const
@@ -122,7 +118,6 @@ private:
 		return m_freeLists.getMemoryPool();
 	}
 };
-/// @}
 
 } // end namespace anki
 

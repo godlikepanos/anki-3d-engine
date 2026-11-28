@@ -20,16 +20,16 @@ public:
 
 	~LensFlareComponent();
 
-	void loadImageResource(CString filename);
+	void loadImageResource(CString filepath);
 
 	Bool isEnabled() const
 	{
 		return m_image.isCreated();
 	}
 
-	CString getImageResourceFilename() const
+	CString getImageResourceFilepath() const
 	{
-		return (m_image) ? m_image->getFilename() : CString();
+		return (m_image) ? m_image->getFilepath() : CString();
 	}
 
 	void setFirstFlareSize(const Vec2& size)

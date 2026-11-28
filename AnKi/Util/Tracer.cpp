@@ -39,7 +39,7 @@ public:
 	U32 m_counterCount = 0;
 };
 
-/// Thread local storage.
+// Thread local storage.
 class alignas(ANKI_CACHE_LINE_SIZE) Tracer::ThreadLocal
 {
 public:

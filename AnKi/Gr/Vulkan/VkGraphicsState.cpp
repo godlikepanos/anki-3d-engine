@@ -403,19 +403,19 @@ Error PipelineCache::init(CString cacheDir)
 {
 	ANKI_ASSERT(cacheDir);
 	m_dumpSize = g_cvarGrDiskShaderCacheMaxSize;
-	m_dumpFilename.format("{}/VkPipelineCache", cacheDir);
+	m_dumpFilepath.format("{}/VkPipelineCache", cacheDir);
 
 	// Try read the pipeline cache file.
 	GrDynamicArray<U8, PtrSize> diskDump;
-	if(fileExists(m_dumpFilename.toCString()))
+	if(fileExists(m_dumpFilepath.toCString()))
 	{
 		File file;
-		ANKI_CHECK(file.open(m_dumpFilename.toCString(), FileOpenFlag::kBinary | FileOpenFlag::kRead));
+		ANKI_CHECK(file.open(m_dumpFilepath.toCString(), FileOpenFlag::kBinary | FileOpenFlag::kRead));
 
 		const PtrSize diskDumpSize = file.getSize();
 		if(diskDumpSize <= sizeof(U8) * VK_UUID_SIZE)
 		{
-			ANKI_VK_LOGI("Pipeline cache dump appears to be empty: {}", m_dumpFilename);
+			ANKI_VK_LOGI("Pipeline cache dump appears to be empty: {}", m_dumpFilepath);
 		}
 		else
 		{
@@ -428,7 +428,7 @@ Error PipelineCache::init(CString cacheDir)
 
 			if(memcmp(&cacheUuid[0], &props.pipelineCacheUUID[0], VK_UUID_SIZE) != 0)
 			{
-				ANKI_VK_LOGI("Pipeline cache dump is not compatible with the current device: {}", m_dumpFilename);
+				ANKI_VK_LOGI("Pipeline cache dump is not compatible with the current device: {}", m_dumpFilepath);
 			}
 			else
 			{
@@ -439,7 +439,7 @@ Error PipelineCache::init(CString cacheDir)
 	}
 	else
 	{
-		ANKI_VK_LOGI("Pipeline cache dump not found: {}", m_dumpFilename);
+		ANKI_VK_LOGI("Pipeline cache dump not found: {}", m_dumpFilepath);
 	}
 
 	// Create the cache
@@ -475,7 +475,7 @@ void PipelineCache::destroy()
 		ANKI_VK_LOGE("An error occurred while storing the pipeline cache to disk. Will ignore");
 	}
 
-	m_dumpFilename.destroy();
+	m_dumpFilepath.destroy();
 }
 
 Error PipelineCache::destroyInternal()
@@ -500,7 +500,7 @@ Error PipelineCache::destroyInternal()
 
 			// Write file
 			File file;
-			ANKI_CHECK(file.open(&m_dumpFilename[0], FileOpenFlag::kBinary | FileOpenFlag::kWrite));
+			ANKI_CHECK(file.open(&m_dumpFilepath[0], FileOpenFlag::kBinary | FileOpenFlag::kWrite));
 
 			VkPhysicalDeviceProperties props;
 			vkGetPhysicalDeviceProperties(getGrManagerImpl().getPhysicalDevice(), &props);

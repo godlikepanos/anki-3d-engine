@@ -67,7 +67,7 @@ private:
 	Vec2 m_pan = Vec2(0.0f); // In pixels at zoom 1
 	Bool m_showOnlySelectedBone = false;
 
-	String m_filepath;
+	String m_diskFilepath;
 
 	void initCache(const SkeletonResource& resource);
 

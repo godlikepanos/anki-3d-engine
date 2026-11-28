@@ -25,9 +25,9 @@ public:
 
 	~MaterialComponent();
 
-	MaterialComponent& setMaterialFilename(CString fname);
+	MaterialComponent& setMaterialFilepath(CString filepath);
 
-	CString getMaterialFilename() const;
+	CString getMaterialFilepath() const;
 
 	Bool hasMaterialResource() const
 	{

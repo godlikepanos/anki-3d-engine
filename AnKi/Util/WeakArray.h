@@ -10,10 +10,7 @@
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
-/// Array that doesn't own the memory.
+// Array that doesn't own the memory.
 template<typename T, typename TSize = U32>
 class WeakArray
 {
@@ -65,20 +62,20 @@ public:
 		}
 	}
 
-	/// Copy.
+	// Copy.
 	WeakArray(const WeakArray& b)
 		: WeakArray(b.m_data, b.m_size)
 	{
 	}
 
-	/// Move.
+	// Move.
 	WeakArray(WeakArray&& b)
 		: WeakArray()
 	{
 		*this = std::move(b);
 	}
 
-	/// Copy.
+	// Copy.
 	WeakArray& operator=(const WeakArray& b)
 	{
 		m_data = b.m_data;
@@ -86,7 +83,7 @@ public:
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	WeakArray& operator=(WeakArray&& b)
 	{
 		m_data = b.m_data;
@@ -144,59 +141,59 @@ public:
 		return m_data + m_size;
 	}
 
-	/// Make it compatible with the C++11 range based for loop.
+	// Make it compatible with the C++11 range based for loop.
 	Iterator begin()
 	{
 		return getBegin();
 	}
 
-	/// Make it compatible with the C++11 range based for loop.
+	// Make it compatible with the C++11 range based for loop.
 	ConstIterator begin() const
 	{
 		return getBegin();
 	}
 
-	/// Make it compatible with the C++11 range based for loop.
+	// Make it compatible with the C++11 range based for loop.
 	Iterator end()
 	{
 		return getEnd();
 	}
 
-	/// Make it compatible with the C++11 range based for loop.
+	// Make it compatible with the C++11 range based for loop.
 	ConstIterator end() const
 	{
 		return getEnd();
 	}
 
-	/// Get first element.
+	// Get first element.
 	Reference getFront()
 	{
 		ANKI_ASSERT(!isEmpty());
 		return m_data[0];
 	}
 
-	/// Get first element.
+	// Get first element.
 	ConstReference getFront() const
 	{
 		ANKI_ASSERT(!isEmpty());
 		return m_data[0];
 	}
 
-	/// Get last element.
+	// Get last element.
 	Reference getBack()
 	{
 		ANKI_ASSERT(!isEmpty());
 		return m_data[m_size - 1];
 	}
 
-	/// Get last element.
+	// Get last element.
 	ConstReference getBack() const
 	{
 		ANKI_ASSERT(!isEmpty());
 		return m_data[m_size - 1];
 	}
 
-	/// Set the array pointer and its size.
+	// Set the array pointer and its size.
 	void setArray(Value* array, Size size)
 	{
 		ANKI_ASSERT((array && size > 0) || (array == nullptr && size == 0));
@@ -219,7 +216,7 @@ public:
 		return m_size * sizeof(Value);
 	}
 
-	/// Fill the array.
+	// Fill the array.
 	static void fill(Iterator begin, Iterator end, const T& val)
 	{
 		while(begin != end)
@@ -253,7 +250,7 @@ private:
 	Size m_size;
 };
 
-/// Array that doesn't own the memory.
+// Array that doesn't own the memory.
 template<typename T, typename TSize = U32>
 class ConstWeakArray
 {
@@ -286,20 +283,20 @@ public:
 	{
 	}
 
-	/// Construct from WeakArray.
+	// Construct from WeakArray.
 	ConstWeakArray(const WeakArray<T, TSize>& arr)
 		: ConstWeakArray((arr.getSize()) ? &arr[0] : nullptr, arr.getSize())
 	{
 	}
 
-	/// Construct from Array.
+	// Construct from Array.
 	template<PtrSize kSize>
 	ConstWeakArray(const Array<T, kSize>& arr)
 		: ConstWeakArray(&arr[0], arr.getSize())
 	{
 	}
 
-	/// Construct from DynamicArray.
+	// Construct from DynamicArray.
 	template<typename TMemoryPool>
 	ConstWeakArray(const DynamicArray<T, TMemoryPool, TSize>& arr)
 		: ConstWeakArray()
@@ -311,20 +308,20 @@ public:
 		}
 	}
 
-	/// Copy.
+	// Copy.
 	ConstWeakArray(const ConstWeakArray& b)
 		: ConstWeakArray(b.m_data, b.m_size)
 	{
 	}
 
-	/// Move.
+	// Move.
 	ConstWeakArray(ConstWeakArray&& b)
 		: ConstWeakArray()
 	{
 		*this = std::move(b);
 	}
 
-	/// Copy.
+	// Copy.
 	ConstWeakArray& operator=(const ConstWeakArray& b)
 	{
 		m_data = b.m_data;
@@ -332,7 +329,7 @@ public:
 		return *this;
 	}
 
-	/// Copy from a WeakArray.
+	// Copy from a WeakArray.
 	template<typename Y>
 	ConstWeakArray& operator=(const WeakArray<Y, TSize>& b)
 	{
@@ -341,7 +338,7 @@ public:
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	ConstWeakArray& operator=(ConstWeakArray&& b)
 	{
 		m_data = b.m_data;
@@ -383,33 +380,33 @@ public:
 		return m_data + m_size;
 	}
 
-	/// Make it compatible with the C++11 range based for loop.
+	// Make it compatible with the C++11 range based for loop.
 	ConstIterator begin() const
 	{
 		return getBegin();
 	}
 
-	/// Make it compatible with the C++11 range based for loop.
+	// Make it compatible with the C++11 range based for loop.
 	ConstIterator end() const
 	{
 		return getEnd();
 	}
 
-	/// Get first element.
+	// Get first element.
 	ConstReference getFront() const
 	{
 		ANKI_ASSERT(!isEmpty());
 		return m_data[0];
 	}
 
-	/// Get last element.
+	// Get last element.
 	ConstReference getBack() const
 	{
 		ANKI_ASSERT(!isEmpty());
 		return m_data[m_size - 1];
 	}
 
-	/// Set the array pointer and its size.
+	// Set the array pointer and its size.
 	void setArray(Value* array, Size size)
 	{
 		ANKI_ASSERT((array && size > 0) || (array == nullptr && size == 0));
@@ -444,6 +441,5 @@ private:
 	const Value* m_data;
 	Size m_size;
 };
-/// @}
 
 } // end namespace anki

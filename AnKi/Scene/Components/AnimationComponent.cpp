@@ -98,7 +98,7 @@ AnimationState& AnimationComponent::playAnimationInternal(U32 trackIdx, U32 anim
 
 		if(channelIdx == kMaxU32)
 		{
-			ANKI_SCENE_LOGE("Channel \"{}\" not found in animation: {}", channelName, rsrcIt->first->getFilename());
+			ANKI_SCENE_LOGE("Channel \"{}\" not found in animation: {}", channelName, rsrcIt->first->getFilepath());
 			return m_dummyState;
 		}
 	}
@@ -185,7 +185,7 @@ CString AnimationComponent::getFilepathOfFirstAnimationPlaying(U32 trackIdx) con
 
 	const Track& track = m_tracks[trackIdx];
 	const Animation& anim = track.m_anims[track.m_crntAnimationIdx % kMaxAnimationsPerTrack];
-	return (anim.m_resource) ? anim.m_resource->getFilename() : CString();
+	return (anim.m_resource) ? anim.m_resource->getFilepath() : CString();
 }
 
 void AnimationComponent::update(SceneComponentUpdateInfo& info, Bool& updated)

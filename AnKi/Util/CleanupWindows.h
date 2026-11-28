@@ -3,8 +3,7 @@
 // Code licensed under the BSD License.
 // http://www.anki3d.org/LICENSE
 
-/// @file
-/// Clean the global namespace from windows.h crap
+// Clean the global namespace from windows.h crap
 
 #include <AnKi/Config.h>
 

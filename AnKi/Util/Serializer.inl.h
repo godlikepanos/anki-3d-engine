@@ -14,8 +14,8 @@ class alignas(ANKI_SAFE_ALIGNMENT) BinarySerializerHeader
 public:
 	Array<U8, 8> m_magic;
 	PtrSize m_dataSize;
-	PtrSize m_pointerArrayFilePosition; ///< Points to an array of file positions that contain pointers.
-	PtrSize m_pointerCount; ///< The size of the above.
+	PtrSize m_pointerArrayFilePosition; // Points to an array of file positions that contain pointers.
+	PtrSize m_pointerCount; // The size of the above.
 };
 
 inline constexpr const char* kBinarySerializerMagic = "ANKIBIN1";

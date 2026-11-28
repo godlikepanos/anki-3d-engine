@@ -37,9 +37,7 @@ std::tm getLocalTime();
 // This function reads what is passed to "am" and interprets them as command line arguments. Should be called by
 // android_main(). It's not thread safe. Don't call it more than once.
 // Executing an apk using:
-// @code
 // adb shell am start XXX -e cmd "arg0 arg1 arg2"
-// @endcode
 // Whatever follows "cmd" will be a command line argument.
 [[nodiscard]] void* getAndroidCommandLineArguments(int& argc, char**& argv);
 

@@ -3,8 +3,7 @@
 // Code licensed under the BSD License.
 // http://www.anki3d.org/LICENSE
 
-/// @file
-/// This file includes minimal declarations of Win32 API to avoid Windows.h polution.
+// This file includes minimal declarations of Win32 API to avoid Windows.h polution.
 
 #pragma once
 

@@ -33,11 +33,11 @@ ShaderProgramResource::~ShaderProgramResource()
 	ResourceMemoryPool::getSingleton().free(m_binary);
 }
 
-Error ShaderProgramResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error ShaderProgramResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	// Load the binary
 	ResourceFilePtr file;
-	ANKI_CHECK(openFile(filename, file));
+	ANKI_CHECK(openFile(filepath, file));
 	ANKI_CHECK(deserializeShaderBinaryFromAnyFile(*file, m_binary, ResourceMemoryPool::getSingleton()));
 
 	return Error::kNone;
@@ -193,7 +193,7 @@ ShaderProgramResourceVariant* ShaderProgramResource::createNewVariant(const Shad
 	if(!!(info.m_shaderTypes & (ShaderTypeBit::kAllGraphics | ShaderTypeBit::kCompute)))
 	{
 		// Create the program name
-		const String fname = anki::getFilename(getFilename());
+		const String fname = anki::getFilename(getFilepath());
 
 		ResourceString progName;
 		progName.format("{} var{:05}", fname, binaryVariantIdx);
@@ -292,7 +292,7 @@ ShaderProgramResourceVariant* ShaderProgramResource::createNewVariant(const Shad
 		}
 
 		// Set the group handle index
-		variant->m_shaderGroupHandleIndex = foundLib->getShaderGroupHandleIndex(getFilename(), mutationHash, groupType);
+		variant->m_shaderGroupHandleIndex = foundLib->getShaderGroupHandleIndex(getFilepath(), mutationHash, groupType);
 		variant->m_shaderGroupHandlesBuff = foundLib->getShaderGroupHandlesBuffer();
 	}
 

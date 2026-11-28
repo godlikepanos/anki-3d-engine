@@ -19,7 +19,7 @@ void ParticleEditorUi::open(const ParticleEmitterResource2& resource)
 	}
 
 	rebuildCache(resource);
-	m_filepath = ResourceFilesystem::getSingleton().getDiskFilepath(resource.getFilename());
+	m_filepath = ResourceFilesystem::getSingleton().getDiskFilepath(resource.getFilepath());
 	m_open = true;
 }
 
@@ -160,7 +160,7 @@ void ParticleEditorUi::drawWindow(Vec2 initialPos, Vec2 initialSize, ImGuiWindow
 
 void ParticleEditorUi::gatherParticlePrograms()
 {
-	ResourceFilesystem::getSingleton().iterateAllFilenames([this](CString filepath) {
+	ResourceFilesystem::getSingleton().iterateAllFilepaths([this](CString filepath) {
 		const String ext = getFileExtension(filepath);
 		if(ext == "ankiprogbin")
 		{
@@ -217,7 +217,7 @@ void ParticleEditorUi::rebuildCache(const ParticleEmitterResource2& rsrc)
 {
 	m_commonProps = rsrc.getCommonProperties();
 
-	m_currentlySelectedProgram = getBasename(rsrc.getShaderProgramResource().getFilename());
+	m_currentlySelectedProgram = getBasename(rsrc.getShaderProgramResource().getFilepath());
 
 	m_otherProps.resize(rsrc.getOtherProperties().getSize());
 	for(U32 i = 0; i < m_otherProps.getSize(); ++i)

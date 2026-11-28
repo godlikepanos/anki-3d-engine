@@ -25,19 +25,19 @@ ScriptComponent::~ScriptComponent()
 {
 }
 
-ScriptComponent& ScriptComponent::setScriptResourceFilename(CString fname)
+ScriptComponent& ScriptComponent::setScriptResourceFilepath(CString filepath)
 {
 	// Load resource
 	ScriptResourcePtr rsrc;
 	Error err = Error::kNone;
-	if(fname)
+	if(filepath)
 	{
-		err = ResourceManager::getSingleton().loadResource(fname, rsrc);
+		err = ResourceManager::getSingleton().loadResource(filepath, rsrc);
 	}
 
 	// Init the env
 	ScriptEnvironmentPtr env;
-	if(fname && !err)
+	if(filepath && !err)
 	{
 		env = ScriptManager::getSingleton().newScriptEnvironment();
 		err = env->evalString(rsrc->getSource());
@@ -47,7 +47,7 @@ ScriptComponent& ScriptComponent::setScriptResourceFilename(CString fname)
 	{
 		ANKI_SCENE_LOGE("Failed to load the script resource");
 	}
-	else if(!fname)
+	else if(!filepath)
 	{
 		m_text.destroy();
 		m_resource.reset(nullptr);
@@ -72,11 +72,11 @@ ScriptComponent& ScriptComponent::setScriptResourceFilename(CString fname)
 	return *this;
 }
 
-CString ScriptComponent::getScriptResourceFilename() const
+CString ScriptComponent::getScriptResourceFilepath() const
 {
 	if(ANKI_EXPECT(m_resource.isCreated()))
 	{
-		return m_resource->getFilename();
+		return m_resource->getFilepath();
 	}
 	else
 	{
@@ -152,9 +152,9 @@ void ScriptComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 	if(info.m_checkForResourceUpdates && !!m_resource && m_resource->isObsolete()) [[unlikely]]
 	{
 		ANKI_SCENE_LOGV("Script resource is obsolete. Will reload it");
-		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> fname(info.m_framePool);
-		fname = m_resource->getFilename();
-		setScriptResourceFilename(fname);
+		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> filepath(info.m_framePool);
+		filepath = m_resource->getFilepath();
+		setScriptResourceFilepath(filepath);
 	}
 #endif
 
@@ -292,8 +292,8 @@ Error ScriptComponent::serialize(SceneSerializer& serializer)
 
 		if(m_resource)
 		{
-			const SceneString fname = m_resource->getFilename(); // Use a temp to avoid aliasing vars
-			setScriptResourceFilename(fname);
+			const SceneString filepath = m_resource->getFilepath(); // Use a temp to avoid aliasing vars
+			setScriptResourceFilepath(filepath);
 		}
 		else if(m_text)
 		{

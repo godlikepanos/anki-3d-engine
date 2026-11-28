@@ -9,10 +9,10 @@
 
 namespace anki {
 
-Error ImageAtlasResource::load(const ResourceFilename& filename, Bool async)
+Error ImageAtlasResource::load(CString filepath, Bool async)
 {
 	ResourceXmlDocument doc;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 
 	XmlElement rootel, el;
 
@@ -25,9 +25,9 @@ Error ImageAtlasResource::load(const ResourceFilename& filename, Bool async)
 	// <image>
 	//
 	ANKI_CHECK(rootel.getChildElement("image", el));
-	CString texFname;
-	ANKI_CHECK(el.getText(texFname));
-	ANKI_CHECK(ResourceManager::getSingleton().loadResource<ImageResource>(texFname, m_image, async));
+	CString texFilepath;
+	ANKI_CHECK(el.getText(texFilepath));
+	ANKI_CHECK(ResourceManager::getSingleton().loadResource<ImageResource>(texFilepath, m_image, async));
 
 	m_size[0] = m_image->getTexture().getWidth();
 	m_size[1] = m_image->getTexture().getHeight();
@@ -119,7 +119,7 @@ Error ImageAtlasResource::getSubImageInfo(CString name, F32 uv[4]) const
 		}
 	}
 
-	ANKI_RESOURCE_LOGE("Image atlas {} doesn't have sub image named: {}", getFilename(), name);
+	ANKI_RESOURCE_LOGE("Image atlas {} doesn't have sub image named: {}", getFilepath(), name);
 	return Error::kUserData;
 }
 

@@ -61,18 +61,18 @@ public:
 	template<typename T>
 	Error serialize(CString varName, U32 varVersion, Bool varDeprecated, IntrusiveNoDelPtr<T>& rsrc)
 	{
-		SceneString filename;
+		SceneString filepath;
 
 		if(m_writeMode && rsrc)
 		{
-			filename = rsrc->getFilename();
+			filepath = rsrc->getFilepath();
 		}
 
-		ANKI_CHECK(serializeInternal(varName, varVersion, varDeprecated, filename));
+		ANKI_CHECK(serializeInternal(varName, varVersion, varDeprecated, filepath));
 
-		if(!m_writeMode && filename.getLength())
+		if(!m_writeMode && filepath.getLength())
 		{
-			ANKI_CHECK(ResourceManager::getSingleton().loadResource(filename, rsrc));
+			ANKI_CHECK(ResourceManager::getSingleton().loadResource(filepath, rsrc));
 		}
 
 		return Error::kNone;

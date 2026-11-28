@@ -18,14 +18,14 @@ class StreamingImageResource : public ResourceObject
 	friend class StreamingImageResourceManager;
 
 public:
-	StreamingImageResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kStreamingImageResource)
+	StreamingImageResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kStreamingImageResource)
 	{
 	}
 
 	~StreamingImageResource();
 
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	Vec4 getAverageColor() const;
 

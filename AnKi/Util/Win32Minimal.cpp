@@ -3,8 +3,7 @@
 // Code licensed under the BSD License.
 // http://www.anki3d.org/LICENSE
 
-/// @file
-/// This file is mainly used to test that Windows.h works with our own minimal version of it.
+// This file is mainly used to test that Windows.h works with our own minimal version of it.
 
 #include <AnKi/Util/Win32Minimal.h>
 #include <Windows.h>

@@ -46,10 +46,10 @@ public:
 
 	void beginBuilding();
 
-	ImFont* addFont(CString fname);
+	ImFont* addFont(CString filepath);
 
 	// Merge fonts into one
-	ImFont* addFonts(ConstWeakArray<CString> fnames);
+	ImFont* addFonts(ConstWeakArray<CString> filepaths);
 
 	void endBuilding();
 

@@ -12,10 +12,7 @@
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
-/// Default hasher.
+// Default hasher.
 template<typename TKey>
 class DefaultHasher
 {
@@ -26,7 +23,7 @@ public:
 	}
 };
 
-/// Specialization for some fundamental types.
+// Specialization for some fundamental types.
 template<typename T>
 concept IsFundamentalOrPointer = std::is_fundamental_v<T> || std::is_pointer_v<T>;
 
@@ -40,8 +37,7 @@ public:
 	}
 };
 
-/// SparseArray configuration. See SparseArray docs for details.
-/// @memberof HashMap
+// SparseArray configuration. See SparseArray docs for details.
 class HashMapSparseArrayConfig
 {
 public:
@@ -63,7 +59,7 @@ public:
 	}
 };
 
-/// Hash map template.
+// Hash map template.
 template<typename TKey, typename TValue, typename THasher = DefaultHasher<TKey>, typename TMemoryPool = SingletonMemoryPoolWrapper<DefaultMemoryPool>,
 		 typename TSparseArrayConfig = HashMapSparseArrayConfig>
 class HashMap
@@ -77,19 +73,19 @@ public:
 	using Iterator = typename SparseArrayType::Iterator;
 	using ConstIterator = typename SparseArrayType::ConstIterator;
 
-	/// Default constructor.
+	// Default constructor.
 	HashMap(const TMemoryPool& pool = TMemoryPool())
 		: m_sparseArr(pool)
 	{
 	}
 
-	/// Move.
+	// Move.
 	HashMap(HashMap&& b)
 	{
 		*this = std::move(b);
 	}
 
-	/// Copy.
+	// Copy.
 	HashMap(const HashMap& b)
 		: m_sparseArr(b.m_sparseArr)
 	{
@@ -97,69 +93,69 @@ public:
 
 	~HashMap() = default;
 
-	/// Move.
+	// Move.
 	HashMap& operator=(HashMap&& b)
 	{
 		m_sparseArr = std::move(b.m_sparseArr);
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	HashMap& operator=(const HashMap& b)
 	{
 		m_sparseArr = b.m_sparseArr;
 		return *this;
 	}
 
-	/// Get begin.
+	// Get begin.
 	Iterator getBegin()
 	{
 		return m_sparseArr.getBegin();
 	}
 
-	/// Get begin.
+	// Get begin.
 	ConstIterator getBegin() const
 	{
 		return m_sparseArr.getBegin();
 	}
 
-	/// Get end.
+	// Get end.
 	Iterator getEnd()
 	{
 		return m_sparseArr.getEnd();
 	}
 
-	/// Get end.
+	// Get end.
 	ConstIterator getEnd() const
 	{
 		return m_sparseArr.getEnd();
 	}
 
-	/// Get begin.
+	// Get begin.
 	Iterator begin()
 	{
 		return getBegin();
 	}
 
-	/// Get begin.
+	// Get begin.
 	ConstIterator begin() const
 	{
 		return getBegin();
 	}
 
-	/// Get end.
+	// Get end.
 	Iterator end()
 	{
 		return getEnd();
 	}
 
-	/// Get end.
+	// Get end.
 	ConstIterator end() const
 	{
 		return getEnd();
 	}
 
-	/// Return true if map is empty.
+	// Return true if map is empty.
 	Bool isEmpty() const
 	{
 		return m_sparseArr.isEmpty();
@@ -170,13 +166,13 @@ public:
 		return m_sparseArr.getSize();
 	}
 
-	/// Destroy the list.
+	// Destroy the list.
 	void destroy()
 	{
 		m_sparseArr.destroy();
 	}
 
-	/// Construct an element inside the map.
+	// Construct an element inside the map.
 	template<typename... TArgs>
 	Iterator emplace(const TKey& key, TArgs&&... args)
 	{
@@ -184,20 +180,20 @@ public:
 		return m_sparseArr.emplace(hash, std::forward<TArgs>(args)...);
 	}
 
-	/// Erase element.
+	// Erase element.
 	void erase(Iterator it)
 	{
 		m_sparseArr.erase(it);
 	}
 
-	/// Find a value using a key.
+	// Find a value using a key.
 	Iterator find(const Key& key)
 	{
 		const U64 hash = THasher()(key);
 		return m_sparseArr.find(hash);
 	}
 
-	/// Find a value using a key.
+	// Find a value using a key.
 	ConstIterator find(const Key& key) const
 	{
 		const U64 hash = THasher()(key);
@@ -212,6 +208,5 @@ public:
 protected:
 	SparseArrayType m_sparseArr;
 };
-/// @}
 
 } // end namespace anki

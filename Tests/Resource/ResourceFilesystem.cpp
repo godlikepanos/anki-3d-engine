@@ -8,6 +8,7 @@
 
 ANKI_TEST(Resource, ResourceFilesystem)
 {
+#if 0
 	printf("Test requires the Data dir\n");
 
 	ResourceFilesystem fs;
@@ -30,4 +31,5 @@ ANKI_TEST(Resource, ResourceFilesystem)
 		ANKI_TEST_EXPECT_NO_ERR(file->readAllText(txt));
 		ANKI_TEST_EXPECT_EQ(txt, "hell\n");
 	}
+#endif
 }

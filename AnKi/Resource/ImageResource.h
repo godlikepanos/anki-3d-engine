@@ -16,14 +16,14 @@ namespace anki {
 class ImageResource : public ResourceObject
 {
 public:
-	ImageResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kImageResource)
+	ImageResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kImageResource)
 	{
 	}
 
 	~ImageResource();
 
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	Texture& getTexture() const
 	{

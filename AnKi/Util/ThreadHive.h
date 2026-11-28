@@ -14,17 +14,14 @@ namespace anki {
 // Forward
 class ThreadHive;
 
-/// @addtogroup util_thread
-/// @{
-
-/// Opaque handle that defines a ThreadHive depedency. @memberof ThreadHive
+// Opaque handle that defines a ThreadHive depedency.
 class ThreadHiveSemaphore
 {
 	friend class ThreadHive;
 
 public:
-	/// Increase the value of the semaphore. It's easy to brake things with that.
-	/// @note It's thread-safe.
+	// Increase the value of the semaphore. It's easy to brake things with that.
+	// Note: It's thread-safe.
 	void increaseSemaphore(U32 increase)
 	{
 		m_atomic.fetchAdd(increase);
@@ -38,29 +35,28 @@ private:
 	~ThreadHiveSemaphore() = delete;
 };
 
-/// The callback that defines a ThreadHibe task.
-/// @memberof ThreadHive
+// The callback that defines a ThreadHibe task.
 using ThreadHiveTaskCallback = void (*)(void* userData, U32 threadId, ThreadHive& hive, ThreadHiveSemaphore* signalSemaphore);
 
-/// Task for the ThreadHive. @memberof ThreadHive
+// Task for the ThreadHive.
 class ThreadHiveTask
 {
 public:
-	/// What this task will do.
+	// What this task will do.
 	ThreadHiveTaskCallback m_callback ANKI_DEBUG_CODE(= nullptr);
 
-	/// Arguments to pass to the m_callback.
+	// Arguments to pass to the m_callback.
 	void* m_argument ANKI_DEBUG_CODE(= nullptr);
 
-	/// The task will start when that semaphore reaches zero.
+	// The task will start when that semaphore reaches zero.
 	ThreadHiveSemaphore* m_waitSemaphore = nullptr;
 
-	/// When the task is completed that semaphore will be decremented by one. Can be used to set dependencies to future
-	/// tasks.
+	// When the task is completed that semaphore will be decremented by one. Can be used to set dependencies to future
+	// tasks.
 	ThreadHiveSemaphore* m_signalSemaphore = nullptr;
 };
 
-/// Initialize a ThreadHiveTask.
+// Initialize a ThreadHiveTask.
 #define ANKI_THREAD_HIVE_TASK(callback_, argument_, waitSemaphore_, signalSemaphore_) \
 	{ \
 		[](void* ud, [[maybe_unused]] U32 threadId, [[maybe_unused]] ThreadHive& hive, [[maybe_unused]] ThreadHiveSemaphore* signalSemaphore) { \
@@ -70,14 +66,14 @@ public:
 			argument_, waitSemaphore_, signalSemaphore_ \
 	}
 
-/// A scheduler of small tasks. It takes a number of tasks and schedules them in one of the threads. The tasks can
-/// depend on previously submitted tasks or be completely independent.
+// A scheduler of small tasks. It takes a number of tasks and schedules them in one of the threads. The tasks can
+// depend on previously submitted tasks or be completely independent.
 class ThreadHive
 {
 public:
 	static constexpr U32 kMaxThreads = 32;
 
-	/// Create the hive.
+	// Create the hive.
 	ThreadHive(U32 threadCount, Bool pinToCores = false);
 
 	ThreadHive(const ThreadHive&) = delete; // Non-copyable
@@ -91,8 +87,8 @@ public:
 		return m_threadCount;
 	}
 
-	/// Create a new semaphore with some initial value.
-	/// @param initialValue Can't be zero.
+	// Create a new semaphore with some initial value.
+	// initialValue: Can't be zero.
 	ThreadHiveSemaphore* newSemaphore(const U32 initialValue)
 	{
 		ANKI_ASSERT(initialValue > 0);
@@ -101,7 +97,7 @@ public:
 		return sem;
 	}
 
-	/// Allocate some scratch memory. The memory becomes invalid after waitAllTasks() is called.
+	// Allocate some scratch memory. The memory becomes invalid after waitAllTasks() is called.
 	void* allocateScratchMemory(PtrSize size, U32 alignment)
 	{
 		ANKI_ASSERT(size > 0 && alignment > 0);
@@ -112,10 +108,10 @@ public:
 		return out;
 	}
 
-	/// Submit tasks. The ThreadHiveTaskCallback callbacks can also call this.
+	// Submit tasks. The ThreadHiveTaskCallback callbacks can also call this.
 	void submitTasks(ThreadHiveTask* tasks, const U32 taskCount);
 
-	/// Submit a single task without dependencies. The ThreadHiveTaskCallback callbacks can also call this.
+	// Submit a single task without dependencies. The ThreadHiveTaskCallback callbacks can also call this.
 	void submitTask(ThreadHiveTaskCallback callback, void* arg)
 	{
 		ThreadHiveTask task;
@@ -124,21 +120,21 @@ public:
 		submitTasks(&task, 1);
 	}
 
-	/// Wait for all tasks to finish. Will block.
+	// Wait for all tasks to finish. Will block.
 	void waitAllTasks();
 
 private:
 	class Thread;
 
-	/// Lightweight task.
+	// Lightweight task.
 	class Task;
 
 	StackMemoryPool m_pool;
 	Thread* m_threads = nullptr;
 	U32 m_threadCount = 0;
 
-	Task* m_head = nullptr; ///< Head of the task list.
-	Task* m_tail = nullptr; ///< Tail of the task list.
+	Task* m_head = nullptr; // Head of the task list.
+	Task* m_tail = nullptr; // Tail of the task list.
 	Bool m_quit = false;
 	U32 m_pendingTasks = 0;
 
@@ -149,10 +145,10 @@ private:
 
 	void threadRun(U32 threadId);
 
-	/// Wait for more tasks.
+	// Wait for more tasks.
 	Bool waitForWork(U32 threadId, Task*& task);
 
-	/// Get new work from the queue.
+	// Get new work from the queue.
 	Task* getNewTask();
 
 	static void* stackPoolAllocate([[maybe_unused]] void* userData, void* ptr, PtrSize size, PtrSize alignment)
@@ -168,6 +164,5 @@ private:
 		}
 	}
 };
-/// @}
 
 } // end namespace anki

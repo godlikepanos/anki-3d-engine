@@ -31,10 +31,10 @@ static Error checkBoundingVolume(const MeshBinaryBoundingVolume& vol)
 	return Error::kNone;
 }
 
-Error MeshBinaryLoader::load(const ResourceFilename& filename)
+Error MeshBinaryLoader::load(CString filepath)
 {
 	// Load header + submeshes
-	ANKI_CHECK(ResourceFilesystem::getSingleton().openFile(filename, m_file));
+	ANKI_CHECK(ResourceFilesystem::getSingleton().openFile(filepath, m_file));
 	ANKI_CHECK(m_file->read(&m_header, sizeof(m_header)));
 	ANKI_CHECK(checkHeader());
 	ANKI_CHECK(loadSubmeshes());

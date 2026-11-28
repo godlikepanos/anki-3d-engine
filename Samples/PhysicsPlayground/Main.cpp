@@ -41,8 +41,8 @@ Error MyApp::userPostInit()
 		base->setLocalOrigin(Vec3(-0.0f, 5.0f, -3.0f));
 
 		SceneNode* monkey = SceneGraph::getSingleton().newSceneNode<SceneNode>("monkey_p2p");
-		monkey->newComponent<MeshComponent>()->setMeshFilename("Assets/Suzanne_e3526e1428c0763c.ankimesh");
-		monkey->newComponent<MaterialComponent>()->setMaterialFilename("Assets/dynamic_f238b379a41079ff.ankimtl");
+		monkey->newComponent<MeshComponent>()->setMeshFilepath("Assets/Suzanne_e3526e1428c0763c.ankimesh");
+		monkey->newComponent<MaterialComponent>()->setMaterialFilepath("Assets/dynamic_f238b379a41079ff.ankimtl");
 
 		const Aabb aabb = monkey->getFirstComponentOfType<MeshComponent>().getLocalAabb();
 		const F32 height = aabb.getMax().y - aabb.getMin().y;
@@ -81,8 +81,8 @@ Error MyApp::userPostInit()
 		{
 			SceneNode* monkey = SceneGraph::getSingleton().newSceneNode<SceneNode>(String().format("monkey_chain{}", i).toCString());
 
-			const MeshComponent& meshc = monkey->newComponent<MeshComponent>()->setMeshFilename("Assets/Suzanne_e3526e1428c0763c.ankimesh");
-			monkey->newComponent<MaterialComponent>()->setMaterialFilename("Assets/dynamic_f238b379a41079ff.ankimtl");
+			const MeshComponent& meshc = monkey->newComponent<MeshComponent>()->setMeshFilepath("Assets/Suzanne_e3526e1428c0763c.ankimesh");
+			monkey->newComponent<MaterialComponent>()->setMaterialFilepath("Assets/dynamic_f238b379a41079ff.ankimtl");
 			const Aabb aabb = meshc.getLocalAabb();
 			const F32 height = aabb.getMax().y - aabb.getMin().y;
 

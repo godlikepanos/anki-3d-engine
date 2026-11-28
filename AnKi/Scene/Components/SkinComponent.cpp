@@ -32,10 +32,10 @@ SkinComponent::~SkinComponent()
 {
 }
 
-SkinComponent& SkinComponent::setSkeletonFilename(CString fname)
+SkinComponent& SkinComponent::setSkeletonFilepath(CString filepath)
 {
 	SkeletonResourcePtr newRsrc;
-	if(ResourceManager::getSingleton().loadResource(fname, newRsrc))
+	if(ResourceManager::getSingleton().loadResource(filepath, newRsrc))
 	{
 		ANKI_SCENE_LOGE("Failed to load skeleton");
 	}
@@ -74,9 +74,9 @@ void SkinComponent::unregisterAnimationInternal(U32 animId)
 	}
 }
 
-CString SkinComponent::getSkeletonFilename() const
+CString SkinComponent::getSkeletonFilepath() const
 {
-	return (ANKI_EXPECT(!!m_resource)) ? m_resource->getFilename() : "*Error*";
+	return (ANKI_EXPECT(!!m_resource)) ? m_resource->getFilepath() : "*Error*";
 }
 
 AnimationState& SkinComponent::playAnimationInternal(U32 trackIdx, U32 animId, Second blendInTime, AnimationStart animStart)
@@ -613,7 +613,7 @@ void SkinComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 
 	if(m_ragdollMode == RagdollMode::kDynamic && m_resource->getRootBone().getCapsuleRadius() == 0.0f) [[unlikely]]
 	{
-		ANKI_SCENE_LOGE("The skeleton has no capsules, can't create a ragdoll: {}", m_resource->getFilename());
+		ANKI_SCENE_LOGE("The skeleton has no capsules, can't create a ragdoll: {}", m_resource->getFilepath());
 		m_ragdollMode = RagdollMode::kDisabled;
 	}
 

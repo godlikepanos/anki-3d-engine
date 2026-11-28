@@ -309,7 +309,7 @@ inline constexpr F32 operator""_mm(long double x)
 	return F32(x) / 1000.0f;
 }
 
-// @name Other user literals
+// Other user literals
 inline constexpr F32 operator""_degrees(long double x)
 {
 	constexpr F32 kPi = 3.14159265358979323846f;

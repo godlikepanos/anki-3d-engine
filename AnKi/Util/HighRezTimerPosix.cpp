@@ -14,11 +14,11 @@ namespace anki {
 
 namespace {
 
-/// A dummy struct that inits the timer
+// A dummy struct that inits the timer
 class StartTime
 {
 public:
-	/// The first ticks value of the application
+	// The first ticks value of the application
 	timespec m_time;
 
 	StartTime()

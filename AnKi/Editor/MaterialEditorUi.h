@@ -100,7 +100,7 @@ private:
 	ImGuiTextFilter m_tempFilter;
 
 	// Cache begins
-	String m_filepath;
+	String m_diskFilepath;
 	DynamicArray<PartialMutation> m_cachedMutators;
 	DynamicArray<Data> m_cachedInputs;
 	String m_currentlySelectedProgram;

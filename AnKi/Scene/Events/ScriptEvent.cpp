@@ -73,14 +73,14 @@ void ScriptEvent::onKilled(Second prevUpdateTime, Second crntTime)
 	}
 }
 
-ScriptEvent& ScriptEvent::setScriptResourceFilename(CString fname)
+ScriptEvent& ScriptEvent::setScriptResourceFilepath(CString filepath)
 {
 	if(!ANKI_EXPECT(!m_initialized))
 	{
 		return *this;
 	}
 
-	if(!ANKI_EXPECT(!ResourceManager::getSingleton().loadResource(fname, m_scriptRsrc)))
+	if(!ANKI_EXPECT(!ResourceManager::getSingleton().loadResource(filepath, m_scriptRsrc)))
 	{
 		return *this;
 	}

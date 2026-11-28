@@ -10,10 +10,10 @@
 
 namespace anki {
 
-Error SkeletonResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error SkeletonResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	ResourceXmlDocument doc;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 
 	XmlElement rootEl;
 	ANKI_CHECK(doc.getChildElement("skeleton", rootEl));

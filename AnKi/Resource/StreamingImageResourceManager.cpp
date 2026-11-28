@@ -238,7 +238,7 @@ public:
 
 	ImageDescriptor m_imageDesc = {};
 
-	ResourceString m_filename;
+	ResourceString m_filepath;
 
 	mutable Atomic<I32> m_refcount = {0};
 
@@ -341,9 +341,9 @@ StreamingImageResourceManager::~StreamingImageResourceManager()
 	// Now everything is ready to be automatically be deleted
 }
 
-Error StreamingImageResourceManager::loadNewImage(ResourceFilename filename, U32 resourceUuid, Bool async, U32& arrayIdx, StreamingImage*& img)
+Error StreamingImageResourceManager::loadNewImage(CString filepath, U32 resourceUuid, Bool async, U32& arrayIdx, StreamingImage*& img)
 {
-	ANKI_ASSERT(!filename.isEmpty());
+	ANKI_ASSERT(!filepath.isEmpty());
 	ANKI_ASSERT(resourceUuid > 0);
 	img = nullptr;
 	arrayIdx = 0; // 0 is reserved so 0 means invalid
@@ -373,7 +373,7 @@ Error StreamingImageResourceManager::loadNewImage(ResourceFilename filename, U32
 		loader = &localLoader;
 	}
 
-	Error err = loader->loadHeaderFromResourceFile(filename, g_cvarRsrcMaxImageSize);
+	Error err = loader->loadHeaderFromResourceFile(filepath, g_cvarRsrcMaxImageSize);
 
 	// Some checks
 	if(!err)
@@ -418,7 +418,7 @@ Error StreamingImageResourceManager::loadNewImage(ResourceFilename filename, U32
 			// Set all we can now and under the lock. The StreamingInfo needs to be initialized under the lock because performStreaming() iterates all
 			// StreamingInfo
 			img->m_arrayIndex = arrayIdx;
-			img->m_filename = filename;
+			img->m_filepath = filepath;
 			img->m_avgColor = loader->getAverageColor();
 
 			img->m_mipCount =
@@ -518,7 +518,7 @@ Error StreamingImageResourceManager::loadTailMipChainAsync(StreamingImage& img, 
 			texInit.m_depth = loader.getDepth() >> firstMipOfTailChain;
 		}
 
-		const String filenameExt = anki::getFilename(img.m_filename);
+		const String filenameExt = anki::getFilename(img.m_filepath);
 		texInit.setName(ResourceString().format("{} tail", filenameExt));
 
 		const PtrSize memReq = GrManager::getSingleton().getTextureMemoryRequirement(texInit);
@@ -712,7 +712,7 @@ Error StreamingImageResourceManager::loadOtherMipsAsync(ConstWeakArray<LoadMipsR
 	U32 count = 0;
 	for(const LoadMipsRequest& req : requests)
 	{
-		ANKI_CHECKF(loaders[count++].loadHeaderFromResourceFile(req.m_img->m_filename, g_cvarRsrcMaxImageSize));
+		ANKI_CHECKF(loaders[count++].loadHeaderFromResourceFile(req.m_img->m_filepath, g_cvarRsrcMaxImageSize));
 	}
 
 	// Create the textures
@@ -721,7 +721,7 @@ Error StreamingImageResourceManager::loadOtherMipsAsync(ConstWeakArray<LoadMipsR
 	{
 		StreamingImage& img = *req.m_img;
 		ImageLoader& loader = loaders[count++];
-		const String filenameExt = anki::getFilename(img.m_filename);
+		const String filenameExt = anki::getFilename(img.m_filepath);
 
 		for(U32 mip = req.m_firstMip; mip < req.m_firstMip + req.m_mipCount; ++mip)
 		{

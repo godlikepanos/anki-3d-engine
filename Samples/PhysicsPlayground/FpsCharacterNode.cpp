@@ -84,9 +84,9 @@ FpsCharacter::FpsCharacter(const SceneNodeInitInfo& inf)
 
 	SceneNode* shotgun = SceneGraph::getSingleton().newSceneNode<SceneNode>("Shotgun");
 	shotgun->setLocalTransform(Transform(m_shotgunRestingPosition, Mat3(m_shotgunRestingRotation), Vec3(1.0f, 1.0f, 0.45f)));
-	shotgun->newComponent<MeshComponent>()->setMeshFilename("Assets/sleevegloveLOW.001_893660395596b206.ankimesh");
-	shotgun->newComponent<MaterialComponent>()->setMaterialFilename("Assets/arms_3a4232ebbd425e7a.ankimtl").setSubmeshIndex(0);
-	shotgun->newComponent<MaterialComponent>()->setMaterialFilename("Assets/boomstick_89a614a521ace7fd.ankimtl").setSubmeshIndex(1);
+	shotgun->newComponent<MeshComponent>()->setMeshFilepath("Assets/sleevegloveLOW.001_893660395596b206.ankimesh");
+	shotgun->newComponent<MaterialComponent>()->setMaterialFilepath("Assets/arms_3a4232ebbd425e7a.ankimtl").setSubmeshIndex(0);
+	shotgun->newComponent<MaterialComponent>()->setMaterialFilepath("Assets/boomstick_89a614a521ace7fd.ankimtl").setSubmeshIndex(1);
 	shotgun->setSerialization(false);
 	shotgun->setParent(cam);
 	m_shotgunNode = shotgun;
@@ -286,7 +286,7 @@ void FpsCharacter::fireShotgun()
 				bulletDecal->setLocalTransform(trf);
 				bulletDecal->setLocalScale(Vec3(0.1f, 0.1f, 0.3f));
 				DecalComponent* decalc = bulletDecal->newComponent<DecalComponent>();
-				decalc->setDiffuseImageFilename("Assets/bullet_hole_decal.ankitex");
+				decalc->setDiffuseImageFilepath("Assets/bullet_hole_decal.ankitex");
 
 				createDestructionEvent(bulletDecal, 10.0_sec);
 			}

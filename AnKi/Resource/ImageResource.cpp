@@ -43,7 +43,7 @@ ImageResource::~ImageResource()
 	TextureMemoryPool::getSingleton().deferredFree(m_texAlloc);
 }
 
-Error ImageResource::load(const ResourceFilename& filename, Bool async)
+Error ImageResource::load(CString filepath, Bool async)
 {
 	UniquePtr<TexUploadTask> task;
 	LoadingContext* ctx;
@@ -61,12 +61,12 @@ Error ImageResource::load(const ResourceFilename& filename, Bool async)
 	}
 	ImageLoader& loader = ctx->m_loader;
 
-	const String filenameExt = anki::getFilename(filename);
+	const String filenameExt = anki::getFilename(filepath);
 
 	TextureInitInfo init(filenameExt);
 	init.m_usage = TextureUsageBit::kAllSrv | TextureUsageBit::kCopyDestination;
 
-	ANKI_CHECK(loader.loadHeaderFromResourceFile(filename, g_cvarRsrcMaxImageSize));
+	ANKI_CHECK(loader.loadHeaderFromResourceFile(filepath, g_cvarRsrcMaxImageSize));
 
 	m_avgColor = loader.getAverageColor();
 

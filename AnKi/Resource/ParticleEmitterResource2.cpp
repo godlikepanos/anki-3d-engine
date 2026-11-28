@@ -24,11 +24,11 @@ static Bool mutatorValueExists(const ShaderBinaryMutator& m, MutatorValue val)
 	return false;
 }
 
-Error ParticleEmitterResource2::load(const ResourceFilename& filename, Bool async)
+Error ParticleEmitterResource2::load(CString filepath, Bool async)
 {
 	ResourceXmlDocument doc;
 	XmlElement el;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 
 	// <material>
 	XmlElement rootEl;
@@ -86,10 +86,10 @@ Error ParticleEmitterResource2::parseShaderProgram(XmlElement shaderProgramEl, B
 	CString shaderName;
 	ANKI_CHECK(shaderProgramEl.getAttributeText("name", shaderName));
 
-	ResourceString fname;
-	fname.format("ShaderBinaries/{}.ankiprogbin", shaderName);
+	ResourceString filepath;
+	filepath.format("ShaderBinaries/{}.ankiprogbin", shaderName);
 
-	ANKI_CHECK(ResourceManager::getSingleton().loadResource(fname, m_prog, async));
+	ANKI_CHECK(ResourceManager::getSingleton().loadResource(filepath, m_prog, async));
 
 	// <mutation>
 	ShaderProgramResourceVariantInitInfo variantInitInfo(m_prog);

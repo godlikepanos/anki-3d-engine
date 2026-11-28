@@ -109,11 +109,11 @@ Error CoreTracer::init(CString directory)
 	});
 
 	std::tm tm = getLocalTime();
-	CoreString fname;
-	fname.format("{}/{}{:02}{:02}-{:02}{:02}_", directory, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
+	CoreString filepathPrefix;
+	filepathPrefix.format("{}/{}{:02}{:02}-{:02}{:02}_", directory, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
 
-	m_traceJsonFilename.format("{}trace.json", fname);
-	m_countersCsvFilename.format("{}counters.csv", fname);
+	m_traceJsonFilepath.format("{}trace.json", filepathPrefix);
+	m_countersCsvFilepath.format("{}counters.csv", filepathPrefix);
 
 	return Error::kNone;
 }
@@ -173,9 +173,9 @@ Error CoreTracer::writeEvents(ThreadWorkItem& item)
 
 	if(!m_traceJsonFile.isOpen())
 	{
-		ANKI_CHECK(m_traceJsonFile.open(m_traceJsonFilename, FileOpenFlag::kWrite));
+		ANKI_CHECK(m_traceJsonFile.open(m_traceJsonFilepath, FileOpenFlag::kWrite));
 		ANKI_CHECK(m_traceJsonFile.writeText("[\n"));
-		ANKI_CORE_LOGI("Trace file created: {}", m_traceJsonFilename);
+		ANKI_CORE_LOGI("Trace file created: {}", m_traceJsonFilepath);
 	}
 
 	// First sort them to fix overlaping in chrome
@@ -350,8 +350,8 @@ Error CoreTracer::writeCountersOnShutdown()
 	}
 
 	File countersCsvFile;
-	ANKI_CHECK(countersCsvFile.open(m_countersCsvFilename, FileOpenFlag::kWrite));
-	ANKI_CORE_LOGI("Counter file created: {}", m_countersCsvFilename);
+	ANKI_CHECK(countersCsvFile.open(m_countersCsvFilepath, FileOpenFlag::kWrite));
+	ANKI_CORE_LOGI("Counter file created: {}", m_countersCsvFilepath);
 
 	// Write the header
 	ANKI_CHECK(countersCsvFile.writeText("Frame"));

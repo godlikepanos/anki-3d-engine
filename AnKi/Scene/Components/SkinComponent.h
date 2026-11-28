@@ -60,9 +60,9 @@ public:
 
 	~SkinComponent();
 
-	SkinComponent& setSkeletonFilename(CString filename);
+	SkinComponent& setSkeletonFilepath(CString filepath);
 
-	CString getSkeletonFilename() const;
+	CString getSkeletonFilepath() const;
 
 	Bool hasSkeletonResource() const
 	{

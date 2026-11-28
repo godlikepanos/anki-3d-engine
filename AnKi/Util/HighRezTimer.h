@@ -10,21 +10,18 @@
 
 namespace anki {
 
-/// @addtogroup util_time
-/// @{
-
-/// High resolution timer. All time in seconds
+// High resolution timer. All time in seconds
 class HighRezTimer
 {
 public:
-	/// Start the timer
+	// Start the timer
 	void start()
 	{
 		m_startTime = getCurrentTime();
 		m_stopTime = 0.0;
 	}
 
-	/// Stop the timer
+	// Stop the timer
 	void stop()
 	{
 		ANKI_ASSERT(m_startTime != 0.0);
@@ -32,28 +29,27 @@ public:
 		m_stopTime = getCurrentTime();
 	}
 
-	/// Get the time elapsed between start and stop (if its stopped) or between start and the current time.
+	// Get the time elapsed between start and stop (if its stopped) or between start and the current time.
 	Second getElapsedTime() const
 	{
 		return (m_stopTime == 0.0) ? getCurrentTime() - m_startTime : m_stopTime - m_startTime;
 	}
 
-	/// Get the current date's seconds
+	// Get the current date's seconds
 	static Second getCurrentTime();
 
-	/// Get the current date's mili seconds
+	// Get the current date's mili seconds
 	static U64 getCurrentTimeMs();
 
-	/// Get the current date's micro seconds
+	// Get the current date's micro seconds
 	static U64 getCurrentTimeUs();
 
-	/// Micro sleep. The resolution is in nanoseconds.
+	// Micro sleep. The resolution is in nanoseconds.
 	static void sleep(Second seconds);
 
 private:
 	Second m_startTime = 0.0;
 	Second m_stopTime = 0.0;
 };
-/// @}
 
 } // end namespace anki

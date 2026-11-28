@@ -1894,8 +1894,8 @@ const LuaUserDataTypeInfo& LuaUserData::getDataTypeInfoFor<DecalComponent>()
 	return g_luaUserDataTypeInfoDecalComponent;
 }
 
-// Wrap method DecalComponent::setDiffuseImageFilename
-static inline int wrapDecalComponentsetDiffuseImageFilename(lua_State* l)
+// Wrap method DecalComponent::setDiffuseImageFilepath
+static inline int wrapDecalComponentsetDiffuseImageFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -1922,7 +1922,7 @@ static inline int wrapDecalComponentsetDiffuseImageFilename(lua_State* l)
 	}
 
 	// Call the method
-	DecalComponent& ret = self->setDiffuseImageFilename(arg0);
+	DecalComponent& ret = self->setDiffuseImageFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -1934,8 +1934,8 @@ static inline int wrapDecalComponentsetDiffuseImageFilename(lua_State* l)
 	return 1;
 }
 
-// Wrap method DecalComponent::getDiffuseImageFilename
-static inline int wrapDecalComponentgetDiffuseImageFilename(lua_State* l)
+// Wrap method DecalComponent::getDiffuseImageFilepath
+static inline int wrapDecalComponentgetDiffuseImageFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -1955,7 +1955,7 @@ static inline int wrapDecalComponentgetDiffuseImageFilename(lua_State* l)
 	DecalComponent* self = ud->getData<DecalComponent>();
 
 	// Call the method
-	CString ret = self->getDiffuseImageFilename();
+	CString ret = self->getDiffuseImageFilepath();
 
 	// Push return value
 	lua_pushstring(l, &ret[0]);
@@ -2032,8 +2032,8 @@ static inline int wrapDecalComponentgetDiffuseBlendFactor(lua_State* l)
 	return 1;
 }
 
-// Wrap method DecalComponent::setRoughnessMetalnessImageFilename
-static inline int wrapDecalComponentsetRoughnessMetalnessImageFilename(lua_State* l)
+// Wrap method DecalComponent::setRoughnessMetalnessImageFilepath
+static inline int wrapDecalComponentsetRoughnessMetalnessImageFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -2060,7 +2060,7 @@ static inline int wrapDecalComponentsetRoughnessMetalnessImageFilename(lua_State
 	}
 
 	// Call the method
-	DecalComponent& ret = self->setRoughnessMetalnessImageFilename(arg0);
+	DecalComponent& ret = self->setRoughnessMetalnessImageFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -2072,8 +2072,8 @@ static inline int wrapDecalComponentsetRoughnessMetalnessImageFilename(lua_State
 	return 1;
 }
 
-// Wrap method DecalComponent::getRoughnessMetalnessImageFilename
-static inline int wrapDecalComponentgetRoughnessMetalnessImageFilename(lua_State* l)
+// Wrap method DecalComponent::getRoughnessMetalnessImageFilepath
+static inline int wrapDecalComponentgetRoughnessMetalnessImageFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -2093,7 +2093,7 @@ static inline int wrapDecalComponentgetRoughnessMetalnessImageFilename(lua_State
 	DecalComponent* self = ud->getData<DecalComponent>();
 
 	// Call the method
-	CString ret = self->getRoughnessMetalnessImageFilename();
+	CString ret = self->getRoughnessMetalnessImageFilepath();
 
 	// Push return value
 	lua_pushstring(l, &ret[0]);
@@ -2174,12 +2174,12 @@ static inline int wrapDecalComponentgetRoughnessMetalnessBlendFactor(lua_State* 
 static inline void wrapDecalComponent(lua_State* l)
 {
 	LuaBinder::createClass(l, &g_luaUserDataTypeInfoDecalComponent);
-	LuaBinder::pushLuaCFuncMethod(l, "setDiffuseImageFilename", wrapDecalComponentsetDiffuseImageFilename);
-	LuaBinder::pushLuaCFuncMethod(l, "getDiffuseImageFilename", wrapDecalComponentgetDiffuseImageFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setDiffuseImageFilepath", wrapDecalComponentsetDiffuseImageFilepath);
+	LuaBinder::pushLuaCFuncMethod(l, "getDiffuseImageFilepath", wrapDecalComponentgetDiffuseImageFilepath);
 	LuaBinder::pushLuaCFuncMethod(l, "setDiffuseBlendFactor", wrapDecalComponentsetDiffuseBlendFactor);
 	LuaBinder::pushLuaCFuncMethod(l, "getDiffuseBlendFactor", wrapDecalComponentgetDiffuseBlendFactor);
-	LuaBinder::pushLuaCFuncMethod(l, "setRoughnessMetalnessImageFilename", wrapDecalComponentsetRoughnessMetalnessImageFilename);
-	LuaBinder::pushLuaCFuncMethod(l, "getRoughnessMetalnessImageFilename", wrapDecalComponentgetRoughnessMetalnessImageFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setRoughnessMetalnessImageFilepath", wrapDecalComponentsetRoughnessMetalnessImageFilepath);
+	LuaBinder::pushLuaCFuncMethod(l, "getRoughnessMetalnessImageFilepath", wrapDecalComponentgetRoughnessMetalnessImageFilepath);
 	LuaBinder::pushLuaCFuncMethod(l, "setRoughnessMetalnessBlendFactor", wrapDecalComponentsetRoughnessMetalnessBlendFactor);
 	LuaBinder::pushLuaCFuncMethod(l, "getRoughnessMetalnessBlendFactor", wrapDecalComponentgetRoughnessMetalnessBlendFactor);
 	lua_settop(l, 0);
@@ -3617,8 +3617,8 @@ const LuaUserDataTypeInfo& LuaUserData::getDataTypeInfoFor<ParticleEmitter2Compo
 	return g_luaUserDataTypeInfoParticleEmitter2Component;
 }
 
-// Wrap method ParticleEmitter2Component::setParticleEmitterFilename
-static inline int wrapParticleEmitter2ComponentsetParticleEmitterFilename(lua_State* l)
+// Wrap method ParticleEmitter2Component::setParticleEmitterFilepath
+static inline int wrapParticleEmitter2ComponentsetParticleEmitterFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -3645,7 +3645,7 @@ static inline int wrapParticleEmitter2ComponentsetParticleEmitterFilename(lua_St
 	}
 
 	// Call the method
-	ParticleEmitter2Component& ret = self->setParticleEmitterFilename(arg0);
+	ParticleEmitter2Component& ret = self->setParticleEmitterFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -3657,8 +3657,8 @@ static inline int wrapParticleEmitter2ComponentsetParticleEmitterFilename(lua_St
 	return 1;
 }
 
-// Wrap method ParticleEmitter2Component::getParticleEmitterFilename
-static inline int wrapParticleEmitter2ComponentgetParticleEmitterFilename(lua_State* l)
+// Wrap method ParticleEmitter2Component::getParticleEmitterFilepath
+static inline int wrapParticleEmitter2ComponentgetParticleEmitterFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -3678,7 +3678,7 @@ static inline int wrapParticleEmitter2ComponentgetParticleEmitterFilename(lua_St
 	ParticleEmitter2Component* self = ud->getData<ParticleEmitter2Component>();
 
 	// Call the method
-	CString ret = self->getParticleEmitterFilename();
+	CString ret = self->getParticleEmitterFilepath();
 
 	// Push return value
 	lua_pushstring(l, &ret[0]);
@@ -3766,8 +3766,8 @@ static inline int wrapParticleEmitter2ComponentgetParticleGeometryType(lua_State
 static inline void wrapParticleEmitter2Component(lua_State* l)
 {
 	LuaBinder::createClass(l, &g_luaUserDataTypeInfoParticleEmitter2Component);
-	LuaBinder::pushLuaCFuncMethod(l, "setParticleEmitterFilename", wrapParticleEmitter2ComponentsetParticleEmitterFilename);
-	LuaBinder::pushLuaCFuncMethod(l, "getParticleEmitterFilename", wrapParticleEmitter2ComponentgetParticleEmitterFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setParticleEmitterFilepath", wrapParticleEmitter2ComponentsetParticleEmitterFilepath);
+	LuaBinder::pushLuaCFuncMethod(l, "getParticleEmitterFilepath", wrapParticleEmitter2ComponentgetParticleEmitterFilepath);
 	LuaBinder::pushLuaCFuncMethod(l, "setParticleGeometryType", wrapParticleEmitter2ComponentsetParticleGeometryType);
 	LuaBinder::pushLuaCFuncMethod(l, "getParticleGeometryType", wrapParticleEmitter2ComponentgetParticleGeometryType);
 	lua_settop(l, 0);
@@ -3904,8 +3904,8 @@ static inline int wrapMeshComponentsetSpherePrimitiveSubdivision(lua_State* l)
 	return 1;
 }
 
-// Wrap method MeshComponent::setMeshFilename
-static inline int wrapMeshComponentsetMeshFilename(lua_State* l)
+// Wrap method MeshComponent::setMeshFilepath
+static inline int wrapMeshComponentsetMeshFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -3932,7 +3932,7 @@ static inline int wrapMeshComponentsetMeshFilename(lua_State* l)
 	}
 
 	// Call the method
-	MeshComponent& ret = self->setMeshFilename(arg0);
+	MeshComponent& ret = self->setMeshFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -3951,7 +3951,7 @@ static inline void wrapMeshComponent(lua_State* l)
 	LuaBinder::pushLuaCFuncMethod(l, "setMeshComponentType", wrapMeshComponentsetMeshComponentType);
 	LuaBinder::pushLuaCFuncMethod(l, "setMeshComponentPrimitiveType", wrapMeshComponentsetMeshComponentPrimitiveType);
 	LuaBinder::pushLuaCFuncMethod(l, "setSpherePrimitiveSubdivision", wrapMeshComponentsetSpherePrimitiveSubdivision);
-	LuaBinder::pushLuaCFuncMethod(l, "setMeshFilename", wrapMeshComponentsetMeshFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setMeshFilepath", wrapMeshComponentsetMeshFilepath);
 	lua_settop(l, 0);
 }
 
@@ -3964,8 +3964,8 @@ const LuaUserDataTypeInfo& LuaUserData::getDataTypeInfoFor<MaterialComponent>()
 	return g_luaUserDataTypeInfoMaterialComponent;
 }
 
-// Wrap method MaterialComponent::setMaterialFilename
-static inline int wrapMaterialComponentsetMaterialFilename(lua_State* l)
+// Wrap method MaterialComponent::setMaterialFilepath
+static inline int wrapMaterialComponentsetMaterialFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -3992,7 +3992,7 @@ static inline int wrapMaterialComponentsetMaterialFilename(lua_State* l)
 	}
 
 	// Call the method
-	MaterialComponent& ret = self->setMaterialFilename(arg0);
+	MaterialComponent& ret = self->setMaterialFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -4048,7 +4048,7 @@ static inline int wrapMaterialComponentsetSubmeshIndex(lua_State* l)
 static inline void wrapMaterialComponent(lua_State* l)
 {
 	LuaBinder::createClass(l, &g_luaUserDataTypeInfoMaterialComponent);
-	LuaBinder::pushLuaCFuncMethod(l, "setMaterialFilename", wrapMaterialComponentsetMaterialFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setMaterialFilepath", wrapMaterialComponentsetMaterialFilepath);
 	LuaBinder::pushLuaCFuncMethod(l, "setSubmeshIndex", wrapMaterialComponentsetSubmeshIndex);
 	lua_settop(l, 0);
 }
@@ -4062,8 +4062,8 @@ const LuaUserDataTypeInfo& LuaUserData::getDataTypeInfoFor<SkinComponent>()
 	return g_luaUserDataTypeInfoSkinComponent;
 }
 
-// Wrap method SkinComponent::setSkeletonFilename
-static inline int wrapSkinComponentsetSkeletonFilename(lua_State* l)
+// Wrap method SkinComponent::setSkeletonFilepath
+static inline int wrapSkinComponentsetSkeletonFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -4090,7 +4090,7 @@ static inline int wrapSkinComponentsetSkeletonFilename(lua_State* l)
 	}
 
 	// Call the method
-	SkinComponent& ret = self->setSkeletonFilename(arg0);
+	SkinComponent& ret = self->setSkeletonFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -4684,7 +4684,7 @@ static inline int wrapSkinComponentgetRagdollFriction(lua_State* l)
 static inline void wrapSkinComponent(lua_State* l)
 {
 	LuaBinder::createClass(l, &g_luaUserDataTypeInfoSkinComponent);
-	LuaBinder::pushLuaCFuncMethod(l, "setSkeletonFilename", wrapSkinComponentsetSkeletonFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setSkeletonFilepath", wrapSkinComponentsetSkeletonFilepath);
 	LuaBinder::pushLuaCFuncMethod(l, "registerAnimation", wrapSkinComponentregisterAnimation);
 	LuaBinder::pushLuaCFuncMethod(l, "unregisterAnimation", wrapSkinComponentunregisterAnimation);
 	LuaBinder::pushLuaCFuncMethod(l, "playAnimation", wrapSkinComponentplayAnimation);
@@ -5319,8 +5319,8 @@ static inline int wrapSkyboxComponentgetSkySolidColor(lua_State* l)
 	return 1;
 }
 
-// Wrap method SkyboxComponent::setSkyImageFilename
-static inline int wrapSkyboxComponentsetSkyImageFilename(lua_State* l)
+// Wrap method SkyboxComponent::setSkyImageFilepath
+static inline int wrapSkyboxComponentsetSkyImageFilepath(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -5347,7 +5347,7 @@ static inline int wrapSkyboxComponentsetSkyImageFilename(lua_State* l)
 	}
 
 	// Call the method
-	SkyboxComponent& ret = self->setSkyImageFilename(arg0);
+	SkyboxComponent& ret = self->setSkyImageFilepath(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -5656,7 +5656,7 @@ static inline void wrapSkyboxComponent(lua_State* l)
 	LuaBinder::pushLuaCFuncMethod(l, "getSkyboxComponentType", wrapSkyboxComponentgetSkyboxComponentType);
 	LuaBinder::pushLuaCFuncMethod(l, "setSkySolidColor", wrapSkyboxComponentsetSkySolidColor);
 	LuaBinder::pushLuaCFuncMethod(l, "getSkySolidColor", wrapSkyboxComponentgetSkySolidColor);
-	LuaBinder::pushLuaCFuncMethod(l, "setSkyImageFilename", wrapSkyboxComponentsetSkyImageFilename);
+	LuaBinder::pushLuaCFuncMethod(l, "setSkyImageFilepath", wrapSkyboxComponentsetSkyImageFilepath);
 	LuaBinder::pushLuaCFuncMethod(l, "setSkyImageColorBias", wrapSkyboxComponentsetSkyImageColorBias);
 	LuaBinder::pushLuaCFuncMethod(l, "setSkyImageColorScale", wrapSkyboxComponentsetSkyImageColorScale);
 	LuaBinder::pushLuaCFuncMethod(l, "setMinFogDensity", wrapSkyboxComponentsetMinFogDensity);

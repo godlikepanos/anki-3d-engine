@@ -59,7 +59,6 @@ public:
 	{
 		g_cvarWindowFullscreen = 0;
 		g_cvarWindowBorderless = 0;
-		g_cvarRsrcDataPaths = ANKI_SOURCE_DIRECTORY;
 
 		return Error::kNone;
 	}

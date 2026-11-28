@@ -54,7 +54,7 @@ public:
 		return *this;
 	}
 
-	// Bitwise or between this and @a b sets.
+	// Bitwise or between this and b sets.
 	BitSet operator|(const BitSet& b) const
 	{
 		BitSet out;
@@ -65,7 +65,7 @@ public:
 		return out;
 	}
 
-	// Bitwise or between this and @a b sets.
+	// Bitwise or between this and b sets.
 	BitSet& operator|=(const BitSet& b)
 	{
 		for(U32 i = 0; i < kChunkCount; ++i)
@@ -75,7 +75,7 @@ public:
 		return *this;
 	}
 
-	// Bitwise and between this and @a b sets.
+	// Bitwise and between this and b sets.
 	BitSet operator&(const BitSet& b) const
 	{
 		BitSet out;
@@ -86,7 +86,7 @@ public:
 		return out;
 	}
 
-	// Bitwise and between this and @a b sets.
+	// Bitwise and between this and b sets.
 	BitSet& operator&=(const BitSet& b)
 	{
 		for(U32 i = 0; i < kChunkCount; ++i)
@@ -96,7 +96,7 @@ public:
 		return *this;
 	}
 
-	// Bitwise xor between this and @a b sets.
+	// Bitwise xor between this and b sets.
 	BitSet operator^(const BitSet& b) const
 	{
 		BitSet out;
@@ -107,7 +107,7 @@ public:
 		return out;
 	}
 
-	// Bitwise xor between this and @a b sets.
+	// Bitwise xor between this and b sets.
 	BitSet& operator^=(const BitSet& b)
 	{
 		for(U32 i = 0; i < kChunkCount; ++i)

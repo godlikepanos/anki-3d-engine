@@ -9,14 +9,11 @@
 
 namespace anki {
 
-/// @addtogroup util_other
-/// @{
-
-/// Half float
+// Half float
 class F16
 {
-	/// @name Friends with F32
-	/// @{
+	// Friends with F32
+
 	friend F32 operator+(const F32 f, const F16 h)
 	{
 		return f + h.toF32();
@@ -36,10 +33,9 @@ class F16
 	{
 		return f / h.toF32();
 	}
-	/// @}
 
-	/// @name Friends with F64
-	/// @{
+	// Friends with F64
+
 	friend F64 operator+(const F64 f, const F16 h)
 	{
 		return f + h.toF32();
@@ -59,11 +55,10 @@ class F16
 	{
 		return f / h.toF32();
 	}
-	/// @}
 
 public:
-	/// @name Constructors
-	/// @{
+	// Constructors
+
 	F16()
 	{
 		static_assert(sizeof(F16) == 2, "Incorrect size");
@@ -88,10 +83,9 @@ public:
 	{
 		m_data = ui;
 	}
-	/// @}
 
-	/// @name Operators with same type
-	/// @{
+	// Operators with same type
+
 	F16& operator=(const F16 b)
 	{
 		m_data = b.m_data;
@@ -151,10 +145,9 @@ public:
 	{
 		return m_data != b.m_data;
 	}
-	/// @}
 
-	/// @name Operators with F32
-	/// @{
+	// Operators with F32
+
 	F32 operator+(const F32 b) const
 	{
 		return toF32() + b;
@@ -174,10 +167,9 @@ public:
 	{
 		return toF32() / b;
 	}
-	/// @}
 
-	/// @name Operators with F64
-	/// @{
+	// Operators with F64
+
 	F64 operator+(const F64 b) const
 	{
 		return toF32() + b;
@@ -197,10 +189,7 @@ public:
 	{
 		return toF32() / b;
 	}
-	/// @}
 
-	/// @name Other
-	/// @{
 	F32 toF32() const
 	{
 		return toF32(*this);
@@ -210,7 +199,6 @@ public:
 	{
 		return m_data;
 	}
-	/// @}
 
 private:
 	U16 m_data;
@@ -218,6 +206,5 @@ private:
 	static F32 toF32(F16 h);
 	static F16 toF16(F32 f);
 };
-/// @}
 
 } // end namespace anki

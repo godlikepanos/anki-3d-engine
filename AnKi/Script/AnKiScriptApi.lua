@@ -212,10 +212,10 @@ DecalComponent = {}
 
 ---@param str string
 ---@return DecalComponent
-function DecalComponent:setDiffuseImageFilename(str) end
+function DecalComponent:setDiffuseImageFilepath(str) end
 
 ---@return string
-function DecalComponent:getDiffuseImageFilename() end
+function DecalComponent:getDiffuseImageFilepath() end
 
 ---@param num number
 ---@return DecalComponent
@@ -226,10 +226,10 @@ function DecalComponent:getDiffuseBlendFactor() end
 
 ---@param str string
 ---@return DecalComponent
-function DecalComponent:setRoughnessMetalnessImageFilename(str) end
+function DecalComponent:setRoughnessMetalnessImageFilepath(str) end
 
 ---@return string
-function DecalComponent:getRoughnessMetalnessImageFilename() end
+function DecalComponent:getRoughnessMetalnessImageFilepath() end
 
 ---@param num number
 ---@return DecalComponent
@@ -383,10 +383,10 @@ ParticleEmitter2Component = {}
 
 ---@param str string
 ---@return ParticleEmitter2Component
-function ParticleEmitter2Component:setParticleEmitterFilename(str) end
+function ParticleEmitter2Component:setParticleEmitterFilepath(str) end
 
 ---@return string
-function ParticleEmitter2Component:getParticleEmitterFilename() end
+function ParticleEmitter2Component:getParticleEmitterFilepath() end
 
 ---@param particleGeometryType integer
 ---@return ParticleEmitter2Component
@@ -412,14 +412,14 @@ function MeshComponent:setSpherePrimitiveSubdivision(num) end
 
 ---@param str string
 ---@return MeshComponent
-function MeshComponent:setMeshFilename(str) end
+function MeshComponent:setMeshFilepath(str) end
 
 ---@class MaterialComponent
 MaterialComponent = {}
 
 ---@param str string
 ---@return MaterialComponent
-function MaterialComponent:setMaterialFilename(str) end
+function MaterialComponent:setMaterialFilepath(str) end
 
 ---@param num number
 ---@return MaterialComponent
@@ -430,7 +430,7 @@ SkinComponent = {}
 
 ---@param str string
 ---@return SkinComponent
-function SkinComponent:setSkeletonFilename(str) end
+function SkinComponent:setSkeletonFilepath(str) end
 
 ---@param num number
 ---@param str string
@@ -553,7 +553,7 @@ function SkyboxComponent:getSkySolidColor() end
 
 ---@param str string
 ---@return SkyboxComponent
-function SkyboxComponent:setSkyImageFilename(str) end
+function SkyboxComponent:setSkyImageFilepath(str) end
 
 ---@param vec3 Vec3
 ---@return SkyboxComponent
