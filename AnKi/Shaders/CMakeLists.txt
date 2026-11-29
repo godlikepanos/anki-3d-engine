@@ -43,7 +43,7 @@ if(DIRECTX)
 	endif()
 endif()
 
-include(FindPythonInterp)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 foreach(prog_fname ${prog_fnames})
 	get_filename_component(filename ${prog_fname} NAME)
@@ -54,7 +54,7 @@ foreach(prog_fname ${prog_fnames})
 
 	# Get deps using a script
 	execute_process(
-		COMMAND ${PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/Shader/ShaderProgramDependencies.py" "-i" "AnKi/Shaders/${filename}"
+		COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/Shader/ShaderProgramDependencies.py" "-i" "AnKi/Shaders/${filename}"
 		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
 		OUTPUT_VARIABLE deps)
 
