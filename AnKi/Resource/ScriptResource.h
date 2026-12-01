@@ -13,14 +13,14 @@ namespace anki {
 class ScriptResource : public ResourceObject
 {
 public:
-	ScriptResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kScriptResource)
+	ScriptResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kScriptResource)
 	{
 	}
 
 	~ScriptResource() = default;
 
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	CString getSource() const
 	{

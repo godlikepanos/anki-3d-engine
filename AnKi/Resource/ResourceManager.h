@@ -42,13 +42,15 @@ public:
 	// Load a resource.
 	// Note: Thread-safe against itself, freeResource() and refreshFileUpdateTimes()
 	template<typename T>
-	Error loadResource(CString filename, IntrusiveNoDelPtr<T>& out, Bool async = true);
+	Error loadResource(CString filepath, IntrusiveNoDelPtr<T>& out, Bool async = true);
 
 #if ANKI_WITH_EDITOR
 	// Iterate all loaded resource and check if the files have been updated since they were loaded.
 	// Note: Thread-safe against itself, loadResource() and freeResource()
 	void refreshFileUpdateTimes();
 #endif
+
+	void endFrame(Fence* fence);
 
 private:
 	template<typename Type>
@@ -65,7 +67,7 @@ private:
 #endif
 		};
 
-		ResourceHashMap<CString, U32> m_map; // Filename to index in the m_resources
+		ResourceHashMap<CString, U32> m_map; // Filepath to index in the m_resources
 
 		// Once a Resource is created in that array it will never be destroyed until shutdown. That is fine because it's the Resource::m_versions
 		// that holds the actual resource

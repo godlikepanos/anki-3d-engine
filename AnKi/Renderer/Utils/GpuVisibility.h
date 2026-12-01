@@ -47,6 +47,8 @@ public:
 	Vec3 m_lodReferencePoint = Vec3(kMaxF32);
 	Array<F32, kMaxLodCount - 1> m_lodDistances = {};
 
+	Vec3 m_pointOfTest = Vec3(kMaxF32); // Usually the pos of the camera or the pos of the light
+
 	RenderGraphBuilder* m_rgraph = nullptr;
 
 	Bool m_gatherAabbIndices = false; // For debug draw.
@@ -63,15 +65,19 @@ public:
 	/// The size of the viewport the visibility results will be used on. Used to kill objects that don't touch the sampling positions.
 	UVec2 m_viewportSize;
 
+	// View direction. Camera forward or light direction
+	Vec3 m_dirAwayFromPointOfTest = Vec3(kMaxF32);
+
 	const RenderTargetHandle* m_hzbRt = nullptr; // Optional.
 
 	Bool m_twoPhaseOcclusionCulling = false; // If it's false then it's only a single phase. Only applies when meshlet rendering is enabled.
+
+	Bool m_isOrthographicProjection = false;
 };
 
 class DistanceGpuVisibilityInput : public BaseGpuVisibilityInput
 {
 public:
-	Vec3 m_pointOfTest = Vec3(0.0f);
 	F32 m_testRadius = 1.0f;
 };
 

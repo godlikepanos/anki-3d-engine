@@ -98,14 +98,14 @@ public:
 		return m_sphereSubdivision;
 	}
 
-	MeshComponent& setMeshFilename(CString fname);
+	MeshComponent& setMeshFilepath(CString filepath);
 
 	Bool hasMeshResource() const
 	{
 		return !!m_resource;
 	}
 
-	CString getMeshFilename() const;
+	CString getMeshFilepath() const;
 
 	Bool isValid() const;
 

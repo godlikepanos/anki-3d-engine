@@ -49,7 +49,7 @@ Bool EditorUiBase::textEditorWindow(CString windowTitle, Bool* pOpen, ImFont* te
 	ImGui::SetNextWindowSize(windowSize, ImGuiCond_FirstUseEver);
 	ImGui::SetNextWindowPos(Vec2(ImGui::GetMainViewport()->WorkSize) / 2.0f - windowSize / 2.0f, ImGuiCond_FirstUseEver);
 
-	const String title = String().sprintf("Text Editor: %s", windowTitle.cstr());
+	const String title = String().format("Text Editor: {}", windowTitle);
 	if(ImGui::Begin(title.cstr(), pOpen))
 	{
 		if(ImGui::Button(ICON_MDI_CONTENT_SAVE " Save"))
@@ -117,13 +117,13 @@ Bool EditorUiBase::textEditorWindow(CString windowTitle, Bool* pOpen, ImFont* te
 	return save;
 }
 
-DynamicArray<CString> EditorUiBase::gatherResourceFilenames(CString filenameContains)
+DynamicArray<CString> EditorUiBase::gatherResourceFilepaths(CString filepathContains)
 {
 	DynamicArray<CString> out;
-	ResourceFilesystem::getSingleton().iterateAllFilenames([&](CString fname) {
-		if(fname.find(filenameContains) != CString::kNpos)
+	ResourceFilesystem::getSingleton().iterateAllFilepaths([&](CString filepath) {
+		if(filepath.find(filepathContains) != CString::kNpos)
 		{
-			out.emplaceBack(fname);
+			out.emplaceBack(filepath);
 		}
 
 		return FunctorContinue::kContinue;

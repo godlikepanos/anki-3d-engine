@@ -216,22 +216,32 @@ Bool cullMeshlet(GpuSceneRenderable renderable, const MeshletBoundingVolume mesh
 
 #	if MESHLET_BACKFACE_CULLING
 	{
-		Vec3 center = (meshletBoundingVol.m_aabbMin + meshletBoundingVol.m_aabbMax) * 0.5;
-		center = mul(worldTransform, Vec4(center, 1.0));
-
 		const Vec4 coneDirAndAng = unpackSnorm4x8<F32>(meshletBoundingVol.m_coneDirection_R8G8B8_Snorm_cosHalfAngle_R8_Snorm);
 		Vec3 coneDir = coneDirAndAng.xyz;
-		coneDir = mul(worldTransform, Vec4(coneDir, 0.0));
+		coneDir = normalize(mul(worldTransform, Vec4(coneDir, 0.0)));
 
-		const Vec3 scale = worldTransform.extractScale();
-		const F32 radius = meshletBoundingVol.m_sphereRadius * max3(scale);
-
-		// Using from meshoptimizer: dot(center - camera_position, cone_axis) >= cone_cutoff * length(center - camera_position) + radius
-		const Vec3 camPos = g_consts.m_cameraPos;
-		const Vec3 cam2center = center - camPos;
-		if(dot(cam2center, coneDir) >= coneDirAndAng.w * length(cam2center) + radius)
+		if(g_consts.m_isOrthographicProjection)
 		{
-			return true;
+			if(dot(g_consts.m_dirAwayFromPointOfTest, coneDir) >= coneDirAndAng.w)
+			{
+				return true;
+			}
+		}
+		else
+		{
+			Vec3 center = (meshletBoundingVol.m_aabbMin + meshletBoundingVol.m_aabbMax) * 0.5;
+			center = mul(worldTransform, Vec4(center, 1.0));
+
+			const Vec3 scale = worldTransform.extractScale();
+			const F32 radius = meshletBoundingVol.m_sphereRadius * max3(scale);
+
+			// Using from meshoptimizer: dot(center - camera_position, cone_axis) >= cone_cutoff * length(center - camera_position) + radius
+			const Vec3 viewerPos = g_consts.m_pointOfTest;
+			const Vec3 viewer2center = center - viewerPos;
+			if(dot(viewer2center, coneDir) >= coneDirAndAng.w * length(viewer2center) + radius)
+			{
+				return true;
+			}
 		}
 	}
 #	endif

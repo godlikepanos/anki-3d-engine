@@ -10,12 +10,9 @@
 
 namespace anki {
 
-/// @addtogroup util_file
-/// @{
-
 #define _ANKI_SIMPLE_TYPE (std::is_integral<T>::value || std::is_floating_point<T>::value || std::is_enum<T>::value)
 
-/// Serialize functor. Used to add serialization code to classes that you can't add a serialize() method.
+// Serialize functor. Used to add serialization code to classes that you can't add a serialize() method.
 template<typename T>
 class SerializeFunctor
 {
@@ -27,7 +24,7 @@ public:
 	}
 };
 
-/// Deserialize functor. Used to add deserialization code to classes that you can't add a serialize() method.
+// Deserialize functor. Used to add deserialization code to classes that you can't add a serialize() method.
 template<typename T>
 class DeserializeFunctor
 {
@@ -39,7 +36,7 @@ public:
 	}
 };
 
-/// Specialization for WeakArray.
+// Specialization for WeakArray.
 template<typename T, typename TSize>
 class SerializeFunctor<WeakArray<T, TSize>>
 {
@@ -53,7 +50,7 @@ public:
 	}
 };
 
-/// Specialization for WeakArray.
+// Specialization for WeakArray.
 template<typename T, typename TSize>
 class DeserializeFunctor<WeakArray<T, TSize>>
 {
@@ -72,7 +69,7 @@ public:
 	}
 };
 
-/// Serializes to binary files.
+// Serializes to binary files.
 class BinarySerializer
 {
 public:
@@ -82,9 +79,9 @@ public:
 
 	BinarySerializer& operator=(const BinarySerializer&) = delete; // Non-copyable
 
-	/// Serialize a class.
-	/// @param x What to serialize.
-	/// @param file The file to populate.
+	// Serialize a class.
+	// x: What to serialize.
+	// file: The file to populate.
 	template<typename T>
 	Error serialize(const T& x, BaseMemoryPool& tmpPool, File& file)
 	{
@@ -96,14 +93,14 @@ public:
 		return err;
 	}
 
-	/// Write a single value. Can't call this directly.
+	// Write a single value. Can't call this directly.
 	template<typename T>
 	void doValue(CString varName, PtrSize memberOffset, const T& x)
 	{
 		doArray(varName, memberOffset, &x, 1);
 	}
 
-	/// Write an array of complex values. Can't call this directly.
+	// Write an array of complex values. Can't call this directly.
 	template<typename T>
 	void doArray([[maybe_unused]] CString varName, PtrSize memberOffset, const T* arr, PtrSize size) requires(!_ANKI_SIMPLE_TYPE)
 	{
@@ -113,7 +110,7 @@ public:
 		}
 	}
 
-	/// Write an array of int or float types. Can't call this directly.
+	// Write an array of int or float types. Can't call this directly.
 	template<typename T>
 	void doArray([[maybe_unused]] CString varName, [[maybe_unused]] PtrSize memberOffset, [[maybe_unused]] const T* arr,
 				 [[maybe_unused]] PtrSize size) requires(_ANKI_SIMPLE_TYPE)
@@ -121,14 +118,14 @@ public:
 		// Do nothing, it's already copied
 	}
 
-	/// Write a pointer. Can't call this directly.
+	// Write a pointer. Can't call this directly.
 	template<typename T>
 	void doPointer(CString varName, PtrSize memberOffset, const T* ptr)
 	{
 		doDynamicArray(varName, memberOffset, ptr, (ptr) ? 1 : 0);
 	}
 
-	/// Write a dynamic array of complex types. Can't call this directly.
+	// Write a dynamic array of complex types. Can't call this directly.
 	template<typename T>
 	void doDynamicArray([[maybe_unused]] CString varName, PtrSize memberOffset, const T* arr, PtrSize size) requires(!_ANKI_SIMPLE_TYPE)
 	{
@@ -138,7 +135,7 @@ public:
 		}
 	}
 
-	/// Write a dynamic array of int and float values. Can't call this directly.
+	// Write a dynamic array of int and float values. Can't call this directly.
 	template<typename T>
 	void doDynamicArray([[maybe_unused]] CString varName, PtrSize memberOffset, const T* arr, PtrSize size) requires(_ANKI_SIMPLE_TYPE)
 	{
@@ -152,17 +149,17 @@ private:
 	class PointerInfo
 	{
 	public:
-		PtrSize m_filePos; ///< Pointer location inside the file.
-		PtrSize m_value; ///< Where it points to. It's an offset after the header.
+		PtrSize m_filePos; // Pointer location inside the file.
+		PtrSize m_value; // Where it points to. It's an offset after the header.
 	};
 
 	using Pool = MemoryPoolPtrWrapper<BaseMemoryPool>;
 
 	File* m_file = nullptr;
-	PtrSize m_eofPos; ///< A logical end of the file. Used for allocations.
-	PtrSize m_beginOfDataFilePos; ///< Where the data are located in the file.
+	PtrSize m_eofPos; // A logical end of the file. Used for allocations.
+	PtrSize m_beginOfDataFilePos; // Where the data are located in the file.
 	Pool m_pool;
-	DynamicArray<PointerInfo, Pool> m_pointerFilePositions; ///< Array of file positions that contain pointers.
+	DynamicArray<PointerInfo, Pool> m_pointerFilePositions; // Array of file positions that contain pointers.
 	DynamicArray<PtrSize, Pool> m_structureFilePos;
 	Error m_err = Error::kNone;
 
@@ -191,7 +188,7 @@ private:
 	}
 };
 
-/// Deserializes binary files.
+// Deserializes binary files.
 class BinaryDeserializer
 {
 public:
@@ -201,35 +198,35 @@ public:
 
 	BinaryDeserializer& operator=(const BinaryDeserializer&) = delete; // Non-copyable
 
-	/// Serialize a class.
-	/// @param x The struct to read.
-	/// @param pool The memory pool to use to allocate the new structures.
-	/// @param file The file to read from.
+	// Serialize a class.
+	// x: The struct to read.
+	// pool: The memory pool to use to allocate the new structures.
+	// file: The file to read from.
 	template<typename T, typename TFile>
 	static Error deserialize(T*& x, BaseMemoryPool& pool, TFile& file);
 
-	/// Read a single value. Can't call this directly.
+	// Read a single value. Can't call this directly.
 	template<typename T>
 	void doValue([[maybe_unused]] CString varName, [[maybe_unused]] PtrSize memberOffset, [[maybe_unused]] T& x)
 	{
 		// Do nothing
 	}
 
-	/// Read an array. Can't call this directly.
+	// Read an array. Can't call this directly.
 	template<typename T>
 	void doArray([[maybe_unused]] CString varName, [[maybe_unused]] PtrSize memberOffset, [[maybe_unused]] T* arr, [[maybe_unused]] PtrSize size)
 	{
 		// Do nothing
 	}
 
-	/// Read a pointer. Can't call this directly.
+	// Read a pointer. Can't call this directly.
 	template<typename T>
 	void doPointer([[maybe_unused]] CString varName, [[maybe_unused]] PtrSize memberOffset, [[maybe_unused]] T* ptr)
 	{
 		// Do nothing
 	}
 
-	/// Read a dynamic array of complex types. Can't call this directly.
+	// Read a dynamic array of complex types. Can't call this directly.
 	template<typename T>
 	void doDynamicArray([[maybe_unused]] CString varName, [[maybe_unused]] PtrSize memberOffset, [[maybe_unused]] T* arr,
 						[[maybe_unused]] PtrSize size)
@@ -237,7 +234,6 @@ public:
 		// Do nothing
 	}
 };
-/// @}
 
 #undef _ANKI_SIMPLE_TYPE
 

@@ -7,10 +7,10 @@
 
 namespace anki {
 
-Error GenericResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error GenericResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	ResourceFilePtr file;
-	ANKI_CHECK(openFile(filename, file));
+	ANKI_CHECK(openFile(filepath, file));
 
 	const U32 size = U32(file->getSize());
 	m_data.resize(size);

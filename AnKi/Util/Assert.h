@@ -7,7 +7,7 @@
 
 #include <AnKi/Util/Common.h>
 
-/// Assertion. Print an error and stop the debugger (if it runs through a debugger) and then abort.
+// Assertion. Print an error and stop the debugger (if it runs through a debugger) and then abort.
 #if !ANKI_EXTRA_CHECKS
 #	define ANKI_ASSERT(x) ((void)0)
 #	define ANKI_ASSERTIONS_ENABLED 0

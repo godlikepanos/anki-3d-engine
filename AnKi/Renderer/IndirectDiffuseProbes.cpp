@@ -7,6 +7,7 @@
 #include <AnKi/Renderer/Renderer.h>
 #include <AnKi/Renderer/PrimaryNonRenderableVisibility.h>
 #include <AnKi/Renderer/Sky.h>
+#include <AnKi/Renderer/ImageStreaming.h>
 #include <AnKi/Renderer/Utils/Drawer.h>
 #include <AnKi/Scene/SceneGraph.h>
 #include <AnKi/Scene/Components/GlobalIlluminationProbeComponent.h>
@@ -20,8 +21,8 @@
 
 namespace anki {
 
-ANKI_SVAR(GiProbeRenderCount, StatCategory::kRenderer, "GI probes rendered", StatFlag::kMainThreadUpdates)
-ANKI_SVAR(GiProbeCellsRenderCount, StatCategory::kRenderer, "GI probes cells rendered", StatFlag::kMainThreadUpdates)
+ANKI_SVAR(Render, GiProbeRenderCount, StatCategory::kRenderer, "GI probes rendered", StatFlag::kMainThreadUpdates)
+ANKI_SVAR(Render, GiProbeCellsRenderCount, StatCategory::kRenderer, "GI probes cells rendered", StatFlag::kMainThreadUpdates)
 
 static Vec3 computeCellCenter(U32 cellIdx, const GlobalIlluminationProbeComponent& probe)
 {
@@ -73,7 +74,7 @@ Error IndirectDiffuseProbes::initGBuffer()
 		{
 			texinit.m_format = kGBufferColorRenderTargetFormats[i];
 			m_gbuffer.m_colorRtDescrs[i] = texinit;
-			m_gbuffer.m_colorRtDescrs[i].setName(RendererString().sprintf("GI GBuff Col #%u", i).toCString());
+			m_gbuffer.m_colorRtDescrs[i].setName(RendererString().format("GI GBuff Col #{}", i).toCString());
 			m_gbuffer.m_colorRtDescrs[i].bake();
 		}
 
@@ -161,7 +162,7 @@ void IndirectDiffuseProbes::populateRenderGraph()
 	const Bool probeTouchedFirstTime = probeToRefresh->getNextCellForRefresh() == 0;
 	if(probeTouchedFirstTime)
 	{
-		g_svarGiProbeRenderCount.increment(1);
+		g_svarRenderGiProbeRenderCount.increment(1);
 	}
 
 	RenderGraphBuilder& rgraph = getRenderingContext().m_renderGraphDescr;
@@ -205,10 +206,13 @@ void IndirectDiffuseProbes::populateRenderGraph()
 				visIn.m_technique = RenderingTechnique::kGBuffer;
 				visIn.m_viewProjectionMatrix = frustum.getViewProjectionMatrix();
 				visIn.m_lodReferencePoint = cellCenter;
+				visIn.m_pointOfTest = visIn.m_lodReferencePoint;
 				visIn.m_lodDistances = lodDistances;
 				visIn.m_rgraph = &rgraph;
 				visIn.m_viewportSize = UVec2(m_tileSize);
 				visIn.m_limitMemory = true;
+				visIn.m_isOrthographicProjection = false;
+				visIn.m_dirAwayFromPointOfTest = -frustum.getWorldTransform().getRotation().getZAxis();
 
 				getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
 			}
@@ -240,6 +244,11 @@ void IndirectDiffuseProbes::populateRenderGraph()
 
 				pass.newBufferDependency(visOut.m_dependency, BufferUsageBit::kIndirectDraw);
 
+#define ANKI_FORWARD_SHADING 0
+#define ANKI_DEPENDENCIES 1
+#define ANKI_RASTER_PATH 1
+#include <AnKi/Shaders/MaterialBindings.def.h>
+
 				pass.setWork([this, visOut, viewProjMat = frustum.getViewProjectionMatrix(),
 							  viewMat = frustum.getViewMatrix()](RenderPassWorkContext& rgraphCtx) {
 					ANKI_TRACE_SCOPED_EVENT(IndirectDiffuseGBuffer);
@@ -264,16 +273,15 @@ void IndirectDiffuseProbes::populateRenderGraph()
 
 			// Shadow visibility. Optional
 			GpuVisibilityOutput shadowVisOut;
-			Mat4 cascadeProjMat;
-			Mat3x4 cascadeViewMat;
+			CascadeFrustum cascadeFrustum;
 			Mat4 cascadeViewProjMat;
 			if(doShadows)
 			{
 				constexpr U32 kCascadeCount = 1;
 				dirLightc->computeCascadeFrustums(frustum, Array<F32, kCascadeCount>{probeToRefresh->getShadowsRenderRadius()},
-												  WeakArray<Mat4>(&cascadeProjMat, kCascadeCount), WeakArray<Mat3x4>(&cascadeViewMat, kCascadeCount));
+												  WeakArray<CascadeFrustum>(&cascadeFrustum, kCascadeCount));
 
-				cascadeViewProjMat = cascadeProjMat * Mat4(cascadeViewMat, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+				cascadeViewProjMat = cascadeFrustum.m_projectionMatrix * Mat4(cascadeFrustum.m_viewMatrix, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
 
 				Array<F32, kMaxLodCount - 1> lodDistances = {g_cvarRenderLod0MaxDistance, g_cvarRenderLod1MaxDistance};
 
@@ -282,10 +290,13 @@ void IndirectDiffuseProbes::populateRenderGraph()
 				visIn.m_technique = RenderingTechnique::kDepth;
 				visIn.m_viewProjectionMatrix = cascadeViewProjMat;
 				visIn.m_lodReferencePoint = cellCenter;
+				visIn.m_pointOfTest = cascadeFrustum.m_eye;
 				visIn.m_lodDistances = lodDistances;
 				visIn.m_rgraph = &rgraph;
 				visIn.m_viewportSize = UVec2(m_shadowMapping.m_rtDescr.m_height);
 				visIn.m_limitMemory = true;
+				visIn.m_isOrthographicProjection = true;
+				visIn.m_dirAwayFromPointOfTest = -cascadeFrustum.m_transform.getZAxis();
 
 				getRenderer().getGpuVisibility().populateRenderGraph(visIn, shadowVisOut);
 			}
@@ -306,30 +317,36 @@ void IndirectDiffuseProbes::populateRenderGraph()
 										  TextureSubresourceDesc::firstSurface(DepthStencilAspectBit::kDepth));
 				pass.newBufferDependency(shadowVisOut.m_dependency, BufferUsageBit::kIndirectDraw);
 
-				pass.setWork([this, shadowVisOut, cascadeViewProjMat, cascadeViewMat](RenderPassWorkContext& rgraphCtx) {
-					ANKI_TRACE_SCOPED_EVENT(IndirectDiffuseShadows);
-					CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+#define ANKI_FORWARD_SHADING 0
+#define ANKI_DEPENDENCIES 1
+#define ANKI_RASTER_PATH 1
+#include <AnKi/Shaders/MaterialBindings.def.h>
 
-					cmdb.setPolygonOffset(kShadowsPolygonOffsetFactor, kShadowsPolygonOffsetUnits);
+				pass.setWork(
+					[this, shadowVisOut, cascadeViewProjMat, cascadeViewMat = cascadeFrustum.m_viewMatrix](RenderPassWorkContext& rgraphCtx) {
+						ANKI_TRACE_SCOPED_EVENT(IndirectDiffuseShadows);
+						CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
 
-					const U32 rez = m_shadowMapping.m_rtDescr.m_width;
-					cmdb.setViewport(0, 0, rez, rez);
+						cmdb.setPolygonOffset(kShadowsPolygonOffsetFactor, kShadowsPolygonOffsetUnits);
 
-					RenderableDrawerArguments args;
-					args.m_viewMatrix = cascadeViewMat;
-					args.m_cameraTransform = cascadeViewMat.invertTransformation();
-					args.m_viewProjectionMatrix = cascadeViewProjMat;
-					args.m_previousViewProjectionMatrix = Mat4::getIdentity(); // Don't care
-					args.m_renderingTechinuqe = RenderingTechnique::kDepth;
-					args.m_viewport = UVec4(0, 0, rez, rez);
-					args.fill(shadowVisOut);
+						const U32 rez = m_shadowMapping.m_rtDescr.m_width;
+						cmdb.setViewport(0, 0, rez, rez);
 
-					getRenderer().getRenderableDrawer().drawMdi(args, rgraphCtx);
+						RenderableDrawerArguments args;
+						args.m_viewMatrix = cascadeViewMat;
+						args.m_cameraTransform = cascadeViewMat.invertTransformation();
+						args.m_viewProjectionMatrix = cascadeViewProjMat;
+						args.m_previousViewProjectionMatrix = Mat4::getIdentity(); // Don't care
+						args.m_renderingTechinuqe = RenderingTechnique::kDepth;
+						args.m_viewport = UVec4(0, 0, rez, rez);
+						args.fill(shadowVisOut);
 
-					cmdb.setPolygonOffset(0.0, 0.0);
+						getRenderer().getRenderableDrawer().drawMdi(args, rgraphCtx);
 
-					// It's secondary, no need to restore the state
-				});
+						cmdb.setPolygonOffset(0.0, 0.0);
+
+						// It's secondary, no need to restore the state
+					});
 			}
 
 			// Light visibility
@@ -474,7 +491,7 @@ void IndirectDiffuseProbes::populateRenderGraph()
 		}
 
 		probeToRefresh->incrementRefreshedCells(1);
-		g_svarGiProbeCellsRenderCount.increment(1);
+		g_svarRenderGiProbeCellsRenderCount.increment(1);
 	}
 }
 

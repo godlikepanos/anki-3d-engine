@@ -50,11 +50,11 @@ public:
 		return m_shapeType;
 	}
 
-	BodyComponent& setBoxExtend(Vec3 extend)
+	BodyComponent& setBoxExtent(Vec3 extent)
 	{
-		if(ANKI_EXPECT(extend > 0.01f) && extend != m_box.m_extend)
+		if(ANKI_EXPECT(extent > 0.01f) && extent != m_box.m_extent)
 		{
-			m_box.m_extend = extend;
+			m_box.m_extent = extent;
 			if(m_shapeType == BodyComponentCollisionShapeType::kAabb)
 			{
 				cleanup(); // Force recreate
@@ -63,9 +63,9 @@ public:
 		return *this;
 	}
 
-	const Vec3& getBoxExtend() const
+	const Vec3& getBoxExtent() const
 	{
-		return m_box.m_extend;
+		return m_box.m_extent;
 	}
 
 	BodyComponent& setSphereRadius(F32 radius)
@@ -99,6 +99,22 @@ public:
 	F32 getMass() const
 	{
 		return m_mass;
+	}
+
+	// Usually 0 to 1, can go higher. E.g. ice 0.05, wood 0.4, cloth on stone 0.5, rubber on concrete 0.9
+	BodyComponent& setFriction(F32 friction)
+	{
+		if(ANKI_EXPECT(friction >= 0.0f) && m_friction != friction)
+		{
+			m_friction = friction;
+			cleanup(); // Force recreate
+		}
+		return *this;
+	}
+
+	F32 getFriction() const
+	{
+		return m_friction;
 	}
 
 	void applyForce(Vec3 force, Vec3 relativePosition)
@@ -136,7 +152,7 @@ private:
 	class
 	{
 	public:
-		Vec3 m_extend = Vec3(1.0f);
+		Vec3 m_extent = Vec3(1.0f);
 	} m_box;
 
 	class
@@ -146,6 +162,7 @@ private:
 	} m_sphere;
 
 	F32 m_mass = 0.0f;
+	F32 m_friction = 0.5f;
 
 	Vec3 m_force = Vec3(0.0f);
 	Vec3 m_forcePosition = Vec3(0.0f);

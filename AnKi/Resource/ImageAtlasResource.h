@@ -29,15 +29,15 @@ namespace anki {
 class ImageAtlasResource : public ResourceObject
 {
 public:
-	ImageAtlasResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kImageAtlasResource)
+	ImageAtlasResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kImageAtlasResource)
 	{
 	}
 
 	~ImageAtlasResource() = default;
 
 	// Load the atlas.
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	const Texture& getTexture() const
 	{

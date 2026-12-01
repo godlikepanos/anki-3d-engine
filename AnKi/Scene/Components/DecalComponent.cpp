@@ -14,7 +14,7 @@ DecalComponent::DecalComponent(const SceneComponentInitInfo& init)
 	: SceneComponent(kClassType, init)
 {
 	m_gpuSceneDecal.allocate();
-	setDiffuseImageFilename("EngineAssets/DefaultDecal.png");
+	setDiffuseImageFilepath("EngineAssets/DefaultDecal.png");
 	setDiffuseBlendFactor(0.9f);
 
 	m_defaultDecalImage = m_layers[LayerType::kDiffuse].m_image;
@@ -28,10 +28,10 @@ DecalComponent::~DecalComponent()
 {
 }
 
-void DecalComponent::setImage(LayerType type, CString fname)
+void DecalComponent::setImage(LayerType type, CString filepath)
 {
 	ImageResourcePtr rsrc;
-	if(ANKI_EXPECT(type < LayerType::kCount && !ResourceManager::getSingleton().loadResource(fname, rsrc)))
+	if(ANKI_EXPECT(type < LayerType::kCount && !ResourceManager::getSingleton().loadResource(filepath, rsrc)))
 	{
 		Layer& l = m_layers[type];
 		if(!l.m_image || rsrc->getUuid() != l.m_image->getUuid())

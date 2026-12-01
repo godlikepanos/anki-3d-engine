@@ -8,6 +8,7 @@
 #include <AnKi/Renderer/VrsSriGeneration.h>
 #include <AnKi/Renderer/Utils/Drawer.h>
 #include <AnKi/Renderer/Utils/HzbGenerator.h>
+#include <AnKi/Renderer/ImageStreaming.h>
 #include <AnKi/Util/Logger.h>
 #include <AnKi/Util/Tracer.h>
 #include <AnKi/Util/CVarSet.h>
@@ -92,12 +93,15 @@ void GBuffer::populateRenderGraph()
 		visIn.m_technique = RenderingTechnique::kGBuffer;
 		visIn.m_viewProjectionMatrix = matrices.m_viewProjection;
 		visIn.m_lodReferencePoint = matrices.m_cameraTransform.getTranslationPart().xyz;
+		visIn.m_pointOfTest = visIn.m_lodReferencePoint;
 		visIn.m_lodDistances = lodDistances;
 		visIn.m_rgraph = &rgraph;
 		visIn.m_hzbRt = &m_runCtx.m_hzbRt;
 		visIn.m_gatherAabbIndices = isEditorEnabled();
 		visIn.m_viewportSize = getRenderer().getInternalResolution();
 		visIn.m_twoPhaseOcclusionCulling = getRenderer().getMeshletRenderingType() != MeshletRenderingType::kNone;
+		visIn.m_isOrthographicProjection = false;
+		visIn.m_dirAwayFromPointOfTest = -getRenderingContext().m_matrices.m_cameraTransform.getZAxis().xyz;
 
 		getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
 	}
@@ -135,6 +139,11 @@ void GBuffer::populateRenderGraph()
 			ANKI_ASSERT(GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getElementCount() == 0);
 		}
 
+#define ANKI_FORWARD_SHADING 0
+#define ANKI_DEPENDENCIES 1
+#define ANKI_RASTER_PATH 1
+#include <AnKi/Shaders/MaterialBindings.def.h>
+
 		const RenderTargetLoadOperation loadOp = (firstPass) ? RenderTargetLoadOperation::kClear : RenderTargetLoadOperation::kLoad;
 		Array<GraphicsRenderPassTargetDesc, kGBufferColorRenderTargetCount> colorRti;
 		for(U32 i = 0; i < 4; ++i)
@@ -170,6 +179,8 @@ void GBuffer::populateRenderGraph()
 			args.m_previousViewProjectionMatrix = ctx.m_matrices.m_jitter * ctx.m_prevMatrices.m_viewProjection;
 			args.m_renderingTechinuqe = RenderingTechnique::kGBuffer;
 			args.m_viewport = UVec4(0, 0, getRenderer().getInternalResolution());
+			args.m_textureBias = getRenderer().getMainViewTextureBias();
+			args.m_textureAnisotropy = g_cvarRenderTextureAnisotropy;
 			args.fill(visOut);
 
 			cmdb.setDepthCompareOperation(CompareOperation::kLessEqual);

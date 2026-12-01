@@ -9,10 +9,7 @@
 
 namespace anki {
 
-/// @addtogroup util_memory
-/// @{
-
-/// Common code for all pointers
+// Common code for all pointers
 template<typename T>
 class PtrBase
 {
@@ -20,14 +17,14 @@ class PtrBase
 	friend class PtrBase;
 
 public:
-	/// Dereference
+	// Dereference
 	T& operator*() const
 	{
 		ANKI_ASSERT(m_ptr);
 		return *m_ptr;
 	}
 
-	/// Dereference
+	// Dereference
 	T* operator->() const
 	{
 		ANKI_ASSERT(m_ptr);
@@ -50,8 +47,8 @@ public:
 		return m_ptr != nullptr;
 	}
 
-	/// @name Compare operators
-	/// @{
+	// Compare operators
+
 	explicit operator Bool() const
 	{
 		return isCreated();
@@ -86,7 +83,6 @@ public:
 	{
 		return m_ptr >= other.m_ptr;
 	}
-	/// @}
 
 protected:
 	T* m_ptr;
@@ -102,7 +98,7 @@ protected:
 	}
 };
 
-/// A simple template class to wrap simple pointers.
+// A simple template class to wrap simple pointers.
 template<typename T>
 class WeakPtr : public PtrBase<T>
 {
@@ -139,20 +135,20 @@ public:
 		other.m_ptr = nullptr;
 	}
 
-	/// Destroy.
+	// Destroy.
 	~WeakPtr()
 	{
 		Base::m_ptr = nullptr;
 	}
 
-	/// Copy.
+	// Copy.
 	WeakPtr& operator=(const WeakPtr& other)
 	{
 		Base::m_ptr = other.m_ptr;
 		return *this;
 	}
 
-	/// Copy.
+	// Copy.
 	template<typename Y>
 	WeakPtr& operator=(const WeakPtr<Y>& other)
 	{
@@ -160,14 +156,14 @@ public:
 		return *this;
 	}
 
-	/// Copy.
+	// Copy.
 	WeakPtr& operator=(T* ptr)
 	{
 		Base::m_ptr = ptr;
 		return *this;
 	}
 
-	/// Copy.
+	// Copy.
 	template<typename Y>
 	WeakPtr& operator=(Y* ptr)
 	{
@@ -175,7 +171,7 @@ public:
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	WeakPtr& operator=(WeakPtr&& other)
 	{
 		Base::m_ptr = other.m_ptr;
@@ -183,20 +179,20 @@ public:
 		return *this;
 	}
 
-	/// Cast to the pointer type.
+	// Cast to the pointer type.
 	operator T*()
 	{
 		return Base::m_ptr;
 	}
 
-	/// Cast to the pointer type.
+	// Cast to the pointer type.
 	operator const T*() const
 	{
 		return Base::m_ptr;
 	}
 
-	/// @name Arithmetic operators
-	/// @{
+	// Arithmetic operators
+
 	WeakPtr& operator++()
 	{
 		ANKI_ASSERT(Base::m_ptr);
@@ -248,10 +244,9 @@ public:
 	{
 		return Base::m_ptr[i];
 	}
-	/// @}
 };
 
-/// UniquePtr default deleter.
+// UniquePtr default deleter.
 template<typename T>
 class DefaultPtrDeleter
 {
@@ -263,7 +258,7 @@ public:
 	}
 };
 
-/// A unique pointer.
+// A unique pointer.
 template<typename T, typename TDeleter = DefaultPtrDeleter<T>>
 class UniquePtr : public PtrBase<T>
 {
@@ -283,33 +278,33 @@ public:
 	{
 	}
 
-	/// Non-copyable.
+	// Non-copyable.
 	UniquePtr(const UniquePtr& other) = delete;
 
-	/// Move.
+	// Move.
 	UniquePtr(UniquePtr&& other)
 		: Base()
 	{
 		move(other);
 	}
 
-	/// Destroy.
+	// Destroy.
 	~UniquePtr()
 	{
 		destroy();
 	}
 
-	/// Non-copyable.
+	// Non-copyable.
 	UniquePtr& operator=(const UniquePtr& other) = delete;
 
-	/// Move.
+	// Move.
 	UniquePtr& operator=(UniquePtr&& other)
 	{
 		move(other);
 		return *this;
 	}
 
-	/// Set a new pointer. Will destroy the previous.
+	// Set a new pointer. Will destroy the previous.
 	void reset(T* ptr, const Deleter& deleter = Deleter())
 	{
 		destroy();
@@ -317,7 +312,7 @@ public:
 		m_deleter = deleter;
 	}
 
-	/// Move the ownership of the pointer outside the UniquePtr.
+	// Move the ownership of the pointer outside the UniquePtr.
 	void moveAndReset(T*& ptr)
 	{
 		ptr = m_ptr;
@@ -345,7 +340,7 @@ private:
 	}
 };
 
-/// An intrusive pointer.
+// An intrusive pointer.
 template<typename T, typename TDeleter = DefaultPtrDeleter<T>>
 class IntrusivePtr : public PtrBase<T>
 {
@@ -368,21 +363,21 @@ public:
 		reset(ptr);
 	}
 
-	/// Copy.
+	// Copy.
 	IntrusivePtr(const IntrusivePtr& other)
 		: Base()
 	{
 		reset(other.m_ptr);
 	}
 
-	/// Move.
+	// Move.
 	IntrusivePtr(IntrusivePtr&& other)
 		: Base()
 	{
 		move(other);
 	}
 
-	/// Copy, compatible pointer.
+	// Copy, compatible pointer.
 	template<typename Y>
 	IntrusivePtr(const IntrusivePtr<Y, TDeleter>& other)
 		: Base()
@@ -390,20 +385,20 @@ public:
 		reset(other.m_ptr);
 	}
 
-	/// Decrease refcount and delete the pointer if refcount is zero.
+	// Decrease refcount and delete the pointer if refcount is zero.
 	~IntrusivePtr()
 	{
 		destroy();
 	}
 
-	/// Copy.
+	// Copy.
 	IntrusivePtr& operator=(const IntrusivePtr& other)
 	{
 		reset(other.m_ptr);
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	IntrusivePtr& operator=(IntrusivePtr&& other)
 	{
 		destroy();
@@ -411,7 +406,7 @@ public:
 		return *this;
 	}
 
-	/// Copy, compatible.
+	// Copy, compatible.
 	template<typename Y, typename YDeleter>
 	IntrusivePtr& operator=(const IntrusivePtr<Y, YDeleter>& other)
 	{
@@ -419,7 +414,7 @@ public:
 		return *this;
 	}
 
-	/// Set a new pointer. Will destroy the previous.
+	// Set a new pointer. Will destroy the previous.
 	void reset(T* ptr)
 	{
 		destroy();
@@ -454,7 +449,7 @@ private:
 	}
 };
 
-/// An intrusive pointer. Same as IntrusivePtr but without deleter. The T::release is supposed to delete.
+// An intrusive pointer. Same as IntrusivePtr but without deleter. The T::release is supposed to delete.
 template<typename T>
 class IntrusiveNoDelPtr : public PtrBase<T>
 {
@@ -476,21 +471,21 @@ public:
 		reset(ptr);
 	}
 
-	/// Copy.
+	// Copy.
 	IntrusiveNoDelPtr(const IntrusiveNoDelPtr& other)
 		: Base()
 	{
 		reset(other.m_ptr);
 	}
 
-	/// Move.
+	// Move.
 	IntrusiveNoDelPtr(IntrusiveNoDelPtr&& other)
 		: Base()
 	{
 		move(other);
 	}
 
-	/// Copy, compatible pointer.
+	// Copy, compatible pointer.
 	template<typename Y>
 	IntrusiveNoDelPtr(const IntrusiveNoDelPtr<Y>& other)
 		: Base()
@@ -498,20 +493,20 @@ public:
 		reset(other.m_ptr);
 	}
 
-	/// Decrease refcount and delete the pointer if refcount is zero.
+	// Decrease refcount and delete the pointer if refcount is zero.
 	~IntrusiveNoDelPtr()
 	{
 		destroy();
 	}
 
-	/// Copy.
+	// Copy.
 	IntrusiveNoDelPtr& operator=(const IntrusiveNoDelPtr& other)
 	{
 		reset(other.m_ptr);
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	IntrusiveNoDelPtr& operator=(IntrusiveNoDelPtr&& other)
 	{
 		destroy();
@@ -519,7 +514,7 @@ public:
 		return *this;
 	}
 
-	/// Copy, compatible.
+	// Copy, compatible.
 	template<typename Y>
 	IntrusiveNoDelPtr& operator=(const IntrusiveNoDelPtr<Y>& other)
 	{
@@ -527,7 +522,7 @@ public:
 		return *this;
 	}
 
-	/// Set a new pointer. Will destroy the previous.
+	// Set a new pointer. Will destroy the previous.
 	void reset(T* ptr)
 	{
 		destroy();
@@ -536,6 +531,13 @@ public:
 			ptr->retain();
 			m_ptr = ptr;
 		}
+	}
+
+	// Move the ownership of the pointer outside.
+	void moveAndReset(T*& ptr)
+	{
+		ptr = m_ptr;
+		m_ptr = nullptr;
 	}
 
 private:
@@ -555,6 +557,5 @@ private:
 		b.m_ptr = nullptr;
 	}
 };
-/// @}
 
 } // end namespace anki

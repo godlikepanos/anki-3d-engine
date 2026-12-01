@@ -22,7 +22,7 @@ static Error tokenizePath(CString path, ResourceString& actualPath, ResourceStri
 	const PtrSize count = tokens.getSize();
 	if(count != 1 && count != 2)
 	{
-		ANKI_RESOURCE_LOGE("Tokenization of path failed: %s", path.cstr());
+		ANKI_RESOURCE_LOGE("Tokenization of path failed: {}", path);
 		return Error::kUserData;
 	}
 
@@ -53,7 +53,7 @@ static Error tokenizePath(CString path, ResourceString& actualPath, ResourceStri
 	return Error::kNone;
 }
 
-/// C resource file
+// C resource file
 class CResourceFile final : public ResourceFile
 {
 public:
@@ -94,7 +94,7 @@ public:
 	}
 };
 
-/// ZIP file
+// ZIP file
 class ZipResourceFile final : public ResourceFile
 {
 public:
@@ -112,7 +112,7 @@ public:
 		}
 	}
 
-	Error open(const CString& archive, const CString& archivedFname)
+	Error open(CString archive, CString archivedFname)
 	{
 		// Open archive
 		m_archive = unzOpen(&archive[0]);
@@ -233,40 +233,56 @@ Error ResourceFilesystem::init()
 	return refreshAll();
 }
 
-Error ResourceFilesystem::addNewPath(CString filepath_, const ResourceStringList& includedStrings, const ResourceStringList& excludedStrings)
+Error ResourceFilesystem::addNewPath(CString path_, const ResourceStringList& includedStrings, const ResourceStringList& excludedStrings,
+									 DataPaths& dataPaths)
 {
-	if(filepath_.isEmpty())
+	if(path_.isEmpty())
 	{
 		ANKI_RESOURCE_LOGE("Empty path");
 		return Error::kUserData;
 	}
 
 	// Remove the last /
-	ResourceString filepath2;
-	CString filepath;
-	if(filepath_[filepath_.getLength() - 1] == '/')
+	ResourceString pathWithoutSlash;
+	CString path;
+	if(path_[path_.getLength() - 1] == '/')
 	{
-		filepath2 = ResourceString(filepath_.getBegin(), filepath_.getEnd() - 1);
-		filepath = filepath2;
+		pathWithoutSlash = ResourceString(path_.getBegin(), path_.getEnd() - 1);
+		path = pathWithoutSlash;
 	}
 	else
 	{
-		filepath = filepath_;
+		path = path_;
 	}
 
-	ANKI_RESOURCE_LOGI("Adding new resource path: %s", filepath.cstr());
+	for(const DataPath& dpath : dataPaths.m_dataPaths)
+	{
+		if(dpath.m_path == path)
+		{
+			ANKI_RESOURCE_LOGE("Can't include the same data path more than once: {}", path);
+			return Error::kUserData;
+		}
+	}
+
+	ANKI_RESOURCE_LOGI("Adding new resource path: {}", path);
 
 	U32 fileCount = 0; // Count files manually because it's slower to get that number from the list
-	ResourceStringList filenameList;
+	ResourceStringList filepathList;
 	constexpr CString archiveExtension(".ankizip");
 	constexpr CString allowedExtensions[] = {".ankiprog", ".ankiprogbin", ".ankitex", ".ankimtl", ".ankimesh", ".ankiskel", ".ankianim", ".ankiscene",
 											 ".ankipart", ".png",         ".jpg",     ".jpeg",    ".tga",      ".lua",      ".ttf"};
+
+	auto endsWith = [](CString str, CString suffix) -> Bool {
+		const PtrSize len = str.getLength();
+		const PtrSize suffixLen = suffix.getLength();
+		return len >= suffixLen && memcmp(str.cstr() + len - suffixLen, suffix.cstr(), suffixLen) == 0;
+	};
 
 	auto includePath = [&](CString p) -> Bool {
 		Bool extensionGood = false;
 		for(CString allowedExtension : allowedExtensions)
 		{
-			if(p.find(allowedExtension) != CString::kNpos)
+			if(endsWith(p, allowedExtension))
 			{
 				extensionGood = true;
 				break;
@@ -304,14 +320,13 @@ Error ResourceFilesystem::addNewPath(CString filepath_, const ResourceStringList
 		return true;
 	};
 
-	PtrSize pos;
-	DataPath path;
-	if((pos = filepath.find(archiveExtension)) != CString::kNpos && pos == filepath.getLength() - archiveExtension.getLength())
+	DataPath dataPath;
+	if(endsWith(path, archiveExtension))
 	{
 		// It's an archive
 
 		// Open
-		unzFile zfile = unzOpen(&filepath[0]);
+		unzFile zfile = unzOpen(path.cstr());
 		if(!zfile)
 		{
 			ANKI_RESOURCE_LOGE("Failed to open archive");
@@ -341,17 +356,17 @@ Error ResourceFilesystem::addNewPath(CString filepath_, const ResourceStringList
 			const Bool itsADir = info.uncompressed_size == 0;
 			if(!itsADir && includePath(&filename[0]))
 			{
-				filenameList.pushBack(filename.getBegin());
+				filepathList.pushBack(filename.getBegin());
 				++fileCount;
 			}
 		} while(unzGoToNextFile(zfile) == UNZ_OK);
 
 		unzClose(zfile);
 
-		path.m_isArchive = true;
+		dataPath.m_isArchive = true;
 	}
 #if ANKI_OS_ANDROID
-	else if(filepath == ".apk assets")
+	else if(path == ".apk assets")
 	{
 		File dirStructureFile;
 		ANKI_CHECK(dirStructureFile.open("DirStructure.txt", FileOpenFlag::kRead | FileOpenFlag::kSpecial));
@@ -366,22 +381,22 @@ Error ResourceFilesystem::addNewPath(CString filepath_, const ResourceStringList
 		{
 			if(includePath(line))
 			{
-				filenameList.pushBack(line);
+				filepathList.pushBack(line);
 				++fileCount;
 			}
 		}
 
-		path.m_isSpecial = true;
+		dataPath.m_isSpecial = true;
 	}
 #endif
 	else
 	{
 		// It's simple directory
 
-		ANKI_CHECK(walkDirectoryTree(filepath, [&](WalkDirectoryArgs& args) -> Error {
+		ANKI_CHECK(walkDirectoryTree(path, [&](WalkDirectoryArgs& args) -> Error {
 			if(!args.m_isDirectory && includePath(args.m_path))
 			{
-				filenameList.pushBack(args.m_path);
+				filepathList.pushBack(args.m_path);
 				++fileCount;
 			}
 
@@ -389,48 +404,67 @@ Error ResourceFilesystem::addNewPath(CString filepath_, const ResourceStringList
 		}));
 	}
 
-	ANKI_ASSERT(filenameList.getSize() == fileCount);
+	ANKI_ASSERT(filepathList.getSize() == fileCount);
 	if(fileCount == 0)
 	{
-		ANKI_RESOURCE_LOGW("Ignoring empty resource path: %s", &filepath[0]);
+		ANKI_RESOURCE_LOGW("Ignoring empty resource path: {}", path);
 	}
 	else
 	{
-		path.m_path = filepath;
+		dataPath.m_path = path;
 
-		path.m_files.resize(fileCount);
+		dataPath.m_files.resize(fileCount);
 		U32 count = 0;
-		for(const ResourceString& str : filenameList)
+		for(const ResourceString& str : filepathList)
 		{
-			path.m_files[count].m_filename = str;
-			path.m_files[count].m_filenameHash = str.computeHash();
+			dataPath.m_files[count].m_filepath = str;
+			dataPath.m_files[count].m_filepathHash = str.computeHash();
+
+			// Update the shadow level
+			for(DataPath& dp : dataPaths.m_dataPaths)
+			{
+				for(FileInfo& fi : dp.m_files)
+				{
+					if(fi.m_filepathHash == dataPath.m_files[count].m_filepathHash)
+					{
+						// Filepath already exists, the new one shadows it
+						ANKI_RESOURCE_LOGV("Resource exists in multiple data paths: {}", str);
+						++fi.m_shadowLevel;
+						break;
+					}
+				}
+			}
+
 			++count;
 		}
 
-		m_dataPaths.emplaceFront(std::move(path));
+		dataPaths.m_dataPaths.emplaceFront(std::move(dataPath));
 
-		ANKI_RESOURCE_LOGI("Added new data path \"%s\" that contains %u files", &filepath[0], fileCount);
+		ANKI_RESOURCE_LOGI("Added new data path \"{}\" that contains {} files", path, fileCount);
 	}
 
-	if(false && m_dataPaths.getSize())
+	if(false && dataPaths.m_dataPaths.getSize())
 	{
-		for(const FileInfo& s : m_dataPaths.getFront().m_files)
+		for(const FileInfo& s : dataPaths.m_dataPaths.getFront().m_files)
 		{
-			printf("%s\n", s.m_filename.cstr());
+			printf("%s\n", s.m_filepath.cstr());
 		}
 	}
 
 	return Error::kNone;
 }
 
-Error ResourceFilesystem::openFile(ResourceFilename filename, ResourceFilePtr& filePtr) const
+Error ResourceFilesystem::openFile(CString filepath, ResourceFilePtr& filePtr) const
 {
 	ResourceFile* rfile;
-	Error err = openFileInternal(filename, rfile);
+
+	IntrusiveNoDelPtr<DataPaths> dataPaths = getLatestDataPaths();
+
+	Error err = openFileInternal(*dataPaths, filepath, rfile);
 
 	if(err)
 	{
-		ANKI_RESOURCE_LOGE("Resource file not found: %s", filename.cstr());
+		ANKI_RESOURCE_LOGE("Resource file not found: {}", filepath);
 		deleteInstance(ResourceMemoryPool::getSingleton(), rfile);
 	}
 	else
@@ -442,85 +476,61 @@ Error ResourceFilesystem::openFile(ResourceFilename filename, ResourceFilePtr& f
 	return err;
 }
 
-Error ResourceFilesystem::openFileInternal(const ResourceFilename& filename, ResourceFile*& rfile) const
+Error ResourceFilesystem::openFileInternal(const DataPaths& dataPaths, CString filepath, ResourceFile*& rfile)
 {
-	ANKI_RESOURCE_LOGV("Opening resource file: %s", filename.cstr());
+	ANKI_RESOURCE_LOGV("Opening resource file: {}", filepath);
 	rfile = nullptr;
 
-	const U64 filenameHash = filename.computeHash();
+	std::pair<const FileInfo*, const DataPath*> pair = tryFindFile(dataPaths, filepath);
 
-	// Search for the fname in reverse order
-	for(const DataPath& p : m_dataPaths)
+	if(pair.first)
 	{
-		for(const FileInfo& fsfile : p.m_files)
+		// Found
+
+		if(pair.second->m_isArchive)
 		{
-			if(filenameHash != fsfile.m_filenameHash)
+			ZipResourceFile* file = newInstance<ZipResourceFile>(ResourceMemoryPool::getSingleton());
+			rfile = file;
+
+			ANKI_CHECK(file->open(pair.second->m_path.toCString(), pair.first->m_filepath.toCString()));
+		}
+		else
+		{
+			ResourceString diskFilepath;
+			if(!pair.second->m_isSpecial)
 			{
-				continue;
-			}
-
-			[[maybe_unused]] CString pfname = fsfile.m_filename;
-			ANKI_ASSERT(pfname == filename);
-
-			// Found
-			if(p.m_isArchive)
-			{
-				ZipResourceFile* file = newInstance<ZipResourceFile>(ResourceMemoryPool::getSingleton());
-				rfile = file;
-
-				ANKI_CHECK(file->open(p.m_path.toCString(), filename));
+				diskFilepath.format("{}/{}", pair.second->m_path, pair.first->m_filepath);
 			}
 			else
 			{
-				ResourceString newFname;
-				if(!p.m_isSpecial)
-				{
-					newFname.sprintf("%s/%s", p.m_path.cstr(), filename.cstr());
-				}
-				else
-				{
-					newFname = filename;
-				}
-
-				CResourceFile* file = newInstance<CResourceFile>(ResourceMemoryPool::getSingleton());
-				rfile = file;
-
-				FileOpenFlag openFlags = FileOpenFlag::kRead;
-				if(p.m_isSpecial)
-				{
-					openFlags |= FileOpenFlag::kSpecial;
-				}
-
-				ANKI_CHECK(file->m_file.open(newFname, openFlags));
-
-#if 0
-				printf("Opening asset %s, update time %llu\n", newFname.cstr(), fsfile.m_fileUpdateTime);
-#endif
+				diskFilepath = pair.first->m_filepath;
 			}
+
+			CResourceFile* file = newInstance<CResourceFile>(ResourceMemoryPool::getSingleton());
+			rfile = file;
+
+			FileOpenFlag openFlags = FileOpenFlag::kRead;
+			if(pair.second->m_isSpecial)
+			{
+				openFlags |= FileOpenFlag::kSpecial;
+			}
+
+			ANKI_CHECK(file->m_file.open(diskFilepath, openFlags));
 		}
+	}
 
-		if(rfile)
-		{
-			break;
-		}
-	} // end for all paths
-
-#if !ANKI_OS_ANDROID
-
-#	if ANKI_WITH_EDITOR
+#if !ANKI_OS_ANDROID && ANKI_WITH_EDITOR
 	// File not found? On Win/Linux try to find it outside the resource dirs
 	if(!rfile)
 	{
 		CResourceFile* file = newInstance<CResourceFile>(ResourceMemoryPool::getSingleton());
 		rfile = file;
-		ANKI_CHECK(file->m_file.open(filename, FileOpenFlag::kRead));
+		ANKI_CHECK(file->m_file.open(filepath, FileOpenFlag::kRead));
 	}
-#	endif
-
 #else
 	if(!rfile)
 	{
-		ANKI_RESOURCE_LOGE("Couldn't find file: %s", filename.cstr());
+		ANKI_RESOURCE_LOGE("Couldn't find file: {}", filepath);
 		return Error::kFileNotFound;
 	}
 #endif
@@ -528,42 +538,25 @@ Error ResourceFilesystem::openFileInternal(const ResourceFilename& filename, Res
 	return Error::kNone;
 }
 
-ResourceString ResourceFilesystem::getDiskFilepath(ResourceFilename filename) const
+ResourceString ResourceFilesystem::getDiskFilepath(CString filepath) const
 {
+	IntrusiveNoDelPtr<DataPaths> dataPaths = getLatestDataPaths();
+	const std::pair<const FileInfo*, const DataPath*> pair = tryFindFile(*dataPaths, filepath);
+
 	ResourceString out;
-	const U64 filenameHash = filename.computeHash();
 	Bool found = false;
-	for(const DataPath& p : m_dataPaths)
+	if(pair.first && !pair.second->m_isArchive && !pair.second->m_isSpecial)
 	{
-		for(const FileInfo& fsfile : p.m_files)
-		{
-			if(filenameHash != fsfile.m_filenameHash)
-			{
-				continue;
-			}
-
-			ANKI_ASSERT(fsfile.m_filename == filename);
-
-			if(!p.m_isArchive && !p.m_isSpecial)
-			{
-				out.sprintf("%s/%s", p.m_path.cstr(), fsfile.m_filename.cstr());
-				found = true;
-				break;
-			}
-		}
-
-		if(found)
-		{
-			break;
-		}
+		out.format("{}/{}", pair.second->m_path, pair.first->m_filepath);
+		found = true;
 	}
 
-#if ANKI_WITH_EDITOR
+#if !ANKI_OS_ANDROID && ANKI_WITH_EDITOR
 	if(!found)
 	{
 		// Assume it's not file in a resource dir
-		out = filename;
-		found = anki::fileExists(filename);
+		out = filepath;
+		found = anki::fileExists(filepath);
 	}
 #endif
 
@@ -571,22 +564,22 @@ ResourceString ResourceFilesystem::getDiskFilepath(ResourceFilename filename) co
 	return out;
 }
 
-U64 ResourceFilesystem::getFileUpdateTime(ResourceFilename filename) const
+U64 ResourceFilesystem::getFileUpdateTime(CString filepath) const
 {
 	ANKI_TRACE_FUNCTION();
 
-	const ResourceString fullFilename = getDiskFilepath(filename);
+	const ResourceString fullFilepath = getDiskFilepath(filepath);
 
-	const std::filesystem::path stdpath = fullFilename.cstr();
+	const std::filesystem::path stdpath = fullFilepath.cstr();
 	ANKI_ASSERT(std::filesystem::exists(stdpath));
 
 	const auto timeOfUpdate = std::filesystem::last_write_time(stdpath);
 	return std::chrono::time_point_cast<std::chrono::milliseconds>(timeOfUpdate).time_since_epoch().count();
 }
 
-Error ResourceFilesystem::refreshAll()
+Error ResourceFilesystem::refreshAllInternal(IntrusiveNoDelPtr<DataPaths>& dataPaths_)
 {
-	m_dataPaths.destroy();
+	IntrusiveNoDelPtr<DataPaths> dataPaths(newInstance<DataPaths>(ResourceMemoryPool::getSingleton()));
 
 	ResourceStringList paths;
 	paths.splitString(g_cvarRsrcDataPaths, ':');
@@ -599,9 +592,9 @@ Error ResourceFilesystem::refreshAll()
 	{
 		const ResourceString& s = *it;
 		ResourceStringList::Iterator it2 = it + 1;
-		if(s.getLength() == 1 && (s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z') && it2 != paths.getEnd())
+		if(s.getLength() == 1 && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z')) && it2 != paths.getEnd())
 		{
-			paths2.pushBackSprintf("%s:%s", s.cstr(), it2->cstr());
+			paths2.pushBackFormat("{}:{}", s, *it2);
 			++it;
 		}
 		else
@@ -618,11 +611,11 @@ Error ResourceFilesystem::refreshAll()
 
 	if(paths.getSize() < 1)
 	{
-		ANKI_RESOURCE_LOGE("Config option \"%s\" is empty", g_cvarRsrcDataPaths.getName().cstr());
+		ANKI_RESOURCE_LOGE("Config option \"{}\" is empty", g_cvarRsrcDataPaths.getName());
 		return Error::kUserData;
 	}
 
-	ANKI_RESOURCE_LOGI("%s value: %s", g_cvarRsrcDataPaths.getName().cstr(), CString(g_cvarRsrcDataPaths).cstr());
+	ANKI_RESOURCE_LOGI("{} value: {}", g_cvarRsrcDataPaths.getName(), CString(g_cvarRsrcDataPaths));
 
 	for(const auto& path : paths)
 	{
@@ -631,16 +624,32 @@ Error ResourceFilesystem::refreshAll()
 		ResourceString actualPath;
 		ANKI_CHECK(tokenizePath(path, actualPath, includedStrings, excludedStrings));
 
-		ANKI_CHECK(addNewPath(actualPath, includedStrings, excludedStrings));
+		ANKI_CHECK(addNewPath(actualPath, includedStrings, excludedStrings, *dataPaths));
 	}
 
 #if ANKI_OS_ANDROID
 	// Add the external storage
-	ANKI_CHECK(addNewPath(g_androidApp->activity->externalDataPath, {}, {}));
+	ANKI_CHECK(addNewPath(g_androidApp->activity->externalDataPath, {}, {}, *dataPaths));
 
 	// ...and then the apk assets
-	ANKI_CHECK(addNewPath(".apk assets", {}, {}));
+	ANKI_CHECK(addNewPath(".apk assets", {}, {}, *dataPaths));
 #endif
+
+	dataPaths_ = std::move(dataPaths);
+	return Error::kNone;
+}
+
+Error ResourceFilesystem::refreshAll()
+{
+	IntrusiveNoDelPtr<DataPaths> newDataPaths;
+	ANKI_CHECK(refreshAllInternal(newDataPaths));
+
+	IntrusiveNoDelPtr<DataPaths> oldDataPaths;
+	{
+		LockGuard lock(m_lock);
+		oldDataPaths = std::move(m_latestDataPaths);
+		m_latestDataPaths = std::move(newDataPaths);
+	}
 
 	return Error::kNone;
 }
@@ -651,8 +660,8 @@ ResourceString ResourceFilesystem::printTree() const
 
 	iterateAllDataPaths([&, this](CString path) {
 		list.pushBack(path);
-		iterateFilenamesInDataPath(path, [&](CString filename) {
-			list.pushBackSprintf("\t%s", filename.cstr());
+		iterateFilepathsInDataPath(path, [&](CString filepath) {
+			list.pushBackFormat("\t{}", filepath);
 			return FunctorContinue::kContinue;
 		});
 
@@ -664,23 +673,44 @@ ResourceString ResourceFilesystem::printTree() const
 	return out;
 }
 
-Bool ResourceFilesystem::fileExists(ResourceFilename filename) const
+std::pair<const ResourceFilesystem::FileInfo*, const ResourceFilesystem::DataPath*> ResourceFilesystem::tryFindFile(const DataPaths& dataPaths,
+																													CString filepath)
 {
-	const U64 filenameHash = filename.computeHash();
+	ResourceStringList tokens;
+	U32 shadowLevel = 0;
+	if(filepath.find("*") != CString::kNpos)
+	{
+		// The format is shadowLevel*filepath
+		tokens.splitString(filepath, '*');
+		ANKI_ASSERT(tokens.getSize() == 2);
 
-	// Search for the fname in reverse order
-	for(const DataPath& p : m_dataPaths)
+		[[maybe_unused]] const Error err = tokens.getFront().toNumber(shadowLevel);
+		ANKI_ASSERT(!err);
+		filepath = tokens.getBack();
+	}
+
+#if !ANKI_WITH_EDITOR
+	if(shadowLevel > 0)
+	{
+		ANKI_RESOURCE_LOGW("Shadowed resources should only be used by the editor: {}*{}", shadowLevel, filepath);
+	}
+#endif
+
+	const U64 hash = filepath.computeHash();
+
+	for(const DataPath& p : dataPaths.m_dataPaths)
 	{
 		for(const FileInfo& fsfile : p.m_files)
 		{
-			if(filenameHash == fsfile.m_filenameHash)
+			if(hash == fsfile.m_filepathHash && shadowLevel == fsfile.m_shadowLevel)
 			{
-				return true;
+				ANKI_ASSERT(fsfile.m_filepath == filepath);
+				return std::make_pair(&fsfile, &p);
 			}
 		}
 	}
 
-	return false;
+	return std::make_pair(nullptr, nullptr);
 }
 
 } // end namespace anki

@@ -13,7 +13,7 @@ namespace anki {
 
 namespace {
 
-/// A dummy struct that inits the timer
+// A dummy struct that inits the timer
 class DummyInitTimer
 {
 public:

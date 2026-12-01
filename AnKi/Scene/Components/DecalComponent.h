@@ -28,15 +28,15 @@ public:
 			   || m_layers[LayerType::kRoughnessMetalness].m_bindlessTextureIndex != kMaxU32;
 	}
 
-	DecalComponent& setDiffuseImageFilename(CString fname)
+	DecalComponent& setDiffuseImageFilepath(CString filepath)
 	{
-		setImage(LayerType::kDiffuse, fname);
+		setImage(LayerType::kDiffuse, filepath);
 		return *this;
 	}
 
-	CString getDiffuseImageFilename() const
+	CString getDiffuseImageFilepath() const
 	{
-		return (m_layers[LayerType::kDiffuse].m_image) ? m_layers[LayerType::kDiffuse].m_image->getFilename() : "*Error*";
+		return (m_layers[LayerType::kDiffuse].m_image) ? m_layers[LayerType::kDiffuse].m_image->getFilepath() : "*Error*";
 	}
 
 	Bool hasDiffuseImageResource() const
@@ -44,9 +44,9 @@ public:
 		return m_layers[LayerType::kDiffuse].m_bindlessTextureIndex != kMaxU32;
 	}
 
-	DecalComponent& setDiffuseBlendFactor(F32 f)
+	DecalComponent& setDiffuseBlendFactor(F32 factor)
 	{
-		setBlendFactor(LayerType::kDiffuse, f);
+		setBlendFactor(LayerType::kDiffuse, factor);
 		return *this;
 	}
 
@@ -55,15 +55,15 @@ public:
 		return m_layers[LayerType::kDiffuse].m_blendFactor;
 	}
 
-	DecalComponent& setRoughnessMetalnessImageFilename(CString fname)
+	DecalComponent& setRoughnessMetalnessImageFilepath(CString filepath)
 	{
-		setImage(LayerType::kRoughnessMetalness, fname);
+		setImage(LayerType::kRoughnessMetalness, filepath);
 		return *this;
 	}
 
-	CString getRoughnessMetalnessImageFilename() const
+	CString getRoughnessMetalnessImageFilepath() const
 	{
-		return (m_layers[LayerType::kRoughnessMetalness].m_image) ? m_layers[LayerType::kRoughnessMetalness].m_image->getFilename() : "*Error*";
+		return (m_layers[LayerType::kRoughnessMetalness].m_image) ? m_layers[LayerType::kRoughnessMetalness].m_image->getFilepath() : "*Error*";
 	}
 
 	Bool hasRoughnessMetalnessImageResource() const
@@ -71,9 +71,9 @@ public:
 		return m_layers[LayerType::kRoughnessMetalness].m_bindlessTextureIndex != kMaxU32;
 	}
 
-	DecalComponent& setRoughnessMetalnessBlendFactor(F32 f)
+	DecalComponent& setRoughnessMetalnessBlendFactor(F32 factor)
 	{
-		setBlendFactor(LayerType::kRoughnessMetalness, f);
+		setBlendFactor(LayerType::kRoughnessMetalness, factor);
 		return *this;
 	}
 
@@ -117,7 +117,7 @@ private:
 	SceneNode* m_node = nullptr;
 #endif
 
-	void setImage(LayerType type, CString fname);
+	void setImage(LayerType type, CString filepath);
 
 	void setBlendFactor(LayerType type, F32 blendFactor);
 

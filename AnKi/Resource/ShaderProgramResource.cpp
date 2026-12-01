@@ -33,11 +33,11 @@ ShaderProgramResource::~ShaderProgramResource()
 	ResourceMemoryPool::getSingleton().free(m_binary);
 }
 
-Error ShaderProgramResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error ShaderProgramResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	// Load the binary
 	ResourceFilePtr file;
-	ANKI_CHECK(openFile(filename, file));
+	ANKI_CHECK(openFile(filepath, file));
 	ANKI_CHECK(deserializeShaderBinaryFromAnyFile(*file, m_binary, ResourceMemoryPool::getSingleton()));
 
 	return Error::kNone;
@@ -48,7 +48,7 @@ void ShaderProgramResource::getOrCreateVariant(const ShaderProgramResourceVarian
 	ShaderProgramResourceVariantInitInfo info = info_;
 
 	// Sanity checks
-	ANKI_ASSERT(info.m_setMutators.getSetBitCount() == m_binary->m_mutators.getSize());
+	ANKI_ASSERT(info.m_setMutators.countSetBits() == m_binary->m_mutators.getSize());
 
 	// User didn't provided Try to guess some defaults
 	if(!info.m_shaderTypes)
@@ -193,10 +193,10 @@ ShaderProgramResourceVariant* ShaderProgramResource::createNewVariant(const Shad
 	if(!!(info.m_shaderTypes & (ShaderTypeBit::kAllGraphics | ShaderTypeBit::kCompute)))
 	{
 		// Create the program name
-		const String fname = anki::getFilename(getFilename());
+		const String fname = anki::getFilename(getFilepath());
 
 		ResourceString progName;
-		progName.sprintf("%s var%05u", fname.cstr(), binaryVariantIdx);
+		progName.format("{} var{:05}", fname, binaryVariantIdx);
 		for(ShaderType shaderType : EnumBitsIterable<ShaderType, ShaderTypeBit>(info.m_shaderTypes))
 		{
 			progName += " ";
@@ -292,7 +292,7 @@ ShaderProgramResourceVariant* ShaderProgramResource::createNewVariant(const Shad
 		}
 
 		// Set the group handle index
-		variant->m_shaderGroupHandleIndex = foundLib->getShaderGroupHandleIndex(getFilename(), mutationHash, groupType);
+		variant->m_shaderGroupHandleIndex = foundLib->getShaderGroupHandleIndex(getFilepath(), mutationHash, groupType);
 		variant->m_shaderGroupHandlesBuff = foundLib->getShaderGroupHandlesBuffer();
 	}
 

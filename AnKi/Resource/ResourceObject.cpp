@@ -35,16 +35,16 @@ void ResourceObject::release()
 	}
 }
 
-Error ResourceObject::openFile(const CString& filename, ResourceFilePtr& file)
+Error ResourceObject::openFile(CString filepath, ResourceFilePtr& file)
 {
-	return ResourceFilesystem::getSingleton().openFile(filename, file);
+	return ResourceFilesystem::getSingleton().openFile(filepath, file);
 }
 
-Error ResourceObject::openFileReadAllText(const CString& filename, ResourceString& text)
+Error ResourceObject::openFileReadAllText(CString filepath, ResourceString& text)
 {
 	// Load file
 	ResourceFilePtr file;
-	ANKI_CHECK(ResourceFilesystem::getSingleton().openFile(filename, file));
+	ANKI_CHECK(ResourceFilesystem::getSingleton().openFile(filepath, file));
 
 	// Read string
 	ANKI_CHECK(file->readAllText(text));
@@ -52,10 +52,10 @@ Error ResourceObject::openFileReadAllText(const CString& filename, ResourceStrin
 	return Error::kNone;
 }
 
-Error ResourceObject::openFileParseXml(const CString& filename, ResourceXmlDocument& xml)
+Error ResourceObject::openFileParseXml(CString filepath, ResourceXmlDocument& xml)
 {
 	ResourceString txt;
-	ANKI_CHECK(openFileReadAllText(filename, txt));
+	ANKI_CHECK(openFileReadAllText(filepath, txt));
 
 	ANKI_CHECK(xml.parse(txt.toCString()));
 

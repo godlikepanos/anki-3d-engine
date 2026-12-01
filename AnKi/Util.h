@@ -45,38 +45,4 @@
 #include <AnKi/Util/StackAllocatorBuilder.h>
 #include <AnKi/Util/ClassAllocatorBuilder.h>
 #include <AnKi/Util/SegregatedListsAllocatorBuilder.h>
-
-/// @defgroup util Utilities (like STL)
-
-/// @defgroup util_containers STL compatible containers
-/// @ingroup util
-
-/// @defgroup util_memory Memory management
-/// @ingroup util
-
-/// @defgroup util_file Filesystem
-/// @ingroup util
-
-/// @defgroup util_time Time
-/// @ingroup util
-
-/// @defgroup util_patterns Design patterns
-/// @ingroup util
-
-/// @defgroup util_system System
-/// @ingroup util
-
-/// @defgroup util_file Filesystem
-/// @ingroup util
-
-/// @defgroup util_thread Threading
-/// @ingroup util
-
-/// @defgroup util_logging Logging
-/// @ingroup util
-
-/// @defgroup util_other Other interfaces
-/// @ingroup util
-
-/// @defgroup util_private Private interfaces
-/// @ingroup util
+#include <AnKi/Util/Optional.h>

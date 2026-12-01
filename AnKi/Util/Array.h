@@ -9,10 +9,7 @@
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
-/// Like std::array but with some additions
+// Like std::array but with some additions
 template<typename T, PtrSize kSize>
 class Array
 {
@@ -31,7 +28,7 @@ public:
 
 	Value m_data[kSize];
 
-	/// Access an element using an integer.
+	// Access an element using an integer.
 	template<typename TInt>
 	constexpr Reference operator[](const TInt n) requires(!std::is_enum<TInt>::value)
 	{
@@ -39,7 +36,7 @@ public:
 		return m_data[n];
 	}
 
-	/// Access an element using an integer.
+	// Access an element using an integer.
 	template<typename TInt>
 	constexpr ConstReference operator[](const TInt n) const requires(!std::is_enum<TInt>::value)
 	{
@@ -47,16 +44,16 @@ public:
 		return m_data[n];
 	}
 
-	/// Access an element using an enumerant. It's a little bit special and separate from operator[] that accepts integer. This to avoid any short of
-	/// arbitrary integer type casting.
+	// Access an element using an enumerant. It's a little bit special and separate from operator[] that accepts integer. This to avoid any short of
+	// arbitrary integer type casting.
 	template<typename TEnum>
 	constexpr Reference operator[](const TEnum n) requires(std::is_enum<TEnum>::value)
 	{
 		return operator[](typename std::underlying_type<TEnum>::type(n));
 	}
 
-	/// Access an element using an enumerant. It's a little bit special and separate from operator[] that accepts integer. This to avoid any short of
-	/// arbitrary integer type casting.
+	// Access an element using an enumerant. It's a little bit special and separate from operator[] that accepts integer. This to avoid any short of
+	// arbitrary integer type casting.
 	template<typename TEnum>
 	constexpr ConstReference operator[](const TEnum n) const requires(std::is_enum<TEnum>::value)
 	{
@@ -105,49 +102,49 @@ public:
 		return m_data[kSize - 1];
 	}
 
-	/// Make it compatible with the C++11 range based for loop
+	// Make it compatible with the C++11 range based for loop
 	Iterator begin()
 	{
 		return getBegin();
 	}
 
-	/// Make it compatible with the C++11 range based for loop
+	// Make it compatible with the C++11 range based for loop
 	ConstIterator begin() const
 	{
 		return getBegin();
 	}
 
-	/// Make it compatible with the C++11 range based for loop
+	// Make it compatible with the C++11 range based for loop
 	Iterator end()
 	{
 		return getEnd();
 	}
 
-	/// Make it compatible with the C++11 range based for loop
+	// Make it compatible with the C++11 range based for loop
 	ConstIterator end() const
 	{
 		return getEnd();
 	}
 
-	/// Make it compatible with STL
+	// Make it compatible with STL
 	Reference front()
 	{
 		return getFront();
 	}
 
-	/// Make it compatible with STL
+	// Make it compatible with STL
 	ConstReference front() const
 	{
 		return getFront();
 	}
 
-	/// Make it compatible with STL
+	// Make it compatible with STL
 	Reference back()
 	{
 		return getBack;
 	}
 
-	/// Make it compatible with STL
+	// Make it compatible with STL
 	ConstReference back() const
 	{
 		return getBack();
@@ -165,13 +162,13 @@ public:
 	ANKI_ARRAY_SIZE_METHOD(U64, kSize > kMaxU32)
 #undef ANKI_ARRAY_SIZE_METHOD
 
-	/// Make it compatible with STL
+	// Make it compatible with STL
 	static constexpr size_t size()
 	{
 		return kSize;
 	}
 
-	/// Fill the array.
+	// Fill the array.
 	static void fill(Iterator begin, Iterator end, const T& val)
 	{
 		while(begin != end)
@@ -209,21 +206,20 @@ public:
 template<typename TFirst, typename... TRest>
 Array(TFirst, TRest...) -> Array<std::enable_if_t<(std::is_same_v<TFirst, TRest> && ...), TFirst>, 1 + sizeof...(TRest)>;
 
-/// 2D Array. @code Array2d<X, 10, 2> a; @endcode is equivelent to @code X a[10][2]; @endcode
+// 2D Array. "Array2d<X, 10, 2> a" is equivelent to "X a[10][2]"
 template<typename T, PtrSize I, PtrSize J>
 using Array2d = Array<Array<T, J>, I>;
 
-/// 3D Array. @code Array3d<X, 10, 2, 3> a; @endcode is equivelent to @code X a[10][2][3]; @endcode
+// 3D Array. "Array3d<X, 10, 2, 3> a" is equivelent to "X a[10][2][3]"
 template<typename T, PtrSize I, PtrSize J, PtrSize K>
 using Array3d = Array<Array<Array<T, K>, J>, I>;
 
-/// 4D Array. @code Array4d<X, 10, 2, 3, 4> a; @endcode is equivelent to @code X a[10][2][3][4]; @endcode
+// 4D Array. "Array4d<X, 10, 2, 3, 4> a" is equivelent to "X a[10][2][3][4]"
 template<typename T, PtrSize I, PtrSize J, PtrSize K, PtrSize L>
 using Array4d = Array<Array<Array<Array<T, L>, K>, J>, I>;
 
-/// 5D Array. @code Array5d<X, 10, 2, 3, 4, 5> a; @endcode is equivelent to @code X a[10][2][3][4][5]; @endcode
+// 5D Array. "Array5d<X, 10, 2, 3, 4, 5> a" is equivelent to "X a[10][2][3][4][5]"
 template<typename T, PtrSize I, PtrSize J, PtrSize K, PtrSize L, PtrSize M>
 using Array5d = Array<Array<Array<Array<Array<T, M>, L>, K>, J>, I>;
-/// @}
 
 } // end namespace anki

@@ -9,8 +9,6 @@
 
 namespace anki {
 
-/// @addtogroup util_private
-/// @{
 template<typename T>
 struct ExtractType
 {
@@ -40,40 +38,36 @@ struct ExtractType<T*>
 {
 	using Type = T;
 };
-/// @}
 
-/// @addtogroup util_other
-/// @{
-
-/// Check if a class is of certain type.
+// Check if a class is of certain type.
 template<typename TTo, typename TFrom>
 inline Bool isa(const TFrom& c)
 {
 	return TTo::classof(&c);
 }
 
-/// Check if a class is of certain type.
+// Check if a class is of certain type.
 template<typename TTo, typename TFrom>
 inline Bool isa(TFrom& c)
 {
 	return TTo::classof(&c);
 }
 
-/// Check if a class is of certain type.
+// Check if a class is of certain type.
 template<typename TTo, typename TFrom>
 inline Bool isa(const TFrom* c)
 {
 	return TTo::classof(c);
 }
 
-/// Check if a class is of certain type.
+// Check if a class is of certain type.
 template<typename TTo, typename TFrom>
 inline Bool isa(TFrom* c)
 {
 	return TTo::classof(c);
 }
 
-/// Custom dynamic cast.
+// Custom dynamic cast.
 template<typename TTo, typename TFrom>
 inline TTo dcast(TFrom& c)
 {
@@ -81,13 +75,12 @@ inline TTo dcast(TFrom& c)
 	return static_cast<TTo>(c);
 }
 
-/// Custom dynamic cast.
+// Custom dynamic cast.
 template<typename TTo, typename TFrom>
 inline TTo dcast(TFrom* c)
 {
 	ANKI_ASSERT(isa<typename ExtractType<TTo>::Type>(c));
 	return static_cast<TTo>(c);
 }
-/// @}
 
 } // end namespace anki

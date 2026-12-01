@@ -7,21 +7,21 @@
 ---@class LightComponentType
 ---@field kPoint integer
 ---@field kSpot integer
----@field kDirectional integer
+---@field kDirectional integer Basically the sun.
 LightComponentType = {}
 
 ---@class BodyComponentCollisionShapeType
----@field kFromMeshComponent integer
+---@field kFromMeshComponent integer Set the collision shape by looking at the MeshComponent's mesh.
 ---@field kAabb integer
 ---@field kSphere integer
 ---@field kCount integer
 BodyComponentCollisionShapeType = {}
 
----@class JointComponentyType
+---@class JointComponentType
 ---@field kPoint integer
 ---@field kHinge integer
 ---@field kCount integer
-JointComponentyType = {}
+JointComponentType = {}
 
 ---@class ParticleGeometryType
 ---@field kQuad integer
@@ -31,7 +31,7 @@ ParticleGeometryType = {}
 ---@class SkyboxComponentType
 ---@field kSolidColor integer
 ---@field kImage2D integer
----@field kGenerated integer
+---@field kGenerated integer The Renderer will generate the texture based on sun positions etc etc
 SkyboxComponentType = {}
 
 ---@class MeshComponentType
@@ -46,7 +46,7 @@ MeshComponentPrimitiveType = {}
 
 ---@class ReparentFlag
 ---@field kNone integer
----@field kKeepWorldTransform integer
+---@field kKeepWorldTransform integer When changing parent or removing one try to adjust the local transform to keep the world intact
 ReparentFlag = {}
 
 ---@class TriggerComponentShapeType
@@ -55,24 +55,43 @@ ReparentFlag = {}
 ---@field kCount integer
 TriggerComponentShapeType = {}
 
----@class AnimationWrapMode
----@field kOnce integer
----@field kLoop integer
----@field kCount integer
-AnimationWrapMode = {}
+---@class AnimationStart
+---@field kNow integer Discard the queued animations of the track and blend from the current one
+---@field kQueued integer Play after the queued animations of the track
+AnimationStart = {}
 
 ---@class AnimationBlendMode
----@field kBlend integer
----@field kAdditive integer
+---@field kOverride integer Interpolate from the pose of the lower tracks to the pose of this track
+---@field kAdditive integer Add the track's delta from the rest pose on top of the pose of the lower tracks
 ---@field kCount integer
 AnimationBlendMode = {}
 
----@class AnimationState
----@field kStopped integer
----@field kPaused integer
----@field kPlaying integer
+---@class RootMotionMode
+---@field kDisabled integer Pose untouched and root motion delta will be 0
+---@field kHorizontal integer Horizontal root bone motion removed and returned as root motion delta. Vertical works as kDisabled. Used in locomotion where we want the root motion delta to not consider Y axis
+---@field kHorizontalAndYaw integer Same as kHorizontal plus it computes the root rotation. Useful in locomotion that contains turns
+---@field kLockRoot integer Root motion stays locked in pose. Useful in animations that have root motion that we want to cancel. For example, a jump animation moves the character up. But we want the physics to drive the motion upwards, not the animation. In this case we can disable root motion
 ---@field kCount integer
-AnimationState = {}
+RootMotionMode = {}
+
+---@class RagdollMode
+---@field kDisabled integer No physics bodies. The animations drive the pose
+---@field kDynamic integer The physics drive the pose. The animations keep running (time, events) but their pose is ignored. Needs a skeleton with capsules
+---@field kCount integer
+RagdollMode = {}
+
+---@class NodeMotionMode
+---@field kApplyToNode integer The animation plays its transform alters the local transform of the node. In that mode the animation moves the node in the world
+---@field kExtract integer The animation plays and the motion is returned in deltas, node's transform is not touched. The node doesn't move but the motion is returned instead
+---@field kCount integer
+NodeMotionMode = {}
+
+---@class AnimationPlayState
+---@field kStopped integer The track is like it doesn't exist
+---@field kPaused integer The track's animation is frozen but it's used
+---@field kPlaying integer Self explanatory
+---@field kCount integer
+AnimationPlayState = {}
 
 ---@class WeakArraySceneNodePtr
 WeakArraySceneNodePtr = {}
@@ -80,10 +99,24 @@ WeakArraySceneNodePtr = {}
 ---@return number
 function WeakArraySceneNodePtr:getSize() end
 
----@param num number
+---@param n number
 ---@return SceneNode
-function WeakArraySceneNodePtr:getAt(num) end
+function WeakArraySceneNodePtr:getAt(n) end
 
+---@class AnimationState
+---@field m_animationTime number The time that has passed since the animation started. Try not to write to it. It starts at 0 and ends at m_repeatTimes*animationResourceDuration
+---@field m_animationTimeBias number Time added to the time of the animation interpolation
+---@field m_animationSpeedScale number For example a value of 2.0 will play the animation in double speed
+---@field m_repeatTimes number Negative means infinite
+AnimationState = {}
+
+---@class AnimationTrackState
+---@field m_blendMode integer
+---@field m_blendInTime number Time for the track to fade in over the lower tracks. Track 0 fades in from the rest pose
+---@field m_blendOutTime number Time for the track to fade out before its animation ends
+AnimationTrackState = {}
+
+--- Passed to SceneComponent::update().
 ---@class SceneComponentUpdateInfo
 SceneComponentUpdateInfo = {}
 
@@ -99,451 +132,529 @@ function SceneComponentUpdateInfo:getPreviousTime() end
 ---@return number
 function SceneComponentUpdateInfo:getCurrentTime() end
 
+--- Light component. Contains all the info of lights.
 ---@class LightComponent
 LightComponent = {}
 
----@param lightComponentType integer
+---@param type integer
 ---@return LightComponent
-function LightComponent:setLightComponentType(lightComponentType) end
+function LightComponent:setLightComponentType(type) end
 
----@param vec3 Vec3
+---@param color Vec3
 ---@return LightComponent
-function LightComponent:setColor(vec3) end
+function LightComponent:setColor(color) end
 
+--- Colour of the light. Only its chromaticity matters, the luminance gets normalized away on upload, so changing the hue doesn't change how bright the light is. Use setLuminousPower() or setIlluminance() for that.
 ---@return Vec3
 function LightComponent:getColor() end
 
----@param num number
+---@param lumens number
 ---@return LightComponent
-function LightComponent:setLuminousPower(num) end
+function LightComponent:setLuminousPower(lumens) end
 
+--- Total light emitted by the bulb, in lumens. Point and spot lights only.
 ---@return number
 function LightComponent:getLuminousPower() end
 
----@param num number
+---@param lux number
 ---@return LightComponent
-function LightComponent:setIlluminance(num) end
+function LightComponent:setIlluminance(lux) end
 
+--- Light arriving on a surface facing the light, in lux. Directional lights only, since they're the ones far enough away for it to be constant.
 ---@return number
 function LightComponent:getIlluminance() end
 
----@param num number
+---@param radius number
 ---@return LightComponent
-function LightComponent:setSourceRadius(num) end
+function LightComponent:setSourceRadius(radius) end
 
+--- Physical size of the emitter. Bounds the inverse-square falloff up close and is the sphere that the ray traced paths sample.
 ---@return number
 function LightComponent:getSourceRadius() end
 
----@param num number
+---@param radius number
 ---@return LightComponent
-function LightComponent:setInfluenceRadius(num) end
+function LightComponent:setInfluenceRadius(radius) end
 
+--- How far the light reaches. Only feeds culling and the falloff window, it doesn't change how bright the light is.
 ---@return number
 function LightComponent:getInfluenceRadius() end
 
+--- Recalculates the influence radius based on the light's luminous power. See computeLightInfluenceRadius()
 ---@return LightComponent
 function LightComponent:recomputeInfluenceRadius() end
 
----@param num number
+---@param distance number
 ---@return LightComponent
-function LightComponent:setInfluenceDistance(num) end
+function LightComponent:setInfluenceDistance(distance) end
 
+--- The spot light's equivalent of the influence radius: the length of the cone.
 ---@return number
 function LightComponent:getInfluenceDistance() end
 
+--- Recalculates the influence distance based on the light's luminous power. See computeLightInfluenceRadius()
 ---@return LightComponent
 function LightComponent:recomputeInfluenceDistance() end
 
----@param num number
+---@param angle number
 ---@return LightComponent
-function LightComponent:setInnerAngle(num) end
+function LightComponent:setInnerAngle(angle) end
 
 ---@return number
 function LightComponent:getInnerAngle() end
 
----@param num number
+---@param angle number
 ---@return LightComponent
-function LightComponent:setOuterAngle(num) end
+function LightComponent:setOuterAngle(angle) end
 
 ---@return number
 function LightComponent:getOuterAngle() end
 
----@param b boolean
+---@param enabled boolean
 ---@return LightComponent
-function LightComponent:setShadowEnabled(b) end
+function LightComponent:setShadowEnabled(enabled) end
 
 ---@return boolean
 function LightComponent:getShadowEnabled() end
 
+--- Decal component. Contains all the relevant info for a deferred decal.
 ---@class DecalComponent
 DecalComponent = {}
 
----@param str string
+---@param filepath string
 ---@return DecalComponent
-function DecalComponent:setDiffuseImageFilename(str) end
+function DecalComponent:setDiffuseImageFilepath(filepath) end
 
 ---@return string
-function DecalComponent:getDiffuseImageFilename() end
+function DecalComponent:getDiffuseImageFilepath() end
 
----@param num number
+---@param factor number
 ---@return DecalComponent
-function DecalComponent:setDiffuseBlendFactor(num) end
+function DecalComponent:setDiffuseBlendFactor(factor) end
 
 ---@return number
 function DecalComponent:getDiffuseBlendFactor() end
 
----@param str string
+---@param filepath string
 ---@return DecalComponent
-function DecalComponent:setRoughnessMetalnessImageFilename(str) end
+function DecalComponent:setRoughnessMetalnessImageFilepath(filepath) end
 
 ---@return string
-function DecalComponent:getRoughnessMetalnessImageFilename() end
+function DecalComponent:getRoughnessMetalnessImageFilepath() end
 
----@param num number
+---@param factor number
 ---@return DecalComponent
-function DecalComponent:setRoughnessMetalnessBlendFactor(num) end
+function DecalComponent:setRoughnessMetalnessBlendFactor(factor) end
 
 ---@return number
 function DecalComponent:getRoughnessMetalnessBlendFactor() end
 
+--- Lens flare scene component.
 ---@class LensFlareComponent
 LensFlareComponent = {}
 
----@param str string
-function LensFlareComponent:loadImageResource(str) end
+---@param filepath string
+function LensFlareComponent:loadImageResource(filepath) end
 
----@param vec2 Vec2
-function LensFlareComponent:setFirstFlareSize(vec2) end
+---@param size Vec2
+function LensFlareComponent:setFirstFlareSize(size) end
 
----@param vec4 Vec4
-function LensFlareComponent:setColorMultiplier(vec4) end
+---@param color Vec4
+function LensFlareComponent:setColorMultiplier(color) end
 
+--- Rigid body component.
 ---@class BodyComponent
 BodyComponent = {}
 
----@param bodyComponentCollisionShapeType integer
+---@param type integer
 ---@return BodyComponent
-function BodyComponent:setCollisionShapeType(bodyComponentCollisionShapeType) end
+function BodyComponent:setCollisionShapeType(type) end
 
 ---@return integer
 function BodyComponent:getCollisionShapeType() end
 
----@param vec3 Vec3
+---@param extent Vec3
 ---@return BodyComponent
-function BodyComponent:setBoxExtend(vec3) end
+function BodyComponent:setBoxExtent(extent) end
 
 ---@return Vec3
-function BodyComponent:getBoxExtend() end
+function BodyComponent:getBoxExtent() end
 
----@param num number
+---@param radius number
 ---@return BodyComponent
-function BodyComponent:setSphereRadius(num) end
+function BodyComponent:setSphereRadius(radius) end
 
 ---@return number
 function BodyComponent:getSphereRadius() end
 
----@param num number
+---@param mass number
 ---@return BodyComponent
-function BodyComponent:setMass(num) end
+function BodyComponent:setMass(mass) end
 
 ---@return number
 function BodyComponent:getMass() end
 
----@param vec3 Vec3
----@param vec32 Vec3
-function BodyComponent:applyForce(vec3, vec32) end
+--- Usually 0 to 1, can go higher. E.g. ice 0.05, wood 0.4, cloth on stone 0.5, rubber on concrete 0.9
+---@param friction number
+---@return BodyComponent
+function BodyComponent:setFriction(friction) end
+
+---@return number
+function BodyComponent:getFriction() end
+
+---@param force Vec3
+---@param relativePosition Vec3
+function BodyComponent:applyForce(force, relativePosition) end
 
 ---@return boolean
 function BodyComponent:isValid() end
 
+--- Defines a single joint that connects the parent node with the node of this component.
 ---@class JointComponent
 JointComponent = {}
 
----@param jointComponentyType integer
-function JointComponent:setJointType(jointComponentyType) end
+---@param type integer
+function JointComponent:setJointType(type) end
 
 ---@return integer
 function JointComponent:getJointType() end
 
----@param vec3 Vec3
-function JointComponent:setPivot1Origin(vec3) end
+---@param origin Vec3
+function JointComponent:setPivot1Origin(origin) end
 
 ---@return Vec3
 function JointComponent:getPivot1Origin() end
 
----@param vec3 Vec3
-function JointComponent:setPivot2Origin(vec3) end
+---@param origin Vec3
+function JointComponent:setPivot2Origin(origin) end
 
 ---@return Vec3
 function JointComponent:getPivot2Origin() end
 
----@param mat3 Mat3
-function JointComponent:setPivot1Rotation(mat3) end
+---@param rotation Mat3
+function JointComponent:setPivot1Rotation(rotation) end
 
 ---@return Mat3
 function JointComponent:getPivot1Rotation() end
 
----@param mat3 Mat3
-function JointComponent:setPivot2Rotation(mat3) end
+---@param rotation Mat3
+function JointComponent:setPivot2Rotation(rotation) end
 
 ---@return Mat3
 function JointComponent:getPivot2Rotation() end
 
+--- It's a deferred operation
 function JointComponent:movePivot1ToPivot2() end
 
+--- It's a deferred operation
 function JointComponent:movePivot2ToPivot1() end
 
+--- Trigger component
 ---@class TriggerComponent
 TriggerComponent = {}
 
----@param triggerComponentShapeType integer
+---@param type integer
 ---@return TriggerComponent
-function TriggerComponent:setTriggerComponentType(triggerComponentShapeType) end
+function TriggerComponent:setTriggerComponentType(type) end
 
 ---@return integer
 function TriggerComponent:getTriggerComponentType() end
 
+--- Fog density component. Controls the fog density.
 ---@class FogDensityComponent
 FogDensityComponent = {}
 
----@param num number
-function FogDensityComponent:setDensity(num) end
+---@param density number
+function FogDensityComponent:setDensity(density) end
 
 ---@return number
 function FogDensityComponent:getDensity() end
 
+--- Perspective camera component.
 ---@class CameraComponent
 CameraComponent = {}
 
----@param num number
----@param num2 number
----@param num3 number
----@param num4 number
-function CameraComponent:setPerspective(num, num2, num3, num4) end
+---@param near number
+---@param far number
+---@param fovX number
+---@param fovY number
+function CameraComponent:setPerspective(near, far, fovX, fovY) end
 
+--- Global illumination probe component. It's an axis aligned box divided into cells.
 ---@class GlobalIlluminationProbeComponent
 GlobalIlluminationProbeComponent = {}
 
----@param num number
-function GlobalIlluminationProbeComponent:setCellSize(num) end
+--- Set the cell size in meters.
+---@param cellSize number
+function GlobalIlluminationProbeComponent:setCellSize(cellSize) end
 
 ---@return number
 function GlobalIlluminationProbeComponent:getCellSize() end
 
----@param num number
-function GlobalIlluminationProbeComponent:setFadeDistance(num) end
+---@param distance number
+function GlobalIlluminationProbeComponent:setFadeDistance(distance) end
 
 ---@return number
 function GlobalIlluminationProbeComponent:getFadeDistance() end
 
+--- Reflection probe component.
 ---@class ReflectionProbeComponent
 ReflectionProbeComponent = {}
 
+--- Contains a particle emitter resource and maybe connects to a mesh component
 ---@class ParticleEmitter2Component
 ParticleEmitter2Component = {}
 
----@param str string
+---@param filepath string
 ---@return ParticleEmitter2Component
-function ParticleEmitter2Component:setParticleEmitterFilename(str) end
+function ParticleEmitter2Component:setParticleEmitterFilepath(filepath) end
 
 ---@return string
-function ParticleEmitter2Component:getParticleEmitterFilename() end
+function ParticleEmitter2Component:getParticleEmitterFilepath() end
 
----@param particleGeometryType integer
+---@param type integer
 ---@return ParticleEmitter2Component
-function ParticleEmitter2Component:setParticleGeometryType(particleGeometryType) end
+function ParticleEmitter2Component:setParticleGeometryType(type) end
 
 ---@return integer
 function ParticleEmitter2Component:getParticleGeometryType() end
 
+--- Holds geometry information.
 ---@class MeshComponent
 MeshComponent = {}
 
----@param meshComponentType integer
+---@param type integer
 ---@return MeshComponent
-function MeshComponent:setMeshComponentType(meshComponentType) end
+function MeshComponent:setMeshComponentType(type) end
 
----@param meshComponentPrimitiveType integer
+---@param type integer
 ---@return MeshComponent
-function MeshComponent:setMeshComponentPrimitiveType(meshComponentPrimitiveType) end
+function MeshComponent:setMeshComponentPrimitiveType(type) end
 
----@param num number
+---@param subdivision number
 ---@return MeshComponent
-function MeshComponent:setSpherePrimitiveSubdivision(num) end
+function MeshComponent:setSpherePrimitiveSubdivision(subdivision) end
 
----@param str string
+---@param filepath string
 ---@return MeshComponent
-function MeshComponent:setMeshFilename(str) end
+function MeshComponent:setMeshFilepath(filepath) end
 
+--- Connects the material resource with geometry based components (mesh or particle emitter)
 ---@class MaterialComponent
 MaterialComponent = {}
 
----@param str string
+---@param filepath string
 ---@return MaterialComponent
-function MaterialComponent:setMaterialFilename(str) end
+function MaterialComponent:setMaterialFilepath(filepath) end
 
----@param num number
+---@param submeshIdx number
 ---@return MaterialComponent
-function MaterialComponent:setSubmeshIndex(num) end
+function MaterialComponent:setSubmeshIndex(submeshIdx) end
 
+--- Skin component
 ---@class SkinComponent
 SkinComponent = {}
 
----@param str string
+---@param filepath string
 ---@return SkinComponent
-function SkinComponent:setSkeletonFilename(str) end
+function SkinComponent:setSkeletonFilepath(filepath) end
 
+--- Loads an animation resource and associates it with the animId. Can be something like registerAnimation(kWalkAnimation, "Walk.ankianim")
+---@param animId number
+---@param animationFilepath string
+function SkinComponent:registerAnimation(animId, animationFilepath) end
+
+--- Remove the ref of the loaded animation
+---@param animId number
+function SkinComponent:unregisterAnimation(animId) end
+
+---@param track number
+---@param animId number The same id passed in registerAnimation()
+---@param blendInTime number The time from when the animation starts until it fully replaces the previous animation in the track
+---@param animStart integer
+---@return AnimationState Returns the state of the new animation. Don't keep it around: when the animation finishes its slot gets reused by other animations
+function SkinComponent:playAnimation(track, animId, blendInTime, animStart) end
+
+--- Get the animation state of the first queued animation with the given ID
+---@param track number
+---@param animId number
+---@return AnimationState
+function SkinComponent:getAnimationState(track, animId) end
+
+---@param track number
+---@return AnimationTrackState
+function SkinComponent:getAnimationTrackState(track) end
+
+--- Returns the translation delta of the root bone since the last update. With a ragdoll it's the offset of the root bone's body from the node. Adding it every frame makes the node follow the body
+---@return Vec3
+function SkinComponent:getRootMotionDelta() end
+
+--- Returns the yaw rotation of the root bone since the last update
+---@return Mat3
+function SkinComponent:getRootYawDelta() end
+
+--- Returns the yaw angle (around the skeleton's up) of the root bone since the last update. Similar to getRootYawDelta
+---@return number
+function SkinComponent:getRootYawDeltaAngle() end
+
+---@param mode integer
+function SkinComponent:setRootMotionMode(mode) end
+
+---@return integer
+function SkinComponent:getRootMotionMode() end
+
+--- The ragdoll exists only while the scene is not paused. Switching to kDynamic carries the momentum of the animation over to the ragdoll
+---@param mode integer
+function SkinComponent:setRagdollMode(mode) end
+
+---@return integer
+function SkinComponent:getRagdollMode() end
+
+--- The total mass in kg. Used the next time the ragdoll is created
+---@param mass number
+function SkinComponent:setRagdollMass(mass) end
+
+---@return number
+function SkinComponent:getRagdollMass() end
+
+---@param friction number
+function SkinComponent:setRagdollFriction(friction) end
+
+---@return number
+function SkinComponent:getRagdollFriction() end
+
+--- Animation component. Plays animations that affect the attached node.
 ---@class AnimationComponent
 AnimationComponent = {}
 
----@param num number
----@param str string
----@return AnimationComponent
-function AnimationComponent:setAnimationFilename(num, str) end
+--- Loads an animation resource and associates it with the animId. Can be something like registerAnimation(kWalkAnimation, "Walk.ankianim")
+---@param animId number
+---@param animationFilepath string
+function AnimationComponent:registerAnimation(animId, animationFilepath) end
 
----@param num number
----@return string
-function AnimationComponent:getAnimationFilename(num) end
+--- Remove the ref of the loaded animation
+---@param animId number
+function AnimationComponent:unregisterAnimation(animId) end
 
----@param num number
+---@param track number
+---@param animId number The same id passed in registerAnimation()
+---@param channel string The name of the channel or empty for the 1st channel
+---@param blendInTime number The time from when the animation starts until it fully replaces the previous animation in the track
+---@param animStart integer
+---@return AnimationState Returns the state of the new animation. Don't keep it around: when the animation finishes its slot gets reused by other animations
+function AnimationComponent:playAnimation(track, animId, channel, blendInTime, animStart) end
+
+--- Get the animation state of the first queued animation with the given ID
+---@param track number
+---@param animId number
+---@return AnimationState
+function AnimationComponent:getAnimationState(track, animId) end
+
+---@param track number
+---@return AnimationTrackState
+function AnimationComponent:getAnimationTrackState(track) end
+
+---@param track number
 ---@return boolean
-function AnimationComponent:hasAnimationFilename(num) end
+function AnimationComponent:getTrackHasAnimations(track) end
 
----@param num number
----@param str string
----@return AnimationComponent
-function AnimationComponent:setAnimationChannel(num, str) end
+---@param track number
+function AnimationComponent:resetTrack(track) end
 
----@param num number
----@return string
-function AnimationComponent:getAnimationChannel(num) end
+--- Returns the transform delta of the animation since the last update
+---@return Transform
+function AnimationComponent:getNodeTransformDelta() end
 
----@param num number
----@param num2 number
----@return AnimationComponent
-function AnimationComponent:setAnimationBlendWeight(num, num2) end
+---@param mode integer
+function AnimationComponent:setNodeMotionMode(mode) end
 
----@param num number
----@return number
-function AnimationComponent:getAnimationBlendWeight(num) end
-
----@param num number
----@param animationWrapMode integer
----@return AnimationComponent
-function AnimationComponent:setAnimationWrapMode(num, animationWrapMode) end
-
----@param num number
 ---@return integer
-function AnimationComponent:getAnimationWrapMode(num) end
-
----@param num number
----@param animationBlendMode integer
----@return AnimationComponent
-function AnimationComponent:setAnimationBlendMode(num, animationBlendMode) end
-
----@param num number
----@return integer
-function AnimationComponent:getAnimationBlendMode(num) end
-
----@param num number
----@param num2 number
----@return AnimationComponent
-function AnimationComponent:setAnimationSpeed(num, num2) end
-
----@param num number
----@return number
-function AnimationComponent:getAnimationSpeed(num) end
-
----@param num number
-function AnimationComponent:resetTrack(num) end
-
----@param num number
----@param animationState integer
----@return AnimationComponent
-function AnimationComponent:setAnimationState(num, animationState) end
-
----@param num number
----@return integer
-function AnimationComponent:getAnimationState(num) end
+function AnimationComponent:getNodeMotionMode() end
 
 ---@return boolean
 function AnimationComponent:isValid() end
 
+--- It controls the skybox and atmosphere. See the GpuSceneSkybox for comments.
 ---@class SkyboxComponent
 SkyboxComponent = {}
 
----@param skyboxComponentType integer
+---@param type integer
 ---@return SkyboxComponent
-function SkyboxComponent:setSkyboxComponentType(skyboxComponentType) end
+function SkyboxComponent:setSkyboxComponentType(type) end
 
 ---@return integer
 function SkyboxComponent:getSkyboxComponentType() end
 
----@param vec3 Vec3
+---@param color Vec3
 ---@return SkyboxComponent
-function SkyboxComponent:setSkySolidColor(vec3) end
+function SkyboxComponent:setSkySolidColor(color) end
 
 ---@return Vec3
 function SkyboxComponent:getSkySolidColor() end
 
----@param str string
+---@param filepath string
 ---@return SkyboxComponent
-function SkyboxComponent:setSkyImageFilename(str) end
+function SkyboxComponent:setSkyImageFilepath(filepath) end
 
----@param vec3 Vec3
+---@param bias Vec3
 ---@return SkyboxComponent
-function SkyboxComponent:setSkyImageColorBias(vec3) end
+function SkyboxComponent:setSkyImageColorBias(bias) end
 
----@param vec3 Vec3
+---@param scale Vec3
 ---@return SkyboxComponent
-function SkyboxComponent:setSkyImageColorScale(vec3) end
+function SkyboxComponent:setSkyImageColorScale(scale) end
 
----@param num number
+---@param density number
 ---@return SkyboxComponent
-function SkyboxComponent:setMinFogDensity(num) end
+function SkyboxComponent:setMinFogDensity(density) end
 
----@param num number
+---@param density number
 ---@return SkyboxComponent
-function SkyboxComponent:setMaxFogDensity(num) end
+function SkyboxComponent:setMaxFogDensity(density) end
 
----@param num number
+--- The height (units) where fog density is getMinFogDensity().
+---@param height number
 ---@return SkyboxComponent
-function SkyboxComponent:setHeightOfMinFogDensity(num) end
+function SkyboxComponent:setHeightOfMinFogDensity(height) end
 
----@param num number
+--- The height (units) where fog density is getMaxFogDensity().
+---@param height number
 ---@return SkyboxComponent
-function SkyboxComponent:setHeightOfMaxFogDensity(num) end
+function SkyboxComponent:setHeightOfMaxFogDensity(height) end
 
----@param vec3 Vec3
+---@param color Vec3
 ---@return SkyboxComponent
-function SkyboxComponent:setFogDiffuseColor(vec3) end
+function SkyboxComponent:setFogDiffuseColor(color) end
 
+--- Base class of the scene
 ---@class SceneNode
 SceneNode = {}
 
+--- Return the name. It may be empty for nodes that we don't want to track.
 ---@return string
 function SceneNode:getName() end
 
----@param sceneNode SceneNode
----@param reparentFlag integer
-function SceneNode:setParent(sceneNode, reparentFlag) end
+---@param parent SceneNode
+---@param flags integer
+function SceneNode:setParent(parent, flags) end
 
+--- Mark this and the children nodes for deletion
 function SceneNode:markForDeletion() end
 
----@param vec3 Vec3
-function SceneNode:setLocalOrigin(vec3) end
+---@param origin Vec3
+function SceneNode:setLocalOrigin(origin) end
 
 ---@return Vec3
 function SceneNode:getLocalOrigin() end
 
----@param mat3 Mat3
-function SceneNode:setLocalRotation(mat3) end
+---@param rotation Mat3
+function SceneNode:setLocalRotation(rotation) end
 
 ---@return Mat3
 function SceneNode:getLocalRotation() end
 
----@param vec3 Vec3
-function SceneNode:setLocalScale(vec3) end
+---@param scale Vec3
+function SceneNode:setLocalScale(scale) end
 
 ---@return Vec3
 function SceneNode:getLocalScale() end
@@ -554,130 +665,177 @@ function SceneNode:setLocalTransform(transform) end
 ---@return Transform
 function SceneNode:getLocalTransform() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return LightComponent
 function SceneNode:newLightComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return LensFlareComponent
 function SceneNode:newLensFlareComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return DecalComponent
 function SceneNode:newDecalComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return TriggerComponent
 function SceneNode:newTriggerComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return FogDensityComponent
 function SceneNode:newFogDensityComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return CameraComponent
 function SceneNode:newCameraComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return GlobalIlluminationProbeComponent
 function SceneNode:newGlobalIlluminationProbeComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return ReflectionProbeComponent
 function SceneNode:newReflectionProbeComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return BodyComponent
 function SceneNode:newBodyComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return ParticleEmitter2Component
 function SceneNode:newParticleEmitter2Component() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return MeshComponent
 function SceneNode:newMeshComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return MaterialComponent
 function SceneNode:newMaterialComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return SkinComponent
 function SceneNode:newSkinComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return AnimationComponent
 function SceneNode:newAnimationComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return SkyboxComponent
 function SceneNode:newSkyboxComponent() end
 
+--- Create and append a component to the components container. The SceneNode has the ownership.
 ---@return JointComponent
 function SceneNode:newJointComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return LightComponent
-function SceneNode:getFirstLightComponent() end
+function SceneNode:tryGetFirstLightComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return LensFlareComponent
-function SceneNode:getFirstLensFlareComponent() end
+function SceneNode:tryGetFirstLensFlareComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return DecalComponent
-function SceneNode:getFirstDecalComponent() end
+function SceneNode:tryGetFirstDecalComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return TriggerComponent
-function SceneNode:getFirstTriggerComponent() end
+function SceneNode:tryGetFirstTriggerComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return FogDensityComponent
-function SceneNode:getFirstFogDensityComponent() end
+function SceneNode:tryGetFirstFogDensityComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return CameraComponent
-function SceneNode:getFirstCameraComponent() end
+function SceneNode:tryGetFirstCameraComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return GlobalIlluminationProbeComponent
-function SceneNode:getFirstGlobalIlluminationProbeComponent() end
+function SceneNode:tryGetFirstGlobalIlluminationProbeComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return ReflectionProbeComponent
-function SceneNode:getFirstReflectionProbeComponent() end
+function SceneNode:tryGetFirstReflectionProbeComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return BodyComponent
-function SceneNode:getFirstBodyComponent() end
+function SceneNode:tryGetFirstBodyComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return MeshComponent
-function SceneNode:getFirstMeshComponent() end
+function SceneNode:tryGetFirstMeshComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return MaterialComponent
-function SceneNode:getFirstMaterialComponent() end
+function SceneNode:tryGetFirstMaterialComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return SkinComponent
-function SceneNode:getFirstSkinComponent() end
+function SceneNode:tryGetFirstSkinComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return AnimationComponent
-function SceneNode:getFirstAnimationComponent() end
+function SceneNode:tryGetFirstAnimationComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return SkyboxComponent
-function SceneNode:getFirstSkyboxComponent() end
+function SceneNode:tryGetFirstSkyboxComponent() end
 
+--- Try getting a pointer to the first component of the requested type
 ---@return JointComponent
-function SceneNode:getFirstJointComponent() end
+function SceneNode:tryGetFirstJointComponent() end
 
+--- The scene graph that holds all the scene entities
 ---@class SceneGraph
 SceneGraph = {}
 
----@param str string
+--- Create a new SceneNode
+--- Note: Thread-safe against itself. Can be called by SceneNode::update
+---@param name string The unique name of the node. If it's empty the node is not searchable.
 ---@return SceneNode
-function SceneGraph:newSceneNode(str) end
+function SceneGraph:newSceneNode(name) end
 
----@param sceneNode SceneNode
-function SceneGraph:setActiveCameraNode(sceneNode) end
+---@param cameraNode SceneNode
+function SceneGraph:setActiveCameraNode(cameraNode) end
 
----@param str string
+--- Note: Thread-safe against itself. Can be called by SceneNode::update
+---@param name string
 ---@return SceneNode
-function SceneGraph:tryFindSceneNode(str) end
+function SceneGraph:tryFindSceneNode(name) end
 
+--- The base class for all events
 ---@class Event
 Event = {}
 
 ---@return WeakArraySceneNodePtr
 function Event:getAssociatedSceneNodes() end
 
+--- A generic event that uses scripts. The script should contain something like this:
+--- function update(event, prevTime, crntTime)
+--- 	-- Do something
+--- end
+---
+--- function onKilled(event, prevTime, crntTime)
+--- 	-- Do something
+--- end
 ---@class ScriptEvent
 ScriptEvent = {}
 
+--- This manager creates the events and keeps track of them
 ---@class EventManager
 EventManager = {}
 
----@param num number
----@param num2 number
----@param sceneNodes SceneNode[]
+--- Create a new event
+--- It's thread-safe against itself. Can be called in Event::update.
+---@param startTime number
+---@param duration number
+---@param nodes SceneNode[]
 ---@return ScriptEvent
-function EventManager:newScriptEvent(num, num2, sceneNodes) end
+function EventManager:newScriptEvent(startTime, duration, nodes) end
 
 ---@class Vec2
 ---@field x number
@@ -692,23 +850,23 @@ function EventManager:newScriptEvent(num, num2, sceneNodes) end
 ---@operator div(number): Vec2
 Vec2 = {}
 
----@overload fun(num: number): Vec2
+---@overload fun(f: number): Vec2
 ---@overload fun(): Vec2
----@param num number
----@param num2 number
+---@param x number
+---@param y number
 ---@return Vec2
-function Vec2.new(num, num2) end
+function Vec2.new(x, y) end
 
----@param num number
+---@param i number
 ---@return number
-function Vec2:getAt(num) end
+function Vec2:getAt(i) end
 
----@param num number
----@param num2 number
-function Vec2:setAt(num, num2) end
+---@param i number
+---@param value number
+function Vec2:setAt(i, value) end
 
----@param vec2 Vec2
-function Vec2:copy(vec2) end
+---@param b Vec2
+function Vec2:copy(b) end
 
 ---@return number
 function Vec2:length() end
@@ -716,9 +874,9 @@ function Vec2:length() end
 ---@return Vec2
 function Vec2:normalize() end
 
----@param vec2 Vec2
+---@param b Vec2
 ---@return number
-function Vec2:dot(vec2) end
+function Vec2:dot(b) end
 
 ---@class Vec3
 ---@field x number
@@ -734,24 +892,24 @@ function Vec2:dot(vec2) end
 ---@operator div(number): Vec3
 Vec3 = {}
 
----@overload fun(num: number): Vec3
+---@overload fun(f: number): Vec3
 ---@overload fun(): Vec3
----@param num number
----@param num2 number
----@param num3 number
+---@param x number
+---@param y number
+---@param z number
 ---@return Vec3
-function Vec3.new(num, num2, num3) end
+function Vec3.new(x, y, z) end
 
----@param num number
+---@param i number
 ---@return number
-function Vec3:getAt(num) end
+function Vec3:getAt(i) end
 
----@param num number
----@param num2 number
-function Vec3:setAt(num, num2) end
+---@param i number
+---@param value number
+function Vec3:setAt(i, value) end
 
----@param vec3 Vec3
-function Vec3:copy(vec3) end
+---@param b Vec3
+function Vec3:copy(b) end
 
 ---@return number
 function Vec3:length() end
@@ -759,9 +917,9 @@ function Vec3:length() end
 ---@return Vec3
 function Vec3:normalize() end
 
----@param vec3 Vec3
+---@param b Vec3
 ---@return number
-function Vec3:dot(vec3) end
+function Vec3:dot(b) end
 
 ---@class Vec4
 ---@field x number
@@ -778,25 +936,25 @@ function Vec3:dot(vec3) end
 ---@operator div(number): Vec4
 Vec4 = {}
 
----@overload fun(num: number): Vec4
+---@overload fun(f: number): Vec4
 ---@overload fun(): Vec4
----@param num number
----@param num2 number
----@param num3 number
----@param num4 number
+---@param x number
+---@param y number
+---@param z number
+---@param w number
 ---@return Vec4
-function Vec4.new(num, num2, num3, num4) end
+function Vec4.new(x, y, z, w) end
 
----@param num number
+---@param i number
 ---@return number
-function Vec4:getAt(num) end
+function Vec4:getAt(i) end
 
----@param num number
----@param num2 number
-function Vec4:setAt(num, num2) end
+---@param i number
+---@param value number
+function Vec4:setAt(i, value) end
 
----@param vec4 Vec4
-function Vec4:copy(vec4) end
+---@param b Vec4
+function Vec4:copy(b) end
 
 ---@return number
 function Vec4:length() end
@@ -804,112 +962,213 @@ function Vec4:length() end
 ---@return Vec4
 function Vec4:normalize() end
 
----@param vec4 Vec4
+---@param b Vec4
 ---@return number
-function Vec4:dot(vec4) end
+function Vec4:dot(b) end
 
+--- Matrix type.
 ---@class Mat3
+---@operator mul(Mat3): Mat3
+---@operator mul(Vec3): Vec3
 Mat3 = {}
 
----@overload fun(num: number): Mat3
+---@overload fun(f: number): Mat3
 ---@overload fun(): Mat3
----@param num number
----@param num2 number
----@param num3 number
----@param num4 number
----@param num5 number
----@param num6 number
----@param num7 number
----@param num8 number
----@param num9 number
+---@param m00 number
+---@param m01 number
+---@param m02 number
+---@param m10 number
+---@param m11 number
+---@param m12 number
+---@param m20 number
+---@param m21 number
+---@param m22 number
 ---@return Mat3
-function Mat3.new(num, num2, num3, num4, num5, num6, num7, num8, num9) end
+function Mat3.new(m00, m01, m02, m10, m11, m12, m20, m21, m22) end
 
----@param mat3 Mat3
-function Mat3:copy(mat3) end
+---@param b Mat3
+function Mat3:copy(b) end
 
----@param num number
----@param num2 number
+---@param j number
+---@param i number
 ---@return number
-function Mat3:getAt(num, num2) end
+function Mat3:getAt(j, i) end
 
----@param num number
----@param num2 number
----@param num3 number
-function Mat3:setAt(num, num2, num3) end
+---@param j number
+---@param i number
+---@param value number
+function Mat3:setAt(j, i, value) end
 
+---@param j number
+---@return Vec3
+function Mat3:getRow(j) end
+
+---@param j number
+---@param v Vec3
+function Mat3:setRow(j, v) end
+
+---@param i number
+---@return Vec3
+function Mat3:getColumn(i) end
+
+---@param i number
+---@param v Vec3
+function Mat3:setColumn(i, v) end
+
+---@return Vec3
+function Mat3:getDiagonal() end
+
+---@param diag Vec3
+function Mat3:setDiagonal(diag) end
+
+--- Get 1st column
+---@return Vec3
+function Mat3:getXAxis() end
+
+--- Get 2nd column
+---@return Vec3
+function Mat3:getYAxis() end
+
+--- Get 3rd column
+---@return Vec3
+function Mat3:getZAxis() end
+
+--- Set 1st column
+---@param v Vec3
+function Mat3:setXAxis(v) end
+
+--- Set 2nd column
+---@param v Vec3
+function Mat3:setYAxis(v) end
+
+--- Set 3rd column
+---@param v Vec3
+function Mat3:setZAxis(v) end
+
+---@param rad number
+function Mat3:setRotationX(rad) end
+
+---@param rad number
+function Mat3:setRotationY(rad) end
+
+---@param rad number
+function Mat3:setRotationZ(rad) end
+
+--- It rotates "this" in the axis defined by the rotation AND not the world axis.
+---@param rad number
+function Mat3:rotateXAxis(rad) end
+
+--- It rotates "this" in the axis defined by the rotation AND not the world axis.
+---@param rad number
+function Mat3:rotateYAxis(rad) end
+
+--- It rotates "this" in the axis defined by the rotation AND not the world axis.
+---@param rad number
+function Mat3:rotateZAxis(rad) end
+
+---@return Mat3
+function Mat3:reorthogonalize() end
+
+---@return Mat3
+function Mat3:transpose() end
+
+---@return Mat3
+function Mat3:invert() end
+
+---@return number
+function Mat3:getDet() end
+
+function Mat3:setIdentity() end
+
+---@return Mat3
+function Mat3.getIdentity() end
+
+--- Create a rotation matrix from some direction. http://jcgt.org/published/0006/01/01/
+---@param zAxis Vec3
+---@return Mat3
+function Mat3.rotationFromDirection(zAxis) end
+
+--- Matrix type.
 ---@class Mat3x4
 Mat3x4 = {}
 
----@overload fun(num: number): Mat3x4
+---@overload fun(f: number): Mat3x4
 ---@overload fun(): Mat3x4
----@param num number
----@param num2 number
----@param num3 number
----@param num4 number
----@param num5 number
----@param num6 number
----@param num7 number
----@param num8 number
----@param num9 number
----@param num10 number
----@param num11 number
----@param num12 number
+---@param m00 number
+---@param m01 number
+---@param m02 number
+---@param m03 number
+---@param m10 number
+---@param m11 number
+---@param m12 number
+---@param m13 number
+---@param m20 number
+---@param m21 number
+---@param m22 number
+---@param m23 number
 ---@return Mat3x4
-function Mat3x4.new(num, num2, num3, num4, num5, num6, num7, num8, num9, num10, num11, num12) end
+function Mat3x4.new(m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23) end
 
----@param mat3x4 Mat3x4
-function Mat3x4:copy(mat3x4) end
+---@param b Mat3x4
+function Mat3x4:copy(b) end
 
----@param num number
----@param num2 number
+---@param j number
+---@param i number
 ---@return number
-function Mat3x4:getAt(num, num2) end
+function Mat3x4:getAt(j, i) end
 
----@param num number
----@param num2 number
----@param num3 number
-function Mat3x4:setAt(num, num2, num3) end
+---@param j number
+---@param i number
+---@param value number
+function Mat3x4:setAt(j, i, value) end
 
+--- Transformation
 ---@class Transform
 Transform = {}
 
 ---@overload fun(): Transform
----@param vec3 Vec3
----@param mat3 Mat3
----@param vec32 Vec3
+---@param origin Vec3
+---@param rotation Mat3
+---@param scale Vec3
 ---@return Transform
-function Transform.new(vec3, mat3, vec32) end
+function Transform.new(origin, rotation, scale) end
 
----@param transform Transform
-function Transform:copy(transform) end
+---@param b Transform
+function Transform:copy(b) end
 
 ---@return Vec3
 function Transform:getOrigin() end
 
----@param vec3 Vec3
-function Transform:setOrigin(vec3) end
+---@param origin Vec3
+function Transform:setOrigin(origin) end
 
 ---@return Mat3
 function Transform:getRotation() end
 
----@param mat3 Mat3
-function Transform:setRotation(mat3) end
+---@param rotation Mat3
+function Transform:setRotation(rotation) end
 
 ---@return Vec3
 function Transform:getScale() end
 
----@param vec3 Vec3
-function Transform:setScale(vec3) end
+---@param scale Vec3
+function Transform:setScale(scale) end
 
+--- Transform a TVec3
+---@param b Vec3
+---@return Vec3
+function Transform:transform(b) end
+
+--- The container of all rendering
 ---@class Renderer
 Renderer = {}
 
 ---@return number
 function Renderer:getAspectRatio() end
 
----@param str string
-function Renderer:setCurrentDebugRenderTarget(str) end
+--- Set the render target you want to show.
+---@param rtName string
+function Renderer:setCurrentDebugRenderTarget(rtName) end
 
 ---@return SceneGraph
 function getSceneGraph() end
@@ -917,31 +1176,32 @@ function getSceneGraph() end
 ---@return EventManager
 function getEventManager() end
 
----@param num number
+---@param degrees number
 ---@return number
-function toRad(num) end
+function toRad(degrees) end
 
 ---@return Renderer
 function getRenderer() end
 
----@param str string
-function logi(str) end
+---@param message string
+function logi(message) end
 
----@param str string
-function loge(str) end
+---@param message string
+function loge(message) end
 
----@param str string
-function logw(str) end
+---@param message string
+function logw(message) end
 
----@param str string
-function logv(str) end
+---@param message string
+function logv(message) end
 
----@param num number
+---@param x number
 ---@return number
-function round(num) end
+function round(x) end
 
----@param num number
----@param num2 number
+--- Pick a random number from min to max
+---@param min number
+---@param max number
 ---@return number
-function getRandomRange(num, num2) end
+function getRandomRange(min, max) end
 

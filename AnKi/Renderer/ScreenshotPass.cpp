@@ -178,17 +178,17 @@ Error ScreenshotPass::saveTexture(U64 frame, void* pixels)
 	String tempDir;
 	ANKI_CHECK(getTempDirectory(tempDir));
 
-	RendererString filename;
-	filename.sprintf("%s/Screenshot%" PRIu64 ".png", tempDir.cstr(), frame);
+	RendererString filepath;
+	filepath.format("{}/Screenshot{}.png", tempDir, frame);
 
-	const I32 ok = stbi_write_png(filename.cstr(), width, height, 4, pixels, 0);
+	const I32 ok = stbi_write_png(filepath.cstr(), width, height, 4, pixels, 0);
 	if(!ok)
 	{
-		ANKI_R_LOGE("Failed to write screenshot: %s", filename.cstr());
+		ANKI_R_LOGE("Failed to write screenshot: {}", filepath);
 		return Error::kFunctionFailed;
 	}
 
-	ANKI_R_LOGI("Stored screenshot: %s", filename.cstr());
+	ANKI_R_LOGI("Stored screenshot: {}", filepath);
 
 	return Error::kNone;
 }

@@ -17,15 +17,15 @@ class CpuMeshResource : public ResourceObject
 {
 public:
 	// Default constructor
-	CpuMeshResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kCpuMeshResource)
+	CpuMeshResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kCpuMeshResource)
 	{
 	}
 
 	~CpuMeshResource() = default;
 
 	// Load from a mesh file
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	const PhysicsCollisionShapePtr& getOrCreateCollisionShape(Bool isStatic, U32 lod = kMaxLodCount - 1) const;
 

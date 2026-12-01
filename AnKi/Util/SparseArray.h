@@ -12,10 +12,7 @@
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
-/// Sparse array iterator.
+// Sparse array iterator.
 template<typename TValuePointer, typename TValueReference, typename TSparseArrayPtr>
 class SparseArrayIterator
 {
@@ -25,7 +22,7 @@ class SparseArrayIterator
 public:
 	using Index = typename RemovePointer<TSparseArrayPtr>::Type::Index;
 
-	/// Default constructor.
+	// Default constructor.
 	SparseArrayIterator()
 		: m_array(nullptr)
 		, m_elementIdx(getMaxNumericLimit<Index>())
@@ -35,7 +32,7 @@ public:
 	{
 	}
 
-	/// Copy.
+	// Copy.
 	SparseArrayIterator(const SparseArrayIterator& b)
 		: m_array(b.m_array)
 		, m_elementIdx(b.m_elementIdx)
@@ -45,7 +42,7 @@ public:
 	{
 	}
 
-	/// Allow conversion from iterator to const iterator.
+	// Allow conversion from iterator to const iterator.
 	template<typename YValuePointer, typename YValueReference, typename YSparseArrayPtr>
 	SparseArrayIterator(const SparseArrayIterator<YValuePointer, YValueReference, YSparseArrayPtr>& b)
 		: m_array(b.m_array)
@@ -144,7 +141,7 @@ private:
 	TSparseArrayPtr m_array;
 	Index m_elementIdx;
 #if ANKI_EXTRA_CHECKS
-	U32 m_iteratorVer; ///< See SparseArray::m_iteratorVer.
+	U32 m_iteratorVer; // See SparseArray::m_iteratorVer.
 #endif
 
 	void check() const
@@ -156,37 +153,36 @@ private:
 	}
 };
 
-/// Contains the default configuration for SparseArray.
-/// @memberof SparseArray
+// Contains the default configuration for SparseArray.
 class SparseArrayDefaultConfig
 {
 public:
-	/// Indicates the max size of the sparse indices it can accept. Can be U32 or U64.
+	// Indicates the max size of the sparse indices it can accept. Can be U32 or U64.
 	using Index = U32;
 
-	/// The initial storage size of the array.
+	// The initial storage size of the array.
 	static constexpr Index getInitialStorageSize()
 	{
 		return 64;
 	}
 
-	/// The number of linear probes.
+	// The number of linear probes.
 	static constexpr U32 getLinearProbingCount()
 	{
 		return 8;
 	}
 
-	/// Load factor. If storage is loaded more than getMaxLoadFactor() then increase it.
+	// Load factor. If storage is loaded more than getMaxLoadFactor() then increase it.
 	static constexpr F32 getMaxLoadFactor()
 	{
 		return 0.8f;
 	}
 };
 
-/// Sparse array.
-/// @tparam T The type of the valut it will hold.
-/// @tparam TConfig A class that has configuration required by the SparseArray. See SparseArrayDefaultConfig for
-/// details.
+// Sparse array.
+// T: The type of the valut it will hold.
+// TConfig: A class that has configuration required by the SparseArray. See SparseArrayDefaultConfig for
+// details.
 template<typename T, typename TMemoryPool = SingletonMemoryPoolWrapper<DefaultMemoryPool>, typename TConfig = SparseArrayDefaultConfig>
 class SparseArray
 {
@@ -212,28 +208,28 @@ public:
 	{
 	}
 
-	/// Copy.
+	// Copy.
 	SparseArray(const SparseArray& b)
 	{
 		*this = b;
 	}
 
-	/// Move.
+	// Move.
 	SparseArray(SparseArray&& b)
 	{
 		*this = std::move(b);
 	}
 
-	/// Destroy.
+	// Destroy.
 	~SparseArray()
 	{
 		destroy();
 	}
 
-	/// Copy.
+	// Copy.
 	SparseArray& operator=(const SparseArray& b);
 
-	/// Move operator.
+	// Move operator.
 	SparseArray& operator=(SparseArray&& b)
 	{
 		destroy();
@@ -250,7 +246,7 @@ public:
 		return *this;
 	}
 
-	/// Get begin.
+	// Get begin.
 	Iterator getBegin()
 	{
 		return Iterator(this, findFirstAlive()
@@ -261,7 +257,7 @@ public:
 		);
 	}
 
-	/// Get begin.
+	// Get begin.
 	ConstIterator getBegin() const
 	{
 		return ConstIterator(this, findFirstAlive()
@@ -272,7 +268,7 @@ public:
 		);
 	}
 
-	/// Get end.
+	// Get end.
 	Iterator getEnd()
 	{
 		return Iterator(this, getMaxNumericLimit<Index>()
@@ -283,7 +279,7 @@ public:
 		);
 	}
 
-	/// Get end.
+	// Get end.
 	ConstIterator getEnd() const
 	{
 		return ConstIterator(this, getMaxNumericLimit<Index>()
@@ -294,50 +290,50 @@ public:
 		);
 	}
 
-	/// Get begin.
+	// Get begin.
 	Iterator begin()
 	{
 		return getBegin();
 	}
 
-	/// Get begin.
+	// Get begin.
 	ConstIterator begin() const
 	{
 		return getBegin();
 	}
 
-	/// Get end.
+	// Get end.
 	Iterator end()
 	{
 		return getEnd();
 	}
 
-	/// Get end.
+	// Get end.
 	ConstIterator end() const
 	{
 		return getEnd();
 	}
 
-	/// Get the number of elements in the array.
+	// Get the number of elements in the array.
 	PtrSize getSize() const
 	{
 		return m_elementCount;
 	}
 
-	/// Return true if it's empty and false otherwise.
+	// Return true if it's empty and false otherwise.
 	Bool isEmpty() const
 	{
 		return m_elementCount == 0;
 	}
 
-	/// Destroy the array and free its elements.
+	// Destroy the array and free its elements.
 	void destroy();
 
-	/// Set a value to an index.
+	// Set a value to an index.
 	template<typename... TArgs>
 	Iterator emplace(Index idx, TArgs&&... args);
 
-	/// Get an iterator.
+	// Get an iterator.
 	Iterator find(Index idx)
 	{
 		return Iterator(this, findInternal(idx)
@@ -348,7 +344,7 @@ public:
 		);
 	}
 
-	/// Get an iterator.
+	// Get an iterator.
 	ConstIterator find(Index idx) const
 	{
 		return ConstIterator(this, findInternal(idx)
@@ -359,10 +355,10 @@ public:
 		);
 	}
 
-	/// Remove an element.
+	// Remove an element.
 	void erase(Iterator it);
 
-	/// Check the validity of the array.
+	// Check the validity of the array.
 	void validate() const;
 
 	const Config& getConfig() const
@@ -371,7 +367,7 @@ public:
 	}
 
 protected:
-	/// Element metadata.
+	// Element metadata.
 	class Metadata
 	{
 	public:
@@ -387,12 +383,12 @@ protected:
 	Config m_config;
 
 #if ANKI_EXTRA_CHECKS
-	/// Iterators version. Used to check if iterators point to the newest storage. Needs to be changed whenever we need
-	/// to invalidate iterators.
+	// Iterators version. Used to check if iterators point to the newest storage. Needs to be changed whenever we need
+	// to invalidate iterators.
 	U32 m_iteratorVer = 0;
 #endif
 
-	/// Wrap an index.
+	// Wrap an index.
 	Index mod(const Index idx) const
 	{
 		ANKI_ASSERT(m_capacity > 0);
@@ -400,7 +396,7 @@ protected:
 		return idx & (m_capacity - 1);
 	}
 
-	/// Wrap an index.
+	// Wrap an index.
 	static Index mod(const Index idx, Index capacity)
 	{
 		ANKI_ASSERT(capacity > 0);
@@ -415,21 +411,21 @@ protected:
 		return F32(m_elementCount) / F32(m_capacity);
 	}
 
-	/// Insert a value. This method will move the val to a new place.
-	/// @return One if the idx was a new element or zero if the idx was there already.
+	// Insert a value. This method will move the val to a new place.
+	// Returns one if the idx was a new element or zero if the idx was there already.
 	Index insert(Index idx, Value& val);
 
-	/// Grow the storage and re-insert.
+	// Grow the storage and re-insert.
 	void grow();
 
-	/// Compute the distance between a desired position and the current one. This method does a trick with capacity to
-	/// account for wrapped positions.
+	// Compute the distance between a desired position and the current one. This method does a trick with capacity to
+	// account for wrapped positions.
 	Index distanceFromDesired(const Index crntPos, const Index desiredPos) const
 	{
 		return mod(crntPos + m_capacity - desiredPos);
 	}
 
-	/// Find the first alive element.
+	// Find the first alive element.
 	Index findFirstAlive() const
 	{
 		if(m_elementCount == 0)
@@ -449,10 +445,10 @@ protected:
 		return getMaxNumericLimit<Index>();
 	}
 
-	/// Find an element and return its position inside m_elements.
+	// Find an element and return its position inside m_elements.
 	Index findInternal(Index idx) const;
 
-	/// Reset the class.
+	// Reset the class.
 	void resetMembers()
 	{
 		m_elements = nullptr;
@@ -462,7 +458,7 @@ protected:
 		invalidateIterators();
 	}
 
-	/// Iterate a number of elements.
+	// Iterate a number of elements.
 	Index iterate(Index pos, Index n) const
 	{
 		ANKI_ASSERT(pos < m_capacity);
@@ -517,7 +513,6 @@ protected:
 		return o;
 	}
 };
-/// @}
 
 } // end namespace anki
 

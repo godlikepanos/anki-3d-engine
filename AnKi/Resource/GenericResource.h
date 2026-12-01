@@ -14,14 +14,14 @@ namespace anki {
 class GenericResource : public ResourceObject
 {
 public:
-	GenericResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kGenericResource)
+	GenericResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kGenericResource)
 	{
 	}
 
 	~GenericResource() = default;
 
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	ConstWeakArray<U8> getData() const
 	{

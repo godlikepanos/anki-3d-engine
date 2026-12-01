@@ -63,13 +63,13 @@ MeshResource::~MeshResource()
 	}
 }
 
-Error MeshResource::load(const ResourceFilename& filename, Bool async)
+Error MeshResource::load(CString filepath, Bool async)
 {
 	UniquePtr<LoadTask> task;
 	LoadContext* ctx;
 	LoadContext localCtx(this);
 
-	const String basename = anki::getFilename(filename);
+	const String basename = anki::getFilename(filepath);
 
 	const Bool rayTracingEnabled = GrManager::getSingleton().getDeviceCapabilities().m_rayTracing;
 
@@ -86,7 +86,7 @@ Error MeshResource::load(const ResourceFilename& filename, Bool async)
 
 	// Open file
 	MeshBinaryLoader& loader = ctx->m_loader;
-	ANKI_CHECK(loader.load(filename));
+	ANKI_CHECK(loader.load(filepath));
 	const MeshBinaryHeader& header = loader.getHeader();
 
 	// Misc
@@ -168,7 +168,7 @@ Error MeshResource::load(const ResourceFilename& filename, Bool async)
 			{
 				Lod& lod = m_lods[lodIdx];
 
-				AccelerationStructureInitInfo inf(ResourceString().sprintf("%s_%s", "BLAS", basename.cstr()));
+				AccelerationStructureInitInfo inf(ResourceString().format("BLAS_{}", basename));
 				inf.m_type = AccelerationStructureType::kBottomLevel;
 
 				inf.m_bottomLevel.m_indexBuffer = BufferView(lod.m_indexBufferAllocationToken)
@@ -215,7 +215,8 @@ Error MeshResource::loadAsync(MeshBinaryLoader& loader) const
 	const Bool bGfxreconstruct = gr.getDeviceCapabilities().m_gfxReconstruct;
 
 	Buffer* unifiedGeometryBuffer = &UnifiedGeometryBuffer::getSingleton().getBuffer();
-	const BufferUsageBit unifiedGeometryBufferNonTransferUsage = unifiedGeometryBuffer->getBufferUsage() ^ BufferUsageBit::kCopyDestination;
+	const BufferUsageBit unifiedGeometryBufferNonTransferUsage =
+		(unifiedGeometryBuffer->getBufferUsage() ^ BufferUsageBit::kCopyDestination) & BufferUsageBit::kAllAsyncCompute;
 
 	// Set transfer to transfer barrier because of the clear that happened while sync loading
 	const BufferBarrierInfo barrier = {UnifiedGeometryBuffer::getSingleton().getBufferView(), unifiedGeometryBufferNonTransferUsage,
@@ -419,7 +420,7 @@ Error MeshResource::loadAsync(MeshBinaryLoader& loader) const
 			{
 				asBarriers[lodIdx].m_as = submesh.m_blas[lodIdx].get();
 				asBarriers[lodIdx].m_previousUsage = AccelerationStructureUsageBit::kBuild;
-				asBarriers[lodIdx].m_nextUsage = AccelerationStructureUsageBit::kAllRead;
+				asBarriers[lodIdx].m_nextUsage = AccelerationStructureUsageBit::kAllAsyncCompute;
 			}
 
 			copyEngine.setPipelineBarrier({}, {}, {&asBarriers[0], m_lods.getSize()});
@@ -458,7 +459,7 @@ Error MeshResource::getOrCreateCollisionShape(Bool wantStatic, U32 lod, PhysicsC
 	if(!l.m_collisionShapes[isConvex])
 	{
 		MeshBinaryLoader loader(&ResourceMemoryPool::getSingleton());
-		ANKI_CHECK(loader.load(getFilename()));
+		ANKI_CHECK(loader.load(getFilepath()));
 
 		ResourceDynamicArray<Vec3> positions;
 		ResourceDynamicArray<U32> indices;

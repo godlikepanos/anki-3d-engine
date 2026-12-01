@@ -42,11 +42,11 @@ public:
 		return m_fadeDistance;
 	}
 
-	void setFadeDistance(F32 dist)
+	void setFadeDistance(F32 distance)
 	{
-		if(ANKI_EXPECT(dist > 0.0f) && m_fadeDistance != dist)
+		if(ANKI_EXPECT(distance > 0.0f) && m_fadeDistance != distance)
 		{
-			m_fadeDistance = dist;
+			m_fadeDistance = distance;
 			m_dirty = true;
 		}
 	}

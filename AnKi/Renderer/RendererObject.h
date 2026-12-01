@@ -90,19 +90,19 @@ protected:
 
 	void registerDebugRenderTarget(CString rtName);
 
-	static Error loadShaderProgram(CString filename, ShaderProgramResourcePtr& rsrc, ShaderProgramPtr& grProg)
+	static Error loadShaderProgram(CString filepath, ShaderProgramResourcePtr& rsrc, ShaderProgramPtr& grProg)
 	{
-		ANKI_CHECK(loadShaderProgram(filename, {}, rsrc, grProg));
+		ANKI_CHECK(loadShaderProgram(filepath, {}, rsrc, grProg));
 		return Error::kNone;
 	}
 
-	static Error loadShaderProgram(CString filename, std::initializer_list<SubMutation> mutators, ShaderProgramResourcePtr& rsrc,
+	static Error loadShaderProgram(CString filepath, std::initializer_list<SubMutation> mutators, ShaderProgramResourcePtr& rsrc,
 								   ShaderProgramPtr& grProg, CString technique = {}, ShaderTypeBit shaderTypes = ShaderTypeBit::kNone)
 	{
-		return loadShaderProgram(filename, ConstWeakArray<SubMutation>(mutators.begin(), U32(mutators.size())), rsrc, grProg, technique, shaderTypes);
+		return loadShaderProgram(filepath, ConstWeakArray<SubMutation>(mutators.begin(), U32(mutators.size())), rsrc, grProg, technique, shaderTypes);
 	}
 
-	static Error loadShaderProgram(CString filename, ConstWeakArray<SubMutation> mutators, ShaderProgramResourcePtr& rsrc, ShaderProgramPtr& grProg,
+	static Error loadShaderProgram(CString filepath, ConstWeakArray<SubMutation> mutators, ShaderProgramResourcePtr& rsrc, ShaderProgramPtr& grProg,
 								   CString technique = {}, ShaderTypeBit shaderTypes = ShaderTypeBit::kNone);
 
 	static void zeroBuffer(BufferView buff);

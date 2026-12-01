@@ -205,7 +205,7 @@ void SceneNodePropertiesUi::drawWindow(SceneNode* node, const SceneGraphView& sc
 					// Header
 					{
 						String label;
-						label.sprintf(" %s %s (%u)", icon.cstr(), kSceneComponentTypeInfos[comp.getType()].m_name, comp.getUuid());
+						label.format(" {} {} ({})", icon, kSceneComponentTypeInfos[comp.getType()].m_name, comp.getUuid());
 						ImGui::SeparatorText(label.cstr());
 
 						// Delete component
@@ -221,7 +221,7 @@ void SceneNodePropertiesUi::drawWindow(SceneNode* node, const SceneGraphView& sc
 						ImGui::SameLine();
 						if(ImGui::Button(ICON_MDI_EYE))
 						{
-							ANKI_LOGW("TODO");
+							ANKI_EDITOR_LOGW("TODO");
 						}
 						ImGui::SetItemTooltip("Disable component");
 					}
@@ -363,35 +363,35 @@ void SceneNodePropertiesUi::scriptComponent(ScriptComponent& comp)
 	{
 		if(ImGui::Button(ICON_MDI_DELETE))
 		{
-			comp.setScriptResourceFilename("");
+			comp.setScriptResourceFilepath("");
 		}
 		ImGui::SetItemTooltip("Clear");
 		ImGui::SameLine();
 	}
 
-	drawLocateResourceButton((comp.hasScriptResource()) ? comp.getScriptResourceFilename() : "");
+	drawLocateResourceButton((comp.hasScriptResource()) ? comp.getScriptResourceFilepath() : "");
 
-	// Filename input
+	// Filepath input
 	{
-		const DynamicArray<CString> filenames = gatherResourceFilenames(".lua");
+		const DynamicArray<CString> filepaths = gatherResourceFilepaths(".lua");
 
-		const String currentFilename = (comp.hasScriptResource()) ? comp.getScriptResourceFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		const String currentFilepath = (comp.hasScriptResource()) ? comp.getScriptResourceFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames", filenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames", filepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != filenames[newSelectedFilename])
+		if(selected && currentFilepath != filepaths[newSelectedFilepath])
 		{
-			comp.setScriptResourceFilename(filenames[newSelectedFilename]);
+			comp.setScriptResourceFilepath(filepaths[newSelectedFilepath]);
 		}
 
 		// Drag and drop
-		if(String droppedFilename = acceptDragDrop(kScriptAssetDragDropPayload))
+		if(String droppedFilepath = acceptDragDrop(kScriptAssetDragDropPayload))
 		{
-			if(droppedFilename != currentFilename)
+			if(droppedFilepath != currentFilepath)
 			{
-				comp.setScriptResourceFilename(droppedFilename);
+				comp.setScriptResourceFilepath(droppedFilepath);
 			}
 		}
 	}
@@ -411,7 +411,7 @@ void SceneNodePropertiesUi::scriptComponent(ScriptComponent& comp)
 	// Embeded script button
 	{
 		String buttonTxt;
-		buttonTxt.sprintf(ICON_MDI_LANGUAGE_LUA " Embedded Script (%s)", comp.hasScriptText() ? "Set" : "Unset");
+		buttonTxt.format(ICON_MDI_LANGUAGE_LUA " Embedded Script ({})", comp.hasScriptText() ? "Set" : "Unset");
 		const Bool showEditor = ImGui::Button(buttonTxt.cstr(), Vec2(-1.0f, 0.0f));
 		if(showEditor && (m_scriptComponentThatHasTheTextEditorOpen == 0 || m_scriptComponentThatHasTheTextEditorOpen == comp.getUuid()))
 		{
@@ -423,9 +423,9 @@ void SceneNodePropertiesUi::scriptComponent(ScriptComponent& comp)
 
 	if(m_textEditorOpen && m_scriptComponentThatHasTheTextEditorOpen == comp.getUuid())
 	{
-		if(textEditorWindow(String().sprintf("ScriptComponent %u", comp.getUuid()), &m_textEditorOpen, nullptr, m_textEditorTxt))
+		if(textEditorWindow(String().format("ScriptComponent {}", comp.getUuid()), &m_textEditorOpen, nullptr, m_textEditorTxt))
 		{
-			ANKI_LOGV("Updating ScriptComponent");
+			ANKI_EDITOR_LOGV("Updating ScriptComponent");
 			comp.setScriptText(m_textEditorTxt);
 		}
 
@@ -475,6 +475,17 @@ void SceneNodePropertiesUi::scriptComponent(ScriptComponent& comp)
 			{
 				var.setString(&buff[0]);
 			}
+
+			// Drag and drop any asset
+			for(const Char* payload :
+				{kMeshAssetDragDropPayload, kTextureAssetDragDropPayload, kMaterialAssetDragDropPayload, kScriptAssetDragDropPayload,
+				 kParticleEmitterAssetDragDropPayload, kAnimationAssetDragDropPayload, kSkeletonAssetDragDropPayload})
+			{
+				if(String droppedFilepath = acceptDragDrop(payload))
+				{
+					var.setString(droppedFilepath);
+				}
+			}
 			break;
 		}
 		case ScriptVariableType::kVec2:
@@ -521,29 +532,29 @@ void SceneNodePropertiesUi::materialComponent(MaterialComponent& comp)
 		ImGui::SetItemTooltip("Component not valid");
 	}
 
-	drawLocateResourceButton((comp.hasMaterialResource()) ? comp.getMaterialFilename() : "");
+	drawLocateResourceButton((comp.hasMaterialResource()) ? comp.getMaterialFilepath() : "");
 
-	// Filename
+	// Filepath
 	{
-		const DynamicArray<CString> mtlFilenames = gatherResourceFilenames(".ankimtl");
+		const DynamicArray<CString> mtlFilepaths = gatherResourceFilepaths(".ankimtl");
 
-		const String currentFilename = (comp.hasMaterialResource()) ? comp.getMaterialFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		const String currentFilepath = (comp.hasMaterialResource()) ? comp.getMaterialFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames", mtlFilenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames", mtlFilepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != mtlFilenames[newSelectedFilename])
+		if(selected && currentFilepath != mtlFilepaths[newSelectedFilepath])
 		{
-			comp.setMaterialFilename(mtlFilenames[newSelectedFilename]);
+			comp.setMaterialFilepath(mtlFilepaths[newSelectedFilepath]);
 		}
 
 		// Drag and drop
-		if(String droppedFilename = acceptDragDrop(kMaterialAssetDragDropPayload))
+		if(String droppedFilepath = acceptDragDrop(kMaterialAssetDragDropPayload))
 		{
-			if(droppedFilename != currentFilename)
+			if(droppedFilepath != currentFilepath)
 			{
-				comp.setMaterialFilename(droppedFilename);
+				comp.setMaterialFilepath(droppedFilepath);
 			}
 		}
 	}
@@ -620,30 +631,30 @@ void SceneNodePropertiesUi::meshComponent(MeshComponent& comp)
 		}
 	}
 
-	drawLocateResourceButton((comp.hasMeshResource()) ? comp.getMeshFilename() : "");
+	drawLocateResourceButton((comp.hasMeshResource()) ? comp.getMeshFilepath() : "");
 
-	// Filename
+	// Filepath
 	if(comp.getMeshComponentType() == MeshComponentType::kMeshResource)
 	{
-		const DynamicArray<CString> meshFilenames = gatherResourceFilenames(".ankimesh");
+		const DynamicArray<CString> meshFilepaths = gatherResourceFilepaths(".ankimesh");
 
-		const String currentFilename = (comp.hasMeshResource()) ? comp.getMeshFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		const String currentFilepath = (comp.hasMeshResource()) ? comp.getMeshFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames", meshFilenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames", meshFilepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != meshFilenames[newSelectedFilename])
+		if(selected && currentFilepath != meshFilepaths[newSelectedFilepath])
 		{
-			comp.setMeshFilename(meshFilenames[newSelectedFilename]);
+			comp.setMeshFilepath(meshFilepaths[newSelectedFilepath]);
 		}
 
 		// Drag and drop
-		if(String droppedFilename = acceptDragDrop(kMeshAssetDragDropPayload))
+		if(String droppedFilepath = acceptDragDrop(kMeshAssetDragDropPayload))
 		{
-			if(droppedFilename != currentFilename)
+			if(droppedFilepath != currentFilepath)
 			{
-				comp.setMeshFilename(droppedFilename);
+				comp.setMeshFilepath(droppedFilepath);
 			}
 		}
 	}
@@ -658,50 +669,87 @@ void SceneNodePropertiesUi::skinComponent(SkinComponent& comp)
 		ImGui::SetItemTooltip("Component not valid");
 	}
 
-	drawLocateResourceButton((comp.hasSkeletonResource()) ? comp.getSkeletonFilename() : "");
-
-	// Filename
+	// Play or stop button
 	{
-		const DynamicArray<CString> filenames = gatherResourceFilenames(".ankiskel");
+		const Bool playing = comp.getPlayOnEditor();
 
-		const String currentFilename = (comp.hasSkeletonResource()) ? comp.getSkeletonFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		ImGui::SameLine();
+		if(ImGui::Button((playing) ? ICON_MDI_STOP : ICON_MDI_PLAY))
+		{
+			comp.setPlayOnEditor(!playing);
+		}
+		ImGui::SetItemTooltip("Play/Stop animations");
+	}
+
+	drawLocateResourceButton((comp.hasSkeletonResource()) ? comp.getSkeletonFilepath() : "");
+
+	// Filepath
+	{
+		const DynamicArray<CString> filepaths = gatherResourceFilepaths(".ankiskel");
+
+		const String currentFilepath = (comp.hasSkeletonResource()) ? comp.getSkeletonFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames", filenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames", filepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != filenames[newSelectedFilename])
+		if(selected && currentFilepath != filepaths[newSelectedFilepath])
 		{
-			comp.setSkeletonFilename(filenames[newSelectedFilename]);
+			comp.setSkeletonFilepath(filepaths[newSelectedFilepath]);
+		}
+
+		// Drag and drop
+		if(String droppedFilepath = acceptDragDrop(kSkeletonAssetDragDropPayload))
+		{
+			if(droppedFilepath != currentFilepath)
+			{
+				comp.setSkeletonFilepath(droppedFilepath);
+			}
 		}
 	}
+
+	// Ragdoll mass
+	F32 ragdollMass = comp.getRagdollMass();
+	if(ImGui::SliderFloat("Ragdoll Mass", &ragdollMass, 1.0f, 200.0f))
+	{
+		comp.setRagdollMass(ragdollMass);
+	}
+	ImGui::SetItemTooltip("The total mass in kg. Used the next time the ragdoll is created");
+
+	// Ragdoll friction
+	F32 ragdollFriction = comp.getRagdollFriction();
+	if(ImGui::SliderFloat("Ragdoll Friction", &ragdollFriction, 0.0f, 1.0f))
+	{
+		comp.setRagdollFriction(ragdollFriction);
+	}
+	ImGui::SetItemTooltip("Usually 0 to 1. E.g. ice 0.05, wood 0.4, cloth on stone 0.5, rubber on concrete 0.9");
 }
 
 void SceneNodePropertiesUi::particleEmitterComponent(ParticleEmitter2Component& comp)
 {
-	drawLocateResourceButton((comp.hasParticleEmitterResource()) ? comp.getParticleEmitterFilename() : "");
+	drawLocateResourceButton((comp.hasParticleEmitterResource()) ? comp.getParticleEmitterFilepath() : "");
 
-	// Filename
+	// Filepath
 	{
-		const DynamicArray<CString> filenames = gatherResourceFilenames(".ankipart");
+		const DynamicArray<CString> filepaths = gatherResourceFilepaths(".ankipart");
 
-		const String currentFilename = (comp.hasParticleEmitterResource()) ? comp.getParticleEmitterFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		const String currentFilepath = (comp.hasParticleEmitterResource()) ? comp.getParticleEmitterFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames", filenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames", filepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != filenames[newSelectedFilename])
+		if(selected && currentFilepath != filepaths[newSelectedFilepath])
 		{
-			comp.setParticleEmitterFilename(filenames[newSelectedFilename]);
+			comp.setParticleEmitterFilepath(filepaths[newSelectedFilepath]);
 		}
 
 		// Drag and drop
-		if(String droppedFilename = acceptDragDrop(kParticleEmitterAssetDragDropPayload))
+		if(String droppedFilepath = acceptDragDrop(kParticleEmitterAssetDragDropPayload))
 		{
-			if(droppedFilename != currentFilename)
+			if(droppedFilepath != currentFilepath)
 			{
-				comp.setParticleEmitterFilename(droppedFilename);
+				comp.setParticleEmitterFilepath(droppedFilepath);
 			}
 		}
 	}
@@ -880,12 +928,12 @@ void SceneNodePropertiesUi::jointComponent(JointComponent& comp)
 	}
 
 	// Joint type
-	if(ImGui::BeginCombo("Type", kJointComponentTypeName[comp.getJointType()]))
+	if(ImGui::BeginCombo("Type", kJointComponentTypeNames[comp.getJointType()]))
 	{
-		for(JointComponentyType type : EnumIterable<JointComponentyType>())
+		for(JointComponentType type : EnumIterable<JointComponentType>())
 		{
 			const Bool selected = type == comp.getJointType();
-			if(ImGui::Selectable(kJointComponentTypeName[type], selected))
+			if(ImGui::Selectable(kJointComponentTypeNames[type], selected))
 			{
 				comp.setJointType(type);
 			}
@@ -908,7 +956,7 @@ void SceneNodePropertiesUi::jointComponent(JointComponent& comp)
 	ImGui::SetItemTooltip("Relative position from body's center");
 
 	// Pivot1 rotation
-	if(comp.getJointType() == JointComponentyType::kHinge)
+	if(comp.getJointType() == JointComponentType::kHinge)
 	{
 		const Euler rot(comp.getPivot1Rotation());
 		Array localRotation = {toDegrees(rot.x), toDegrees(rot.y), toDegrees(rot.z)};
@@ -931,7 +979,7 @@ void SceneNodePropertiesUi::jointComponent(JointComponent& comp)
 	ImGui::SetItemTooltip("Relative position from body's center");
 
 	// Pivot2 rotation
-	if(comp.getJointType() == JointComponentyType::kHinge)
+	if(comp.getJointType() == JointComponentType::kHinge)
 	{
 		const Euler rot(comp.getPivot2Rotation());
 		Array localRotation = {toDegrees(rot.x), toDegrees(rot.y), toDegrees(rot.z)};
@@ -994,12 +1042,20 @@ void SceneNodePropertiesUi::bodyComponent(BodyComponent& comp)
 		comp.setMass(mass);
 	}
 
+	// Friction
+	F32 friction = comp.getFriction();
+	if(ImGui::SliderFloat("Friction", &friction, 0.0f, 1.0f))
+	{
+		comp.setFriction(friction);
+	}
+	ImGui::SetItemTooltip("Usually 0 to 1. E.g. ice 0.05, wood 0.4, cloth on stone 0.5, rubber on concrete 0.9");
+
 	if(comp.getCollisionShapeType() == BodyComponentCollisionShapeType::kAabb)
 	{
-		Vec3 extend = comp.getBoxExtend();
-		if(ImGui::SliderFloat3("Box Extend", &extend[0], 0.01f, 100.0f))
+		Vec3 extent = comp.getBoxExtent();
+		if(ImGui::SliderFloat3("Box Extent", &extent[0], 0.01f, 100.0f))
 		{
-			comp.setBoxExtend(extend);
+			comp.setBoxExtent(extent);
 		}
 	}
 	else if(comp.getCollisionShapeType() == BodyComponentCollisionShapeType::kSphere)
@@ -1023,29 +1079,29 @@ void SceneNodePropertiesUi::decalComponent(DecalComponent& comp)
 
 	ImGui::SeparatorText("Diffuse");
 
-	drawLocateResourceButton((comp.hasDiffuseImageResource()) ? comp.getDiffuseImageFilename() : "");
+	drawLocateResourceButton((comp.hasDiffuseImageResource()) ? comp.getDiffuseImageFilepath() : "");
 
-	// Diffuse filename
+	// Diffuse filepath
 	{
-		const DynamicArray<CString> filenames = gatherResourceFilenames(".ankitex");
+		const DynamicArray<CString> filepaths = gatherResourceFilepaths(".ankitex");
 
-		const String currentFilename = (comp.hasDiffuseImageResource()) ? comp.getDiffuseImageFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		const String currentFilepath = (comp.hasDiffuseImageResource()) ? comp.getDiffuseImageFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames", filenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames", filepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != filenames[newSelectedFilename])
+		if(selected && currentFilepath != filepaths[newSelectedFilepath])
 		{
-			comp.setDiffuseImageFilename(filenames[newSelectedFilename]);
+			comp.setDiffuseImageFilepath(filepaths[newSelectedFilepath]);
 		}
 
 		// Drag and drop
-		if(String droppedFilename = acceptDragDrop(kTextureAssetDragDropPayload))
+		if(String droppedFilepath = acceptDragDrop(kTextureAssetDragDropPayload))
 		{
-			if(droppedFilename != currentFilename)
+			if(droppedFilepath != currentFilepath)
 			{
-				comp.setDiffuseImageFilename(droppedFilename);
+				comp.setDiffuseImageFilepath(droppedFilepath);
 			}
 		}
 	}
@@ -1061,29 +1117,29 @@ void SceneNodePropertiesUi::decalComponent(DecalComponent& comp)
 
 	ImGui::SeparatorText("Roughness and Metallic");
 
-	drawLocateResourceButton((comp.hasRoughnessMetalnessImageResource()) ? comp.getRoughnessMetalnessImageFilename() : "");
+	drawLocateResourceButton((comp.hasRoughnessMetalnessImageResource()) ? comp.getRoughnessMetalnessImageFilepath() : "");
 
-	// Roughness/metallic filename
+	// Roughness/metallic filepath
 	{
-		const DynamicArray<CString> filenames = gatherResourceFilenames(".ankitex");
+		const DynamicArray<CString> filepaths = gatherResourceFilepaths(".ankitex");
 
-		const String currentFilename = (comp.hasRoughnessMetalnessImageResource()) ? comp.getRoughnessMetalnessImageFilename() : "";
-		U32 newSelectedFilename = kMaxU32;
+		const String currentFilepath = (comp.hasRoughnessMetalnessImageResource()) ? comp.getRoughnessMetalnessImageFilepath() : "";
+		U32 newSelectedFilepath = kMaxU32;
 
 		ImGui::SetNextItemWidth(-1.0f);
-		const Bool selected = comboWithFilter("##Filenames2", filenames, currentFilename, newSelectedFilename, m_tempFilter);
+		const Bool selected = comboWithFilter("##Filenames2", filepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-		if(selected && currentFilename != filenames[newSelectedFilename])
+		if(selected && currentFilepath != filepaths[newSelectedFilepath])
 		{
-			comp.setRoughnessMetalnessImageFilename(filenames[newSelectedFilename]);
+			comp.setRoughnessMetalnessImageFilepath(filepaths[newSelectedFilepath]);
 		}
 
 		// Drag and drop
-		if(String droppedFilename = acceptDragDrop(kTextureAssetDragDropPayload))
+		if(String droppedFilepath = acceptDragDrop(kTextureAssetDragDropPayload))
 		{
-			if(droppedFilename != currentFilename)
+			if(droppedFilepath != currentFilepath)
 			{
-				comp.setRoughnessMetalnessImageFilename(droppedFilename);
+				comp.setRoughnessMetalnessImageFilepath(droppedFilepath);
 			}
 		}
 	}
@@ -1160,29 +1216,29 @@ void SceneNodePropertiesUi::skyboxComponent(SkyboxComponent& comp)
 	}
 	else if(comp.getSkyboxComponentType() == SkyboxComponentType::kImage2D)
 	{
-		drawLocateResourceButton((comp.hasSkyImageFilename()) ? comp.getSkyImageFilename() : "");
+		drawLocateResourceButton((comp.hasSkyImageFilepath()) ? comp.getSkyImageFilepath() : "");
 
-		// Filenames combo
+		// Filepaths combo
 		{
-			const DynamicArray<CString> filenames = gatherResourceFilenames(".ankitex");
+			const DynamicArray<CString> filepaths = gatherResourceFilepaths(".ankitex");
 
-			const String currentFilename = (comp.hasSkyImageFilename()) ? comp.getSkyImageFilename() : "";
-			U32 newSelectedFilename = kMaxU32;
+			const String currentFilepath = (comp.hasSkyImageFilepath()) ? comp.getSkyImageFilepath() : "";
+			U32 newSelectedFilepath = kMaxU32;
 
 			ImGui::SetNextItemWidth(-1.0f);
-			const Bool selected = comboWithFilter("##Filenames", filenames, currentFilename, newSelectedFilename, m_tempFilter);
+			const Bool selected = comboWithFilter("##Filenames", filepaths, currentFilepath, newSelectedFilepath, m_tempFilter);
 
-			if(selected && currentFilename != filenames[newSelectedFilename])
+			if(selected && currentFilepath != filepaths[newSelectedFilepath])
 			{
-				comp.setSkyImageFilename(filenames[newSelectedFilename]);
+				comp.setSkyImageFilepath(filepaths[newSelectedFilepath]);
 			}
 
 			// Drag and drop
-			if(String droppedFilename = acceptDragDrop(kTextureAssetDragDropPayload))
+			if(String droppedFilepath = acceptDragDrop(kTextureAssetDragDropPayload))
 			{
-				if(droppedFilename != currentFilename)
+				if(droppedFilepath != currentFilepath)
 				{
-					comp.setSkyImageFilename(droppedFilename);
+					comp.setSkyImageFilepath(droppedFilepath);
 				}
 			}
 		}
@@ -1261,180 +1317,32 @@ void SceneNodePropertiesUi::animationComponent(AnimationComponent& comp)
 		ImGui::SetItemTooltip("Component not valid");
 	}
 
-	const DynamicArray<CString> filenames = gatherResourceFilenames(".ankianim");
+	// Playback button
+	{
+		ImGui::SameLine();
+		if(ImGui::Button((comp.getPlayOnEditor()) ? ICON_MDI_PAUSE : ICON_MDI_PLAY))
+		{
+			comp.setPlayOnEditor(!comp.getPlayOnEditor());
+		}
+		ImGui::SetItemTooltip("Play/Pause");
+	}
 
 	for(U32 i = 0; i < comp.kMaxAnimationTracks; ++i)
 	{
-		if(!ImGui::TreeNode(String().sprintf("Track #%u", i).cstr()))
+		const Bool hasAnim = comp.getTrackHasAnimations(i);
+
+		if(!ImGui::TreeNode(String().format("Track #{}{}", i, (hasAnim) ? " (*)" : "").cstr()))
 		{
 			continue;
 		}
 
-		// Playback buttons
+		ImGui::TextUnformatted((hasAnim) ? comp.getFilepathOfFirstAnimationPlaying(i).cstr() : "No animation");
+
+		if(ImGui::Button(ICON_MDI_DELETE))
 		{
-			if(ImGui::Button(ICON_MDI_PLAY))
-			{
-				comp.setEditorAnimationState(i, AnimationState::kPlaying);
-			}
-			ImGui::SetItemTooltip("Play");
-			ImGui::SameLine();
-
-			if(ImGui::Button(ICON_MDI_PAUSE))
-			{
-				comp.setEditorAnimationState(i, AnimationState::kPaused);
-			}
-			ImGui::SetItemTooltip("Pause");
-			ImGui::SameLine();
-
-			if(ImGui::Button(ICON_MDI_STOP))
-			{
-				comp.setEditorAnimationState(i, AnimationState::kStopped);
-			}
-			ImGui::SetItemTooltip("Stop");
-			ImGui::SameLine();
-
-			if(ImGui::Button(ICON_MDI_DELETE))
-			{
-				comp.resetTrack(i);
-			}
-			ImGui::SetItemTooltip("Clear track");
+			comp.resetTrack(i);
 		}
-
-		drawLocateResourceButton(comp.hasAnimationFilename(i) ? comp.getAnimationFilename(i) : "");
-
-		// Filename
-		{
-			const String currentFilename = comp.hasAnimationFilename(i) ? comp.getAnimationFilename(i) : "";
-			U32 newSelectedFilename = kMaxU32;
-
-			ImGui::SetNextItemWidth(-1.0f);
-			const Bool selected = comboWithFilter("##Filenames", filenames, currentFilename, newSelectedFilename, m_tempFilter);
-
-			if(selected && currentFilename != filenames[newSelectedFilename])
-			{
-				comp.setAnimationFilename(i, filenames[newSelectedFilename]);
-			}
-
-			// Drag and drop
-			if(String droppedFilename = acceptDragDrop(kAnimationAssetDragDropPayload))
-			{
-				if(droppedFilename != currentFilename)
-				{
-					comp.setAnimationFilename(i, droppedFilename);
-				}
-			}
-		}
-
-		// Channel
-		{
-			ImGui::BeginDisabled(!comp.hasAnimationFilename(i));
-
-			const CString currentChannel = comp.hasAnimationFilename(i) ? comp.getAnimationChannel(i) : "";
-			if(ImGui::BeginCombo("Channel", currentChannel.cstr()))
-			{
-				// Load the (cached) resource only while the dropdown is open, to enumerate its channels
-				AnimationResourcePtr anim;
-				if(!ResourceManager::getSingleton().loadResource(comp.getAnimationFilename(i), anim))
-				{
-					for(const AnimationChannel& channel : anim->getChannels())
-					{
-						const CString channelName = channel.m_name;
-						const Bool isSelected = channelName == currentChannel;
-						if(ImGui::Selectable(channelName.cstr(), isSelected))
-						{
-							comp.setAnimationChannel(i, channelName);
-						}
-
-						// Set the initial focus when opening the combo (scrolling + keyboard navigation focus)
-						if(isSelected)
-						{
-							ImGui::SetItemDefaultFocus();
-						}
-					}
-				}
-				ImGui::EndCombo();
-			}
-
-			ImGui::EndDisabled();
-		}
-
-		// Blend weight
-		{
-			F32 blendWeight = comp.getAnimationBlendWeight(i);
-			if(ImGui::SliderFloat("Blend Weight", &blendWeight, 0.01f, 1.0f))
-			{
-				comp.setAnimationBlendWeight(i, blendWeight);
-			}
-		}
-
-		// Speed
-		{
-			F32 speed = comp.getAnimationSpeed(i);
-			if(ImGui::DragFloat("Speed", &speed, 0.01f, -100.0f, 100.0f, "%.3f"))
-			{
-				comp.setAnimationSpeed(i, speed);
-			}
-		}
-
-		// Wrap mode
-		if(ImGui::BeginCombo("Wrap Mode", kAnimationWrapModeNames[comp.getAnimationWrapMode(i)]))
-		{
-			for(AnimationWrapMode mode : EnumIterable<AnimationWrapMode>())
-			{
-				const Bool selected = mode == comp.getAnimationWrapMode(i);
-				if(ImGui::Selectable(kAnimationWrapModeNames[mode], selected))
-				{
-					comp.setAnimationWrapMode(i, mode);
-				}
-
-				// Set the initial focus when opening the combo (scrolling + keyboard navigation focus)
-				if(selected)
-				{
-					ImGui::SetItemDefaultFocus();
-				}
-			}
-			ImGui::EndCombo();
-		}
-
-		// Blend mode
-		if(ImGui::BeginCombo("Blend Mode", kAnimationBlendModeNames[comp.getAnimationBlendMode(i)]))
-		{
-			for(AnimationBlendMode mode : EnumIterable<AnimationBlendMode>())
-			{
-				const Bool selected = mode == comp.getAnimationBlendMode(i);
-				if(ImGui::Selectable(kAnimationBlendModeNames[mode], selected))
-				{
-					comp.setAnimationBlendMode(i, mode);
-				}
-
-				// Set the initial focus when opening the combo (scrolling + keyboard navigation focus)
-				if(selected)
-				{
-					ImGui::SetItemDefaultFocus();
-				}
-			}
-			ImGui::EndCombo();
-		}
-
-		// State
-		if(ImGui::BeginCombo("State", kAnimationStateNames[comp.getAnimationState(i)]))
-		{
-			for(AnimationState state : EnumIterable<AnimationState>())
-			{
-				const Bool selected = state == comp.getAnimationState(i);
-				if(ImGui::Selectable(kAnimationStateNames[state], selected))
-				{
-					comp.setAnimationState(i, state);
-				}
-
-				// Set the initial focus when opening the combo (scrolling + keyboard navigation focus)
-				if(selected)
-				{
-					ImGui::SetItemDefaultFocus();
-				}
-			}
-			ImGui::EndCombo();
-		}
+		ImGui::SetItemTooltip("Clear track");
 
 		ImGui::TreePop();
 	}

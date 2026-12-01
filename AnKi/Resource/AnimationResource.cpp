@@ -8,14 +8,14 @@
 
 namespace anki {
 
-Error AnimationResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error AnimationResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	m_startTime = kMaxSecond;
 	Second maxTime = kMinSecond;
 
 	// Document
 	ResourceXmlDocument doc;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 	XmlElement rootel;
 	ANKI_CHECK(doc.getChildElement("animation", rootel));
 

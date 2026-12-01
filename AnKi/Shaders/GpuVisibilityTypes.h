@@ -79,8 +79,11 @@ struct GpuVisibilityMeshletConstants
 
 	Vec4 m_clipPlanes[6u];
 
-	Vec3 m_cameraPos;
+	Vec3 m_pointOfTest; // Usually the pos of the camera or the pos of the light
 	U32 m_padding1;
+
+	Vec3 m_dirAwayFromPointOfTest; // View direction. Camera forward or light direction
+	U32 m_isOrthographicProjection;
 
 	Vec2 m_viewportSizef;
 	UVec2 m_padding2;

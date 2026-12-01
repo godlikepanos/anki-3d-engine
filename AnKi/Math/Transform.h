@@ -64,15 +64,15 @@ public:
 		return m_origin;
 	}
 
-	void setOrigin(const TVec<T, 4>& o)
+	void setOrigin(const TVec<T, 4>& origin)
 	{
-		m_origin = o;
+		m_origin = origin;
 		check();
 	}
 
-	void setOrigin(const TVec<T, 3>& o)
+	void setOrigin(const TVec<T, 3>& origin)
 	{
-		m_origin = o.xyz0;
+		m_origin = origin.xyz0;
 	}
 
 	[[nodiscard]] const TMat<T, 3, 4>& getRotation() const
@@ -80,14 +80,14 @@ public:
 		return m_rotation;
 	}
 
-	void setRotation(const TMat<T, 3, 4>& r)
+	void setRotation(const TMat<T, 3, 4>& rotation)
 	{
-		m_rotation = r;
+		m_rotation = rotation;
 	}
 
-	void setRotation(const TMat<T, 3, 3>& r)
+	void setRotation(const TMat<T, 3, 3>& rotation)
 	{
-		m_rotation.setRotationPart(r);
+		m_rotation.setRotationPart(rotation);
 		m_rotation.setTranslationPart(TVec<T, 3>(T(0)));
 	}
 
@@ -96,15 +96,15 @@ public:
 		return m_scale;
 	}
 
-	void setScale(const TVec<T, 4>& s)
+	void setScale(const TVec<T, 4>& scale)
 	{
-		m_scale = s;
+		m_scale = scale;
 		check();
 	}
 
-	void setScale(const TVec<T, 3>& s)
+	void setScale(const TVec<T, 3>& scale)
 	{
-		m_scale = s.xyz0;
+		m_scale = scale.xyz0;
 		check();
 	}
 
@@ -207,7 +207,7 @@ public:
 		str += b;
 		str += "\n";
 
-		b = String().sprintf("scale: %f %f %f", m_scale.x, m_scale.y, m_scale.z);
+		b = String().format("scale: {} {} {}", m_scale.x, m_scale.y, m_scale.z);
 		str += b;
 
 		return str;

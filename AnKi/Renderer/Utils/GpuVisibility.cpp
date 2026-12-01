@@ -25,8 +25,10 @@ constexpr U32 kMaxVisibleObjects = 30 * 1024;
 constexpr U32 kMaxVisiblePrimitives = 40'000'000;
 constexpr U32 kMaxVisibleMeshlets = kMaxVisiblePrimitives / kMaxPrimitivesPerMeshlet;
 
-ANKI_SVAR(GpuVisMemoryAllocated, StatCategory::kRenderer, "GPU vis mem", StatFlag::kBytes | StatFlag::kMainThreadUpdates | StatFlag::kZeroEveryFrame)
-ANKI_SVAR(MaxGpuVisMemoryAllocated, StatCategory::kRenderer, "GPU vis mem: max ever used/frame", StatFlag::kBytes | StatFlag::kMainThreadUpdates)
+ANKI_SVAR(Render, GpuVisMemoryAllocated, StatCategory::kRenderer, "GPU vis mem",
+		  StatFlag::kBytes | StatFlag::kMainThreadUpdates | StatFlag::kZeroEveryFrame)
+ANKI_SVAR(Render, MaxGpuVisMemoryAllocated, StatCategory::kRenderer, "GPU vis mem: max ever used/frame",
+		  StatFlag::kBytes | StatFlag::kMainThreadUpdates)
 
 class GpuVisLimits
 {
@@ -66,7 +68,7 @@ public:
 
 			m_maxMemUsedInFrame = max(m_maxMemUsedInFrame, m_memUsedThisFrame);
 			m_memUsedThisFrame = 0;
-			g_svarMaxGpuVisMemoryAllocated.set(m_maxMemUsedInFrame);
+			g_svarRenderMaxGpuVisMemoryAllocated.set(m_maxMemUsedInFrame);
 		}
 
 		m_memUsedThisFrame += size;
@@ -85,7 +87,7 @@ static BufferView allocateStructuredBuffer(U32 count)
 
 	if(count > 0)
 	{
-		g_svarGpuVisMemoryAllocated.increment(sizeof(T) * count);
+		g_svarRenderGpuVisMemoryAllocated.increment(sizeof(T) * count);
 		out = GpuVisibleTransientMemoryPool::getSingleton().allocateStructuredBuffer<T>(count);
 
 		GpuVisMemoryStats::getSingleton().informAboutAllocation(sizeof(T) * count);
@@ -181,6 +183,7 @@ Error GpuVisibility::init()
 void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisibilityInput& in, GpuVisibilityOutput& out)
 {
 	ANKI_ASSERT(in.m_lodReferencePoint.x != kMaxF32);
+	ANKI_ASSERT(in.m_pointOfTest.x != kMaxF32);
 
 	if(RenderStateBucketContainer::getSingleton().getBucketsActiveUserCount(in.m_technique) == 0) [[unlikely]]
 	{
@@ -204,6 +207,9 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 		RenderTargetHandle m_hzbRt;
 		Mat4 m_viewProjMat;
 		UVec2 m_finalRenderTargetSize;
+		Vec3 m_pointOfTest;
+		Vec3 m_dirAwayFromPointOfTest;
+		Bool m_isOrthographicProjection;
 	};
 
 	FrustumTestData* frustumTestData = nullptr;
@@ -221,8 +227,12 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 	{
 		frustumTestData = newInstance<FrustumTestData>(getRenderer().getFrameMemoryPool());
 		const FrustumGpuVisibilityInput& fin = static_cast<FrustumGpuVisibilityInput&>(in);
+		ANKI_ASSERT(!fin.m_isOrthographicProjection || fin.m_dirAwayFromPointOfTest.x != kMaxF32);
 		frustumTestData->m_viewProjMat = fin.m_viewProjectionMatrix;
 		frustumTestData->m_finalRenderTargetSize = fin.m_viewportSize;
+		frustumTestData->m_pointOfTest = fin.m_pointOfTest;
+		frustumTestData->m_dirAwayFromPointOfTest = fin.m_dirAwayFromPointOfTest;
+		frustumTestData->m_isOrthographicProjection = fin.m_isOrthographicProjection;
 
 		if(fin.m_hzbRt)
 		{
@@ -263,7 +273,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 				ANKI_ASSERT(0);
 			}
 
-			ANKI_RESOURCE_LOGE("GPU visibility went out of memory: %s", who.cstr());
+			ANKI_R_LOGE("GPU visibility went out of memory: {}", who);
 		}
 
 		m_outOfMemoryReadbackBuffer = getRenderer().getReadbackManager().allocateStructuredBuffer<U32>(m_outOfMemoryReadback, 1);
@@ -736,7 +746,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 		}
 
 		pass.setWork([this, stage1Mem, stage2Mem, bLegacyRendering, bMeshletRendering, bHwMeshletRendering, out, frustumTestData,
-					  lodReferencePoint = in.m_lodReferencePoint, bStoreMeshletsFailedHzb](RenderPassWorkContext& rpass) {
+					  bStoreMeshletsFailedHzb](RenderPassWorkContext& rpass) {
 			ANKI_TRACE_SCOPED_EVENT(GpuVis2ndStage);
 			CommandBuffer& cmdb = *rpass.m_commandBuffer;
 
@@ -812,8 +822,10 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 				{
 					GpuVisibilityMeshletConstants consts;
 					consts.m_viewProjectionMatrix = frustumTestData->m_viewProjMat;
-					consts.m_cameraPos = lodReferencePoint;
+					consts.m_pointOfTest = frustumTestData->m_pointOfTest;
 					consts.m_viewportSizef = Vec2(frustumTestData->m_finalRenderTargetSize);
+					consts.m_dirAwayFromPointOfTest = frustumTestData->m_dirAwayFromPointOfTest;
+					consts.m_isOrthographicProjection = frustumTestData->m_isOrthographicProjection;
 
 					Array<Plane, 6> planes;
 					extractClipPlanes(frustumTestData->m_viewProjMat, planes);
@@ -904,7 +916,9 @@ void GpuVisibility::populateRenderGraphStage3(FrustumGpuVisibilityInput& in, Gpu
 
 		GpuVisibilityMeshletConstants consts;
 		consts.m_viewProjectionMatrix = in.m_viewProjectionMatrix;
-		consts.m_cameraPos = in.m_lodReferencePoint;
+		consts.m_pointOfTest = in.m_pointOfTest;
+		consts.m_dirAwayFromPointOfTest = in.m_dirAwayFromPointOfTest;
+		consts.m_isOrthographicProjection = in.m_isOrthographicProjection;
 		consts.m_viewportSizef = Vec2(in.m_viewportSize);
 		Array<Plane, 6> planes;
 		extractClipPlanes(in.m_viewProjectionMatrix, planes);
@@ -1240,11 +1254,11 @@ void GpuVisibilityAccelerationStructures::pupulateRenderGraph(GpuVisibilityAccel
 
 Error GpuVisibilityLocalLights::init()
 {
-	const CString fname = "ShaderBinaries/GpuVisibilityLocalLights.ankiprogbin";
-	ANKI_CHECK(loadShaderProgram(fname, {}, m_visibilityProg, m_setupGrProg, "Setup"));
-	ANKI_CHECK(loadShaderProgram(fname, {}, m_visibilityProg, m_countGrProg, "Count"));
-	ANKI_CHECK(loadShaderProgram(fname, {}, m_visibilityProg, m_prefixSumGrProg, "PrefixSum"));
-	ANKI_CHECK(loadShaderProgram(fname, {}, m_visibilityProg, m_fillGrProg, "Fill"));
+	const CString filepath = "ShaderBinaries/GpuVisibilityLocalLights.ankiprogbin";
+	ANKI_CHECK(loadShaderProgram(filepath, {}, m_visibilityProg, m_setupGrProg, "Setup"));
+	ANKI_CHECK(loadShaderProgram(filepath, {}, m_visibilityProg, m_countGrProg, "Count"));
+	ANKI_CHECK(loadShaderProgram(filepath, {}, m_visibilityProg, m_prefixSumGrProg, "PrefixSum"));
+	ANKI_CHECK(loadShaderProgram(filepath, {}, m_visibilityProg, m_fillGrProg, "Fill"));
 	return Error::kNone;
 }
 

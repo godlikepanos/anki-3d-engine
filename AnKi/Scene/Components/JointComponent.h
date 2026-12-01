@@ -10,7 +10,7 @@
 
 namespace anki {
 
-enum class JointComponentyType : U8
+enum class JointComponentType : U8
 {
 	kPoint,
 	kHinge,
@@ -18,9 +18,9 @@ enum class JointComponentyType : U8
 	kCount,
 	kFirst = 0
 };
-ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(JointComponentyType)
+ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(JointComponentType)
 
-inline constexpr Array<const Char*, U32(JointComponentyType::kCount)> kJointComponentTypeName = {"Point", "Hinge"};
+inline constexpr Array<const Char*, U32(JointComponentType::kCount)> kJointComponentTypeNames ={"Point", "Hinge"};
 
 // Defines a single joint that connects the parent node with the node of this component.
 class JointComponent : public SceneComponent
@@ -32,15 +32,15 @@ public:
 
 	~JointComponent();
 
-	void setJointType(JointComponentyType type)
+	void setJointType(JointComponentType type)
 	{
-		if(ANKI_EXPECT(type < JointComponentyType::kCount))
+		if(ANKI_EXPECT(type < JointComponentType::kCount))
 		{
 			m_type = type;
 		}
 	}
 
-	JointComponentyType getJointType() const
+	JointComponentType getJointType() const
 	{
 		return m_type;
 	}
@@ -117,7 +117,7 @@ private:
 	Transform m_pivot1 = Transform::getIdentity();
 	Transform m_pivot2 = Transform::getIdentity();
 
-	JointComponentyType m_type = JointComponentyType::kPoint;
+	JointComponentType m_type = JointComponentType::kPoint;
 
 	Bool m_pivotsDirty : 1 = true;
 

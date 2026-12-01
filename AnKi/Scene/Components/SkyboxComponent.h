@@ -25,7 +25,7 @@ ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(SkyboxComponentType)
 
 inline constexpr Array<const Char*, U32(SkyboxComponentType::kCount)> kSkyboxComponentTypeNames = {"Solid Color", "2D Image", "Generated"};
 
-// It controls the skybox and atmoshpere. See the GpuSceneSkybox for comments.
+// It controls the skybox and atmosphere. See the GpuSceneSkybox for comments.
 class SkyboxComponent : public SceneComponent
 {
 	ANKI_SCENE_COMPONENT(SkyboxComponent)
@@ -65,13 +65,13 @@ public:
 		return m_sky.m_color;
 	}
 
-	SkyboxComponent& setSkyImageFilename(CString filename);
+	SkyboxComponent& setSkyImageFilepath(CString filepath);
 
-	CString getSkyImageFilename() const
+	CString getSkyImageFilepath() const
 	{
 		if(m_sky.m_image)
 		{
-			return m_sky.m_image->getFilename();
+			return m_sky.m_image->getFilepath();
 		}
 		else
 		{
@@ -79,14 +79,14 @@ public:
 		}
 	}
 
-	Bool hasSkyImageFilename() const
+	Bool hasSkyImageFilepath() const
 	{
 		return !!m_sky.m_image;
 	}
 
-	SkyboxComponent& setSkyImageColorScale(Vec3 s)
+	SkyboxComponent& setSkyImageColorScale(Vec3 scale)
 	{
-		m_sky.m_imageColorScale = s.max(Vec3(0.0f));
+		m_sky.m_imageColorScale = scale.max(Vec3(0.0f));
 		return *this;
 	}
 
@@ -95,9 +95,9 @@ public:
 		return m_sky.m_imageColorScale;
 	}
 
-	SkyboxComponent& setSkyImageColorBias(Vec3 s)
+	SkyboxComponent& setSkyImageColorBias(Vec3 bias)
 	{
-		m_sky.m_imageColorBias = s.max(Vec3(0.0f));
+		m_sky.m_imageColorBias = bias.max(Vec3(0.0f));
 		return *this;
 	}
 

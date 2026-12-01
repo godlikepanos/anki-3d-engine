@@ -41,17 +41,17 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 		<enum name="LightComponentType">
 			<enumerant name="kPoint"/>
 			<enumerant name="kSpot"/>
-			<enumerant name="kDirectional"/>
+			<enumerant name="kDirectional" comment="Basically the sun."/>
 		</enum>
 
 		<enum name="BodyComponentCollisionShapeType">
-			<enumerant name="kFromMeshComponent"/>
+			<enumerant name="kFromMeshComponent" comment="Set the collision shape by looking at the MeshComponent's mesh."/>
 			<enumerant name="kAabb"/>
 			<enumerant name="kSphere"/>
 			<enumerant name="kCount"/>
 		</enum>
 
-		<enum name="JointComponentyType">
+		<enum name="JointComponentType">
 			<enumerant name="kPoint"/>
 			<enumerant name="kHinge"/>
 			<enumerant name="kCount"/>
@@ -65,7 +65,7 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 		<enum name="SkyboxComponentType">
 			<enumerant name="kSolidColor"/>
 			<enumerant name="kImage2D"/>
-			<enumerant name="kGenerated"/>
+			<enumerant name="kGenerated" comment="The Renderer will generate the texture based on sun positions etc etc"/>
 		</enum>
 
 		<enum name="MeshComponentType">
@@ -80,7 +80,7 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 
 		<enum name="ReparentFlag">
 			<enumerant name="kNone"/>
-			<enumerant name="kKeepWorldTransform"/>
+			<enumerant name="kKeepWorldTransform" comment="When changing parent or removing one try to adjust the local transform to keep the world intact"/>
 		</enum>
 
 		<enum name="TriggerComponentShapeType">
@@ -88,20 +88,37 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 			<enumerant name="kBox"/>
 			<enumerant name="kCount"/>
 		</enum>
-		<enum name="AnimationWrapMode">
-			<enumerant name="kOnce"/>
-			<enumerant name="kLoop"/>
-			<enumerant name="kCount"/>
+
+		<enum name="AnimationStart">
+			<enumerant name="kNow" comment="Discard the queued animations of the track and blend from the current one"/>
+			<enumerant name="kQueued" comment="Play after the queued animations of the track"/>
 		</enum>
 		<enum name="AnimationBlendMode">
-			<enumerant name="kBlend"/>
-			<enumerant name="kAdditive"/>
+			<enumerant name="kOverride" comment="Interpolate from the pose of the lower tracks to the pose of this track"/>
+			<enumerant name="kAdditive" comment="Add the track's delta from the rest pose on top of the pose of the lower tracks"/>
 			<enumerant name="kCount"/>
 		</enum>
-		<enum name="AnimationState">
-			<enumerant name="kStopped"/>
-			<enumerant name="kPaused"/>
-			<enumerant name="kPlaying"/>
+		<enum name="RootMotionMode">
+			<enumerant name="kDisabled" comment="Pose untouched and root motion delta will be 0"/>
+			<enumerant name="kHorizontal" comment="Horizontal root bone motion removed and returned as root motion delta. Vertical works as kDisabled. Used in locomotion where we want the root motion delta to not consider Y axis"/>
+			<enumerant name="kHorizontalAndYaw" comment="Same as kHorizontal plus it computes the root rotation. Useful in locomotion that contains turns"/>
+			<enumerant name="kLockRoot" comment="Root motion stays locked in pose. Useful in animations that have root motion that we want to cancel. For example, a jump animation moves the character up. But we want the physics to drive the motion upwards, not the animation. In this case we can disable root motion"/>
+			<enumerant name="kCount"/>
+		</enum>
+		<enum name="RagdollMode">
+			<enumerant name="kDisabled" comment="No physics bodies. The animations drive the pose"/>
+			<enumerant name="kDynamic" comment="The physics drive the pose. The animations keep running (time, events) but their pose is ignored. Needs a skeleton with capsules"/>
+			<enumerant name="kCount"/>
+		</enum>
+		<enum name="NodeMotionMode">
+			<enumerant name="kApplyToNode" comment="The animation plays its transform alters the local transform of the node. In that mode the animation moves the node in the world"/>
+			<enumerant name="kExtract" comment="The animation plays and the motion is returned in deltas, node's transform is not touched. The node doesn't move but the motion is returned instead"/>
+			<enumerant name="kCount"/>
+		</enum>
+		<enum name="AnimationPlayState">
+			<enumerant name="kStopped" comment="The track is like it doesn't exist"/>
+			<enumerant name="kPaused" comment="The track's animation is frozen but it's used"/>
+			<enumerant name="kPlaying" comment="Self explanatory"/>
 			<enumerant name="kCount"/>
 		</enum>
 	</enums>
@@ -111,834 +128,888 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 		<class name="WeakArraySceneNodePtr">
 			<methods>
 				<method name="getSize">
-					<return>U32</return>
+					<return type="U32"/>
 				</method>
 				<method name="getAt">
 					<overrideCall><![CDATA[SceneNode* ret = (*self)[arg0];]]></overrideCall>
-					<args><arg>U32</arg></args>
-					<return>SceneNode*</return>
+					<args><arg name="n" type="U32"/></args>
+					<return type="SceneNode*"/>
 				</method>
 			</methods>
+		</class>
+
+		<class name="AnimationState">
+			<vars>
+				<var name="m_animationTime" type="F64" comment="The time that has passed since the animation started. Try not to write to it. It starts at 0 and ends at m_repeatTimes*animationResourceDuration"/>
+				<var name="m_animationTimeBias" type="F64" comment="Time added to the time of the animation interpolation"/>
+				<var name="m_animationSpeedScale" type="F32" comment="For example a value of 2.0 will play the animation in double speed"/>
+				<var name="m_repeatTimes" type="F32" comment="Negative means infinite"/>
+			</vars>
+		</class>
+
+		<class name="AnimationTrackState">
+			<vars>
+				<var name="m_blendMode" type="AnimationBlendMode"/>
+				<var name="m_blendInTime" type="F64" comment="Time for the track to fade in over the lower tracks. Track 0 fades in from the rest pose"/>
+				<var name="m_blendOutTime" type="F64" comment="Time for the track to fade out before its animation ends"/>
+			</vars>
 		</class>
 
 		<!-- Components -->
-		<class name="SceneComponentUpdateInfo">
+		<class name="SceneComponentUpdateInfo" comment="Passed to SceneComponent::update().">
 			<methods>
 				<method name="getSceneNode">
-					<return>SceneNode&amp;</return>
+					<return type="SceneNode&amp;"/>
 				</method>
 				<method name="getDt">
-					<return>F64</return>
+					<return type="F64"/>
 				</method>
 				<method name="getPreviousTime">
-					<return>F64</return>
+					<return type="F64"/>
 				</method>
 				<method name="getCurrentTime">
-					<return>F64</return>
+					<return type="F64"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="LightComponent">
+		<class name="LightComponent" comment="Light component. Contains all the info of lights.">
 			<methods>
 				<method name="setLightComponentType">
 					<args>
-						<arg>LightComponentType</arg>
+						<arg name="type" type="LightComponentType"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
 				<method name="setColor">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="color" type="Vec3"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
-				<method name="getColor">
-					<return>Vec3</return>
+				<method name="getColor" comment="Colour of the light. Only its chromaticity matters, the luminance gets normalized away on upload, so changing the hue doesn't change how bright the light is. Use setLuminousPower() or setIlluminance() for that.">
+					<return type="Vec3"/>
 				</method>
 				<method name="setLuminousPower">
 					<args>
-						<arg>F32</arg>
+						<arg name="lumens" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
-				<method name="getLuminousPower">
-					<return>F32</return>
+				<method name="getLuminousPower" comment="Total light emitted by the bulb, in lumens. Point and spot lights only.">
+					<return type="F32"/>
 				</method>
 				<method name="setIlluminance">
 					<args>
-						<arg>F32</arg>
+						<arg name="lux" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
-				<method name="getIlluminance">
-					<return>F32</return>
+				<method name="getIlluminance" comment="Light arriving on a surface facing the light, in lux. Directional lights only, since they're the ones far enough away for it to be constant.">
+					<return type="F32"/>
 				</method>
 				<method name="setSourceRadius">
 					<args>
-						<arg>F32</arg>
+						<arg name="radius" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
-				<method name="getSourceRadius">
-					<return>F32</return>
+				<method name="getSourceRadius" comment="Physical size of the emitter. Bounds the inverse-square falloff up close and is the sphere that the ray traced paths sample.">
+					<return type="F32"/>
 				</method>
 				<method name="setInfluenceRadius">
 					<args>
-						<arg>F32</arg>
+						<arg name="radius" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
-				<method name="getInfluenceRadius">
-					<return>F32</return>
+				<method name="getInfluenceRadius" comment="How far the light reaches. Only feeds culling and the falloff window, it doesn't change how bright the light is.">
+					<return type="F32"/>
 				</method>
-				<method name="recomputeInfluenceRadius">
-					<return>LightComponent&amp;</return>
+				<method name="recomputeInfluenceRadius" comment="Recalculates the influence radius based on the light's luminous power. See computeLightInfluenceRadius()">
+					<return type="LightComponent&amp;"/>
 				</method>
 				<method name="setInfluenceDistance">
 					<args>
-						<arg>F32</arg>
+						<arg name="distance" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
-				<method name="getInfluenceDistance">
-					<return>F32</return>
+				<method name="getInfluenceDistance" comment="The spot light's equivalent of the influence radius: the length of the cone.">
+					<return type="F32"/>
 				</method>
-				<method name="recomputeInfluenceDistance">
-					<return>LightComponent&amp;</return>
+				<method name="recomputeInfluenceDistance" comment="Recalculates the influence distance based on the light's luminous power. See computeLightInfluenceRadius()">
+					<return type="LightComponent&amp;"/>
 				</method>
 				<method name="setInnerAngle">
 					<args>
-						<arg>F32</arg>
+						<arg name="angle" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
 				<method name="getInnerAngle">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setOuterAngle">
 					<args>
-						<arg>F32</arg>
+						<arg name="angle" type="F32"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
 				<method name="getOuterAngle">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setShadowEnabled">
 					<args>
-						<arg>Bool</arg>
+						<arg name="enabled" type="Bool"/>
 					</args>
-					<return>LightComponent&amp;</return>
+					<return type="LightComponent&amp;"/>
 				</method>
 				<method name="getShadowEnabled">
-					<return>Bool</return>
+					<return type="Bool"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="DecalComponent">
+		<class name="DecalComponent" comment="Decal component. Contains all the relevant info for a deferred decal.">
 			<methods>
-				<method name="setDiffuseImageFilename">
+				<method name="setDiffuseImageFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>DecalComponent&amp;</return>
+					<return type="DecalComponent&amp;"/>
 				</method>
-				<method name="getDiffuseImageFilename">
-					<return>CString</return>
+				<method name="getDiffuseImageFilepath">
+					<return type="CString"/>
 				</method>
 				<method name="setDiffuseBlendFactor">
 					<args>
-						<arg>F32</arg>
+						<arg name="factor" type="F32"/>
 					</args>
-					<return>DecalComponent&amp;</return>
+					<return type="DecalComponent&amp;"/>
 				</method>
 				<method name="getDiffuseBlendFactor">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
-				<method name="setRoughnessMetalnessImageFilename">
+				<method name="setRoughnessMetalnessImageFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>DecalComponent&amp;</return>
+					<return type="DecalComponent&amp;"/>
 				</method>
-				<method name="getRoughnessMetalnessImageFilename">
-					<return>CString</return>
+				<method name="getRoughnessMetalnessImageFilepath">
+					<return type="CString"/>
 				</method>
 				<method name="setRoughnessMetalnessBlendFactor">
 					<args>
-						<arg>F32</arg>
+						<arg name="factor" type="F32"/>
 					</args>
-					<return>DecalComponent&amp;</return>
+					<return type="DecalComponent&amp;"/>
 				</method>
 				<method name="getRoughnessMetalnessBlendFactor">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="LensFlareComponent">
+		<class name="LensFlareComponent" comment="Lens flare scene component.">
 			<methods>
 				<method name="loadImageResource">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
 				</method>
 				<method name="setFirstFlareSize">
 					<args>
-						<arg>Vec2</arg>
+						<arg name="size" type="Vec2"/>
 					</args>
 				</method>
 				<method name="setColorMultiplier">
 					<args>
-						<arg>Vec4</arg>
+						<arg name="color" type="Vec4"/>
 					</args>
 				</method>
 			</methods>
 		</class>
 
-		<class name="BodyComponent">
+		<class name="BodyComponent" comment="Rigid body component.">
 			<methods>
 				<method name="setCollisionShapeType">
 					<args>
-						<arg>BodyComponentCollisionShapeType</arg>
+						<arg name="type" type="BodyComponentCollisionShapeType"/>
 					</args>
-					<return>BodyComponent&amp;</return>
+					<return type="BodyComponent&amp;"/>
 				</method>
 				<method name="getCollisionShapeType">
-					<return>BodyComponentCollisionShapeType</return>
+					<return type="BodyComponentCollisionShapeType"/>
 				</method>
-				<method name="setBoxExtend">
+				<method name="setBoxExtent">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="extent" type="Vec3"/>
 					</args>
-					<return>BodyComponent&amp;</return>
+					<return type="BodyComponent&amp;"/>
 				</method>
-				<method name="getBoxExtend">
-					<return>Vec3</return>
+				<method name="getBoxExtent">
+					<return type="Vec3"/>
 				</method>
 				<method name="setSphereRadius">
 					<args>
-						<arg>F32</arg>
+						<arg name="radius" type="F32"/>
 					</args>
-					<return>BodyComponent&amp;</return>
+					<return type="BodyComponent&amp;"/>
 				</method>
 				<method name="getSphereRadius">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setMass">
 					<args>
-						<arg>F32</arg>
+						<arg name="mass" type="F32"/>
 					</args>
-					<return>BodyComponent&amp;</return>
+					<return type="BodyComponent&amp;"/>
 				</method>
 				<method name="getMass">
-					<return>F32</return>
+					<return type="F32"/>
+				</method>
+				<method name="setFriction" comment="Usually 0 to 1, can go higher. E.g. ice 0.05, wood 0.4, cloth on stone 0.5, rubber on concrete 0.9">
+					<args>
+						<arg name="friction" type="F32"/>
+					</args>
+					<return type="BodyComponent&amp;"/>
+				</method>
+				<method name="getFriction">
+					<return type="F32"/>
 				</method>
 				<method name="applyForce">
 					<args>
-						<arg>Vec3</arg>
-						<arg>Vec3</arg>
+						<arg name="force" type="Vec3"/>
+						<arg name="relativePosition" type="Vec3"/>
 					</args>
 				</method>
 				<method name="isValid">
-					<return>Bool</return>
+					<return type="Bool"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="JointComponent">
+		<class name="JointComponent" comment="Defines a single joint that connects the parent node with the node of this component.">
 			<methods>
 				<method name="setJointType">
 					<args>
-						<arg>JointComponentyType</arg>
+						<arg name="type" type="JointComponentType"/>
 					</args>
 				</method>
 				<method name="getJointType">
-					<return>JointComponentyType</return>
+					<return type="JointComponentType"/>
 				</method>
 				<method name="setPivot1Origin">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="origin" type="Vec3"/>
 					</args>
 				</method>
 				<method name="getPivot1Origin">
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="setPivot2Origin">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="origin" type="Vec3"/>
 					</args>
 				</method>
 				<method name="getPivot2Origin">
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="setPivot1Rotation">
 					<args>
-						<arg>const Mat3&amp;</arg>
+						<arg name="rotation" type="const Mat3&amp;"/>
 					</args>
 				</method>
 				<method name="getPivot1Rotation">
-					<return>Mat3</return>
+					<return type="Mat3"/>
 				</method>
 				<method name="setPivot2Rotation">
 					<args>
-						<arg>const Mat3&amp;</arg>
+						<arg name="rotation" type="const Mat3&amp;"/>
 					</args>
 				</method>
 				<method name="getPivot2Rotation">
-					<return>Mat3</return>
+					<return type="Mat3"/>
 				</method>
-				<method name="movePivot1ToPivot2"/>
-				<method name="movePivot2ToPivot1"/>
+				<method name="movePivot1ToPivot2" comment="It's a deferred operation"/>
+				<method name="movePivot2ToPivot1" comment="It's a deferred operation"/>
 			</methods>
 		</class>
 
-		<class name="TriggerComponent">
+		<class name="TriggerComponent" comment="Trigger component">
 			<methods>
 				<method name="setTriggerComponentType">
 					<args>
-						<arg>TriggerComponentShapeType</arg>
+						<arg name="type" type="TriggerComponentShapeType"/>
 					</args>
-					<return>TriggerComponent&amp;</return>
+					<return type="TriggerComponent&amp;"/>
 				</method>
 				<method name="getTriggerComponentType">
-					<return>TriggerComponentShapeType</return>
+					<return type="TriggerComponentShapeType"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="FogDensityComponent">
+		<class name="FogDensityComponent" comment="Fog density component. Controls the fog density.">
 			<methods>
 				<method name="setDensity">
 					<args>
-						<arg>F32</arg>
+						<arg name="density" type="F32"/>
 					</args>
 				</method>
 				<method name="getDensity">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="CameraComponent">
+		<class name="CameraComponent" comment="Perspective camera component.">
 			<methods>
 				<method name="setPerspective">
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
+						<arg name="near" type="F32"/>
+						<arg name="far" type="F32"/>
+						<arg name="fovX" type="F32"/>
+						<arg name="fovY" type="F32"/>
 					</args>
 				</method>
 			</methods>
 		</class>
 
-		<class name="GlobalIlluminationProbeComponent">
+		<class name="GlobalIlluminationProbeComponent" comment="Global illumination probe component. It's an axis aligned box divided into cells.">
 			<methods>
-				<method name="setCellSize">
+				<method name="setCellSize" comment="Set the cell size in meters.">
 					<args>
-						<arg>F32</arg>
+						<arg name="cellSize" type="F32"/>
 					</args>
 				</method>
 				<method name="getCellSize">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setFadeDistance">
 					<args>
-						<arg>F32</arg>
+						<arg name="distance" type="F32"/>
 					</args>
 				</method>
 				<method name="getFadeDistance">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="ReflectionProbeComponent">
+		<class name="ReflectionProbeComponent" comment="Reflection probe component.">
 			<methods></methods>
 		</class>
 
-		<class name="ParticleEmitter2Component">
+		<class name="ParticleEmitter2Component" comment="Contains a particle emitter resource and maybe connects to a mesh component">
 			<methods>
-				<method name="setParticleEmitterFilename">
+				<method name="setParticleEmitterFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>ParticleEmitter2Component&amp;</return>
+					<return type="ParticleEmitter2Component&amp;"/>
 				</method>
-				<method name="getParticleEmitterFilename">
-					<return>CString</return>
+				<method name="getParticleEmitterFilepath">
+					<return type="CString"/>
 				</method>
 				<method name="setParticleGeometryType">
 					<args>
-						<arg>ParticleGeometryType</arg>
+						<arg name="type" type="ParticleGeometryType"/>
 					</args>
-					<return>ParticleEmitter2Component&amp;</return>
+					<return type="ParticleEmitter2Component&amp;"/>
 				</method>
 				<method name="getParticleGeometryType">
-					<return>ParticleGeometryType</return>
+					<return type="ParticleGeometryType"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="MeshComponent">
+		<class name="MeshComponent" comment="Holds geometry information.">
 			<methods>
 				<method name="setMeshComponentType">
 					<args>
-						<arg>MeshComponentType</arg>
+						<arg name="type" type="MeshComponentType"/>
 					</args>
-					<return>MeshComponent&amp;</return>
+					<return type="MeshComponent&amp;"/>
 				</method>
 				<method name="setMeshComponentPrimitiveType">
 					<args>
-						<arg>MeshComponentPrimitiveType</arg>
+						<arg name="type" type="MeshComponentPrimitiveType"/>
 					</args>
-					<return>MeshComponent&amp;</return>
+					<return type="MeshComponent&amp;"/>
 				</method>
 				<method name="setSpherePrimitiveSubdivision">
 					<args>
-						<arg>U32</arg>
+						<arg name="subdivision" type="U32"/>
 					</args>
-					<return>MeshComponent&amp;</return>
+					<return type="MeshComponent&amp;"/>
 				</method>
-				<method name="setMeshFilename">
+				<method name="setMeshFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>MeshComponent&amp;</return>
+					<return type="MeshComponent&amp;"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="MaterialComponent">
+		<class name="MaterialComponent" comment="Connects the material resource with geometry based components (mesh or particle emitter)">
 			<methods>
-				<method name="setMaterialFilename">
+				<method name="setMaterialFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>MaterialComponent&amp;</return>
+					<return type="MaterialComponent&amp;"/>
 				</method>
 				<method name="setSubmeshIndex">
 					<args>
-						<arg>U32</arg>
+						<arg name="submeshIdx" type="U32"/>
 					</args>
-					<return>MaterialComponent&amp;</return>
+					<return type="MaterialComponent&amp;"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="SkinComponent">
+		<class name="SkinComponent" comment="Skin component">
 			<methods>
-				<method name="setSkeletonFilename">
+				<method name="setSkeletonFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>SkinComponent&amp;</return>
+					<return type="SkinComponent&amp;"/>
+				</method>
+				<method name="registerAnimation" comment="Loads an animation resource and associates it with the animId. Can be something like registerAnimation(kWalkAnimation, &quot;Walk.ankianim&quot;)">
+					<args>
+						<arg name="animId" type="U32"/>
+						<arg name="animationFilepath" type="CString"/>
+					</args>
+				</method>
+				<method name="unregisterAnimation" comment="Remove the ref of the loaded animation">
+					<args>
+						<arg name="animId" type="U32"/>
+					</args>
+				</method>
+				<method name="playAnimation">
+					<args>
+						<arg name="track" type="U32"/>
+						<arg name="animId" type="U32" comment="The same id passed in registerAnimation()"/>
+						<arg name="blendInTime" type="F64" comment="The time from when the animation starts until it fully replaces the previous animation in the track"/>
+						<arg name="animStart" type="AnimationStart"/>
+					</args>
+					<return type="AnimationState&amp;" comment="Returns the state of the new animation. Don't keep it around: when the animation finishes its slot gets reused by other animations"/>
+				</method>
+				<method name="getAnimationState" comment="Get the animation state of the first queued animation with the given ID">
+					<args>
+						<arg name="track" type="U32"/>
+						<arg name="animId" type="U32"/>
+					</args>
+					<return type="AnimationState&amp;"/>
+				</method>
+				<method name="getAnimationTrackState">
+					<args>
+						<arg name="track" type="U32"/>
+					</args>
+					<return type="AnimationTrackState&amp;"/>
+				</method>
+				<method name="getRootMotionDelta" comment="Returns the translation delta of the root bone since the last update. With a ragdoll it's the offset of the root bone's body from the node. Adding it every frame makes the node follow the body">
+					<return type="Vec3"/>
+				</method>
+				<method name="getRootYawDelta" comment="Returns the yaw rotation of the root bone since the last update">
+					<return type="Mat3"/>
+				</method>
+				<method name="getRootYawDeltaAngle" comment="Returns the yaw angle (around the skeleton's up) of the root bone since the last update. Similar to getRootYawDelta">
+					<return type="F32"/>
+				</method>
+				<method name="setRootMotionMode">
+					<args>
+						<arg name="mode" type="RootMotionMode"/>
+					</args>
+				</method>
+				<method name="getRootMotionMode">
+					<return type="RootMotionMode"/>
+				</method>
+				<method name="setRagdollMode" comment="The ragdoll exists only while the scene is not paused. Switching to kDynamic carries the momentum of the animation over to the ragdoll">
+					<args>
+						<arg name="mode" type="RagdollMode"/>
+					</args>
+				</method>
+				<method name="getRagdollMode">
+					<return type="RagdollMode"/>
+				</method>
+				<method name="setRagdollMass" comment="The total mass in kg. Used the next time the ragdoll is created">
+					<args>
+						<arg name="mass" type="F32"/>
+					</args>
+				</method>
+				<method name="getRagdollMass">
+					<return type="F32"/>
+				</method>
+				<method name="setRagdollFriction">
+					<args>
+						<arg name="friction" type="F32"/>
+					</args>
+				</method>
+				<method name="getRagdollFriction">
+					<return type="F32"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="AnimationComponent">
+		<class name="AnimationComponent" comment="Animation component. Plays animations that affect the attached node.">
 			<methods>
-				<method name="setAnimationFilename">
+				<method name="registerAnimation" comment="Loads an animation resource and associates it with the animId. Can be something like registerAnimation(kWalkAnimation, &quot;Walk.ankianim&quot;)">
 					<args>
-						<arg>U32</arg>
-						<arg>CString</arg>
+						<arg name="animId" type="U32"/>
+						<arg name="animationFilepath" type="CString"/>
 					</args>
-					<return>AnimationComponent&amp;</return>
 				</method>
-				<method name="getAnimationFilename">
+				<method name="unregisterAnimation" comment="Remove the ref of the loaded animation">
 					<args>
-						<arg>U32</arg>
+						<arg name="animId" type="U32"/>
 					</args>
-					<return>CString</return>
 				</method>
-				<method name="hasAnimationFilename">
+				<method name="playAnimation">
 					<args>
-						<arg>U32</arg>
+						<arg name="track" type="U32"/>
+						<arg name="animId" type="U32" comment="The same id passed in registerAnimation()"/>
+						<arg name="channel" type="CString" comment="The name of the channel or empty for the 1st channel"/>
+						<arg name="blendInTime" type="F64" comment="The time from when the animation starts until it fully replaces the previous animation in the track"/>
+						<arg name="animStart" type="AnimationStart"/>
 					</args>
-					<return>Bool</return>
+					<return type="AnimationState&amp;" comment="Returns the state of the new animation. Don't keep it around: when the animation finishes its slot gets reused by other animations"/>
 				</method>
-				<method name="setAnimationChannel">
+				<method name="getAnimationState" comment="Get the animation state of the first queued animation with the given ID">
 					<args>
-						<arg>U32</arg>
-						<arg>CString</arg>
+						<arg name="track" type="U32"/>
+						<arg name="animId" type="U32"/>
 					</args>
-					<return>AnimationComponent&amp;</return>
+					<return type="AnimationState&amp;"/>
 				</method>
-				<method name="getAnimationChannel">
+				<method name="getAnimationTrackState">
 					<args>
-						<arg>U32</arg>
+						<arg name="track" type="U32"/>
 					</args>
-					<return>CString</return>
+					<return type="AnimationTrackState&amp;"/>
 				</method>
-				<method name="setAnimationBlendWeight">
+				<method name="getTrackHasAnimations">
 					<args>
-						<arg>U32</arg>
-						<arg>F32</arg>
+						<arg name="track" type="U32"/>
 					</args>
-					<return>AnimationComponent&amp;</return>
-				</method>
-				<method name="getAnimationBlendWeight">
-					<args>
-						<arg>U32</arg>
-					</args>
-					<return>F32</return>
-				</method>
-				<method name="setAnimationWrapMode">
-					<args>
-						<arg>U32</arg>
-						<arg>AnimationWrapMode</arg>
-					</args>
-					<return>AnimationComponent&amp;</return>
-				</method>
-				<method name="getAnimationWrapMode">
-					<args>
-						<arg>U32</arg>
-					</args>
-					<return>AnimationWrapMode</return>
-				</method>
-				<method name="setAnimationBlendMode">
-					<args>
-						<arg>U32</arg>
-						<arg>AnimationBlendMode</arg>
-					</args>
-					<return>AnimationComponent&amp;</return>
-				</method>
-				<method name="getAnimationBlendMode">
-					<args>
-						<arg>U32</arg>
-					</args>
-					<return>AnimationBlendMode</return>
-				</method>
-				<method name="setAnimationSpeed">
-					<args>
-						<arg>U32</arg>
-						<arg>F32</arg>
-					</args>
-					<return>AnimationComponent&amp;</return>
-				</method>
-				<method name="getAnimationSpeed">
-					<args>
-						<arg>U32</arg>
-					</args>
-					<return>F32</return>
+					<return type="Bool"/>
 				</method>
 				<method name="resetTrack">
 					<args>
-						<arg>U32</arg>
+						<arg name="track" type="U32"/>
 					</args>
 				</method>
-				<method name="setAnimationState">
-					<args>
-						<arg>U32</arg>
-						<arg>AnimationState</arg>
-					</args>
-					<return>AnimationComponent&amp;</return>
+				<method name="getNodeTransformDelta" comment="Returns the transform delta of the animation since the last update">
+					<return type="Transform"/>
 				</method>
-				<method name="getAnimationState">
+				<method name="setNodeMotionMode">
 					<args>
-						<arg>U32</arg>
+						<arg name="mode" type="NodeMotionMode"/>
 					</args>
-					<return>AnimationState</return>
+				</method>
+				<method name="getNodeMotionMode">
+					<return type="NodeMotionMode"/>
 				</method>
 				<method name="isValid">
-					<return>Bool</return>
+					<return type="Bool"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="SkyboxComponent">
+		<class name="SkyboxComponent" comment="It controls the skybox and atmosphere. See the GpuSceneSkybox for comments.">
 			<methods>
 				<method name="setSkyboxComponentType">
 					<args>
-						<arg>SkyboxComponentType</arg>
+						<arg name="type" type="SkyboxComponentType"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="getSkyboxComponentType">
-					<return>SkyboxComponentType</return>
+					<return type="SkyboxComponentType"/>
 				</method>
 				<method name="setSkySolidColor">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="color" type="Vec3"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="getSkySolidColor">
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
-				<method name="setSkyImageFilename">
+				<method name="setSkyImageFilepath">
 					<args>
-						<arg>CString</arg>
+						<arg name="filepath" type="CString"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="setSkyImageColorBias">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="bias" type="Vec3"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="setSkyImageColorScale">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="scale" type="Vec3"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="setMinFogDensity">
 					<args>
-						<arg>F32</arg>
+						<arg name="density" type="F32"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="setMaxFogDensity">
 					<args>
-						<arg>F32</arg>
+						<arg name="density" type="F32"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
-				<method name="setHeightOfMinFogDensity">
+				<method name="setHeightOfMinFogDensity" comment="The height (units) where fog density is getMinFogDensity().">
 					<args>
-						<arg>F32</arg>
+						<arg name="height" type="F32"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
-				<method name="setHeightOfMaxFogDensity">
+				<method name="setHeightOfMaxFogDensity" comment="The height (units) where fog density is getMaxFogDensity().">
 					<args>
-						<arg>F32</arg>
+						<arg name="height" type="F32"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 				<method name="setFogDiffuseColor">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="color" type="Vec3"/>
 					</args>
-					<return>SkyboxComponent&amp;</return>
+					<return type="SkyboxComponent&amp;"/>
 				</method>
 			</methods>
 		</class>
 
 		<!-- Nodes -->
-		<class name="SceneNode">
+		<class name="SceneNode" comment="Base class of the scene">
 			<methods>
-				<method name="getName">
-					<return>CString</return>
+				<method name="getName" comment="Return the name. It may be empty for nodes that we don't want to track.">
+					<return type="CString"/>
 				</method>
 				<method name="setParent">
 					<args>
-						<arg>SceneNode*</arg>
-						<arg>ReparentFlag</arg>
+						<arg name="parent" type="SceneNode*"/>
+						<arg name="flags" type="ReparentFlag"/>
 					</args>
 				</method>
-				<method name="markForDeletion"></method>
+				<method name="markForDeletion" comment="Mark this and the children nodes for deletion"></method>
 
 				<method name="setLocalOrigin">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="origin" type="Vec3"/>
 					</args>
 				</method>
 				<method name="getLocalOrigin">
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="setLocalRotation">
 					<args>
-						<arg>const Mat3&amp;</arg>
+						<arg name="rotation" type="const Mat3&amp;"/>
 					</args>
 				</method>
 				<method name="getLocalRotation">
-					<return>Mat3</return>
+					<return type="Mat3"/>
 				</method>
 				<method name="setLocalScale">
 					<args>
-						<arg>Vec3</arg>
+						<arg name="scale" type="Vec3"/>
 					</args>
 				</method>
 				<method name="getLocalScale">
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="setLocalTransform">
 					<args>
-						<arg>const Transform&amp;</arg>
+						<arg name="transform" type="const Transform&amp;"/>
 					</args>
 				</method>
 				<method name="getLocalTransform">
-					<return>const Transform&amp;</return>
+					<return type="const Transform&amp;"/>
 				</method>
 
-				<method name="newLightComponent">
-					<return canBeNullptr="1">LightComponent*</return>
+				<method name="newLightComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="LightComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[LightComponent* ret = self->newComponent<LightComponent>();]]></overrideCall>
 				</method>
-				<method name="newLensFlareComponent">
-					<return canBeNullptr="1">LensFlareComponent*</return>
+				<method name="newLensFlareComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="LensFlareComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[LensFlareComponent* ret = self->newComponent<LensFlareComponent>();]]></overrideCall>
 				</method>
-				<method name="newDecalComponent">
-					<return canBeNullptr="1">DecalComponent*</return>
+				<method name="newDecalComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="DecalComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[DecalComponent* ret = self->newComponent<DecalComponent>();]]></overrideCall>
 				</method>
-				<method name="newTriggerComponent">
-					<return canBeNullptr="1">TriggerComponent*</return>
+				<method name="newTriggerComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="TriggerComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[TriggerComponent* ret = self->newComponent<TriggerComponent>();]]></overrideCall>
 				</method>
-				<method name="newFogDensityComponent">
-					<return canBeNullptr="1">FogDensityComponent*</return>
+				<method name="newFogDensityComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="FogDensityComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[FogDensityComponent* ret = self->newComponent<FogDensityComponent>();]]></overrideCall>
 				</method>
-				<method name="newCameraComponent">
-					<return canBeNullptr="1">CameraComponent*</return>
+				<method name="newCameraComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="CameraComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[CameraComponent* ret = self->newComponent<CameraComponent>();]]></overrideCall>
 				</method>
-				<method name="newGlobalIlluminationProbeComponent">
-					<return canBeNullptr="1">GlobalIlluminationProbeComponent*</return>
+				<method name="newGlobalIlluminationProbeComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="GlobalIlluminationProbeComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[GlobalIlluminationProbeComponent* ret = self->newComponent<GlobalIlluminationProbeComponent>();]]></overrideCall>
 				</method>
-				<method name="newReflectionProbeComponent">
-					<return canBeNullptr="1">ReflectionProbeComponent*</return>
+				<method name="newReflectionProbeComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="ReflectionProbeComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[ReflectionProbeComponent* ret = self->newComponent<ReflectionProbeComponent>();]]></overrideCall>
 				</method>
-				<method name="newBodyComponent">
-					<return canBeNullptr="1">BodyComponent*</return>
+				<method name="newBodyComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="BodyComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[BodyComponent* ret = self->newComponent<BodyComponent>();]]></overrideCall>
 				</method>
-				<method name="newParticleEmitter2Component">
-					<return canBeNullptr="1">ParticleEmitter2Component*</return>
+				<method name="newParticleEmitter2Component" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="ParticleEmitter2Component*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[ParticleEmitter2Component* ret = self->newComponent<ParticleEmitter2Component>();]]></overrideCall>
 				</method>
-				<method name="newMeshComponent">
-					<return canBeNullptr="1">MeshComponent*</return>
+				<method name="newMeshComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="MeshComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[MeshComponent* ret = self->newComponent<MeshComponent>();]]></overrideCall>
 				</method>
-				<method name="newMaterialComponent">
-					<return canBeNullptr="1">MaterialComponent*</return>
+				<method name="newMaterialComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="MaterialComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[MaterialComponent* ret = self->newComponent<MaterialComponent>();]]></overrideCall>
 				</method>
-				<method name="newSkinComponent">
-					<return canBeNullptr="1">SkinComponent*</return>
+				<method name="newSkinComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="SkinComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[SkinComponent* ret = self->newComponent<SkinComponent>();]]></overrideCall>
 				</method>
-				<method name="newAnimationComponent">
-					<return canBeNullptr="1">AnimationComponent*</return>
+				<method name="newAnimationComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="AnimationComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[AnimationComponent* ret = self->newComponent<AnimationComponent>();]]></overrideCall>
 				</method>
-				<method name="newSkyboxComponent">
-					<return canBeNullptr="1">SkyboxComponent*</return>
+				<method name="newSkyboxComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="SkyboxComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[SkyboxComponent* ret = self->newComponent<SkyboxComponent>();]]></overrideCall>
 				</method>
-				<method name="newJointComponent">
-					<return canBeNullptr="1">JointComponent*</return>
+				<method name="newJointComponent" comment="Create and append a component to the components container. The SceneNode has the ownership.">
+					<return type="JointComponent*" canBeNullptr="1"/>
 					<overrideCall><![CDATA[JointComponent* ret = self->newComponent<JointComponent>();]]></overrideCall>
 				</method>
 
-				<method name="getFirstLightComponent">
-					<return>LightComponent&amp;</return>
-					<overrideCall><![CDATA[LightComponent& ret = self->getFirstComponentOfType<LightComponent>();]]></overrideCall>
+				<method name="tryGetFirstLightComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="LightComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[LightComponent* ret = self->tryGetFirstComponentOfType<LightComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstLensFlareComponent">
-					<return>LensFlareComponent&amp;</return>
-					<overrideCall><![CDATA[LensFlareComponent& ret = self->getFirstComponentOfType<LensFlareComponent>();]]></overrideCall>
+				<method name="tryGetFirstLensFlareComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="LensFlareComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[LensFlareComponent* ret = self->tryGetFirstComponentOfType<LensFlareComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstDecalComponent">
-					<return>DecalComponent&amp;</return>
-					<overrideCall><![CDATA[DecalComponent& ret = self->getFirstComponentOfType<DecalComponent>();]]></overrideCall>
+				<method name="tryGetFirstDecalComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="DecalComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[DecalComponent* ret = self->tryGetFirstComponentOfType<DecalComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstTriggerComponent">
-					<return>TriggerComponent&amp;</return>
-					<overrideCall><![CDATA[TriggerComponent& ret = self->getFirstComponentOfType<TriggerComponent>();]]></overrideCall>
+				<method name="tryGetFirstTriggerComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="TriggerComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[TriggerComponent* ret = self->tryGetFirstComponentOfType<TriggerComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstFogDensityComponent">
-					<return>FogDensityComponent&amp;</return>
-					<overrideCall><![CDATA[FogDensityComponent& ret = self->getFirstComponentOfType<FogDensityComponent>();]]></overrideCall>
+				<method name="tryGetFirstFogDensityComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="FogDensityComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[FogDensityComponent* ret = self->tryGetFirstComponentOfType<FogDensityComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstCameraComponent">
-					<return>CameraComponent&amp;</return>
-					<overrideCall><![CDATA[CameraComponent& ret = self->getFirstComponentOfType<CameraComponent>();]]></overrideCall>
+				<method name="tryGetFirstCameraComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="CameraComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[CameraComponent* ret = self->tryGetFirstComponentOfType<CameraComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstGlobalIlluminationProbeComponent">
-					<return>GlobalIlluminationProbeComponent&amp;</return>
-					<overrideCall><![CDATA[GlobalIlluminationProbeComponent& ret = self->getFirstComponentOfType<GlobalIlluminationProbeComponent>();]]></overrideCall>
+				<method name="tryGetFirstGlobalIlluminationProbeComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="GlobalIlluminationProbeComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[GlobalIlluminationProbeComponent* ret = self->tryGetFirstComponentOfType<GlobalIlluminationProbeComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstReflectionProbeComponent">
-					<return>ReflectionProbeComponent&amp;</return>
-					<overrideCall><![CDATA[ReflectionProbeComponent& ret = self->getFirstComponentOfType<ReflectionProbeComponent>();]]></overrideCall>
+				<method name="tryGetFirstReflectionProbeComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="ReflectionProbeComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[ReflectionProbeComponent* ret = self->tryGetFirstComponentOfType<ReflectionProbeComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstBodyComponent">
-					<return>BodyComponent&amp;</return>
-					<overrideCall><![CDATA[BodyComponent& ret = self->getFirstComponentOfType<BodyComponent>();]]></overrideCall>
+				<method name="tryGetFirstBodyComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="BodyComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[BodyComponent* ret = self->tryGetFirstComponentOfType<BodyComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstMeshComponent">
-					<return>MeshComponent&amp;</return>
-					<overrideCall><![CDATA[MeshComponent& ret = self->getFirstComponentOfType<MeshComponent>();]]></overrideCall>
+				<method name="tryGetFirstMeshComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="MeshComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[MeshComponent* ret = self->tryGetFirstComponentOfType<MeshComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstMaterialComponent">
-					<return>MaterialComponent&amp;</return>
-					<overrideCall><![CDATA[MaterialComponent& ret = self->getFirstComponentOfType<MaterialComponent>();]]></overrideCall>
+				<method name="tryGetFirstMaterialComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="MaterialComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[MaterialComponent* ret = self->tryGetFirstComponentOfType<MaterialComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstSkinComponent">
-					<return>SkinComponent&amp;</return>
-					<overrideCall><![CDATA[SkinComponent& ret = self->getFirstComponentOfType<SkinComponent>();]]></overrideCall>
+				<method name="tryGetFirstSkinComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="SkinComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[SkinComponent* ret = self->tryGetFirstComponentOfType<SkinComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstAnimationComponent">
-					<return>AnimationComponent&amp;</return>
-					<overrideCall><![CDATA[AnimationComponent& ret = self->getFirstComponentOfType<AnimationComponent>();]]></overrideCall>
+				<method name="tryGetFirstAnimationComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="AnimationComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[AnimationComponent* ret = self->tryGetFirstComponentOfType<AnimationComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstSkyboxComponent">
-					<return>SkyboxComponent&amp;</return>
-					<overrideCall><![CDATA[SkyboxComponent& ret = self->getFirstComponentOfType<SkyboxComponent>();]]></overrideCall>
+				<method name="tryGetFirstSkyboxComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="SkyboxComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[SkyboxComponent* ret = self->tryGetFirstComponentOfType<SkyboxComponent>();]]></overrideCall>
 				</method>
-				<method name="getFirstJointComponent">
-					<return>JointComponent&amp;</return>
-					<overrideCall><![CDATA[JointComponent& ret = self->getFirstComponentOfType<JointComponent>();]]></overrideCall>
+				<method name="tryGetFirstJointComponent" comment="Try getting a pointer to the first component of the requested type">
+					<return type="JointComponent*" canBeNullptr="1"/>
+					<overrideCall><![CDATA[JointComponent* ret = self->tryGetFirstComponentOfType<JointComponent>();]]></overrideCall>
 				</method>
 			</methods>
 		</class>
-		<class name="SceneGraph">
+		<class name="SceneGraph" comment="The scene graph that holds all the scene entities">
 			<methods>
-				<method name="newSceneNode">
+				<method name="newSceneNode" comment="Create a new SceneNode&#10;Note: Thread-safe against itself. Can be called by SceneNode::update">
 					<overrideCall><![CDATA[SceneNode* ret = newSceneNode<SceneNode>(self, arg0);]]></overrideCall>
 					<args>
-						<arg>CString</arg>
+						<arg name="name" type="CString" comment="The unique name of the node. If it's empty the node is not searchable."/>
 					</args>
-					<return>SceneNode*</return>
+					<return type="SceneNode*"/>
 				</method>
 				<method name="setActiveCameraNode">
 					<args>
-						<arg>SceneNode*</arg>
+						<arg name="cameraNode" type="SceneNode*"/>
 					</args>
 				</method>
-				<method name="tryFindSceneNode">
+				<method name="tryFindSceneNode" comment="Note: Thread-safe against itself. Can be called by SceneNode::update">
 					<args>
-						<arg>CString</arg>
+						<arg name="name" type="CString"/>
 					</args>
-					<return canBeNullptr="1">SceneNode*</return>
+					<return type="SceneNode*" canBeNullptr="1"/>
 				</method>
 			</methods>
 		</class>
 
 		<!-- Events -->
-		<class name="Event">
+		<class name="Event" comment="The base class for all events">
 			<methods>
 				<method name="getAssociatedSceneNodes">
-					<return>WeakArraySceneNodePtr</return>
+					<return type="WeakArraySceneNodePtr"/>
 				</method>
 			</methods>
 		</class>
 
-		<class name="ScriptEvent"/>
+		<class name="ScriptEvent" comment="A generic event that uses scripts. The script should contain something like this:&#10;function update(event, prevTime, crntTime)&#10;&#9;-- Do something&#10;end&#10;&#10;function onKilled(event, prevTime, crntTime)&#10;&#9;-- Do something&#10;end"/>
 
-		<class name="EventManager">
+		<class name="EventManager" comment="This manager creates the events and keeps track of them">
 			<methods>
-				<method name="newScriptEvent">
+				<method name="newScriptEvent" comment="Create a new event&#10;It's thread-safe against itself. Can be called in Event::update.">
 					<overrideCall><![CDATA[ScriptEvent* ret = newEvent<ScriptEvent>(self, arg0, arg1, arg2);]]></overrideCall>
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>WeakArray&lt;SceneNode*&gt;</arg>
+						<arg name="startTime" type="F32"/>
+						<arg name="duration" type="F32"/>
+						<arg name="nodes" type="WeakArray&lt;SceneNode*&gt;"/>
 					</args>
-					<return>ScriptEvent*</return>
+					<return type="ScriptEvent*"/>
 				</method>
 			</methods>
 		</class>
@@ -946,11 +1017,11 @@ using WeakArraySceneNodePtr = WeakArray<SceneNode*>;
 	<functions>
 		<function name="getSceneGraph">
 			<overrideCall>SceneGraph* ret = getSceneGraph(l);</overrideCall>
-			<return>SceneGraph*</return>
+			<return type="SceneGraph*"/>
 		</function>
 		<function name="getEventManager">
 			<overrideCall>EventManager* ret = getEventManager(l);</overrideCall>
-			<return>EventManager*</return>
+			<return type="EventManager*"/>
 		</function>
 	</functions>
 	<tail><![CDATA[} // end namespace anki]]></tail>

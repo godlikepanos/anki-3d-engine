@@ -86,11 +86,11 @@ public:
 
 	// Step 1: Just load the header of the image file and use the ResourceFilesystem to do so
 	// Not thread-safe
-	Error loadHeaderFromResourceFile(CString filename, U32 maxSurfaceOrVolumeDimension = kMaxU32);
+	Error loadHeaderFromResourceFile(CString filepath, U32 maxSurfaceOrVolumeDimension = kMaxU32);
 
 	// Step 1: See loadHeaderFromResourceFile(), same thing but opens a system file
 	// Not thread-safe
-	Error loadHeaderFromSystemFile(CString filename, U32 maxSurfaceOrVolumeDimension = kMaxU32);
+	Error loadHeaderFromSystemFile(CString filepath, U32 maxSurfaceOrVolumeDimension = kMaxU32);
 
 	// Step 2: Fetch a surface or a volume from the file
 	// Not thread-safe
@@ -136,7 +136,7 @@ private:
 	static Error loadStb(Bool isFloat, FileInterface& fs, U32& width, U32& height,
 						 DynamicArray<U8, MemoryPoolPtrWrapper<BaseMemoryPool>, PtrSize>& data);
 
-	Error loadHeaderInternal(FileInterface& file, const CString& filename);
+	Error loadHeaderInternal(FileInterface& file, const CString& filepath);
 
 	Error loadAnkiImageHeader(FileInterface& file);
 

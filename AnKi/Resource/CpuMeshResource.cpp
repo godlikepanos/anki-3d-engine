@@ -10,11 +10,11 @@
 
 namespace anki {
 
-Error CpuMeshResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error CpuMeshResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	MeshBinaryLoader loader(&ResourceMemoryPool::getSingleton());
 
-	ANKI_CHECK(loader.load(filename));
+	ANKI_CHECK(loader.load(filepath));
 	ANKI_CHECK(loader.storeIndicesAndPosition(loader.getHeader().m_lodCount - 1, m_indicesMaxLod, m_positionsMaxLod));
 
 	m_isConvex = !!(loader.getHeader().m_flags & MeshBinaryFlag::kConvex);

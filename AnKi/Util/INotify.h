@@ -9,10 +9,7 @@
 
 namespace anki {
 
-/// @addtogroup util_file
-/// @{
-
-/// A wrapper on top of inotify. Check for filesystem updates.
+// A wrapper on top of inotify. Check for filesystem updates.
 class INotify
 {
 public:
@@ -29,14 +26,14 @@ public:
 	// Non-copyable
 	INotify& operator=(const INotify&) = delete;
 
-	/// @param path Path to file or directory.
+	// path: Path to file or directory.
 	Error init(CString path)
 	{
 		m_path = path;
 		return initInternal();
 	}
 
-	/// Check if the file was modified in any way.
+	// Check if the file was modified in any way.
 	Error pollEvents(Bool& modified);
 
 private:
@@ -49,6 +46,5 @@ private:
 	void destroyInternal();
 	Error initInternal();
 };
-/// @}
 
 } // end namespace anki

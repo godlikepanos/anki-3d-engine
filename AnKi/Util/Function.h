@@ -11,23 +11,19 @@
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
-/// This is almost like a re-implementation of std::function. The difference is that it has some functionality to avoid
-/// allocations. Can be used like:
-/// @code
-/// Function<Error(U32, F32), 16> func([&someInt](U32 u, F32 f) {someInt = xxx + u + f; return Error::kNone;});
-/// func.call(10, 1.2f);
-/// @endcode
-/// @tparam kTInlineStorageSize Optional inline storage to avoid deallocations (small object optimization)
+// This is almost like a re-implementation of std::function. The difference is that it has some functionality to avoid
+// allocations. Can be used like:
+// Function<Error(U32, F32), 16> func([&someInt](U32 u, F32 f) {someInt = xxx + u + f; return Error::kNone;});
+// func.call(10, 1.2f);
+//
+// kTInlineStorageSize: Optional inline storage to avoid deallocations (small object optimization)
 template<typename TReturn, typename... TArgs, typename TMemoryPool, PtrSize kTInlineStorageSize>
 class Function<TReturn(TArgs...), TMemoryPool, kTInlineStorageSize>
 {
 public:
 	Function() = default;
 
-	/// Initialize.
+	// Initialize.
 	template<typename TFunc>
 	Function(TFunc func, const TMemoryPool& pool = TMemoryPool())
 		: m_pool(pool)
@@ -72,13 +68,13 @@ public:
 		}
 	}
 
-	/// Move.
+	// Move.
 	Function(Function&& b)
 	{
 		*this = std::move(b);
 	}
 
-	/// Copy.
+	// Copy.
 	Function(const Function& b)
 	{
 		*this = b;
@@ -89,7 +85,7 @@ public:
 		destroy();
 	}
 
-	/// Copy.
+	// Copy.
 	Function& operator=(const Function& b)
 	{
 		destroy();
@@ -121,7 +117,7 @@ public:
 		return *this;
 	}
 
-	/// Move.
+	// Move.
 	Function& operator=(Function&& b)
 	{
 		destroy();
@@ -132,7 +128,7 @@ public:
 		return *this;
 	}
 
-	/// Destroy the object.
+	// Destroy the object.
 	void destroy()
 	{
 		if(getState() == kStateAllocated)
@@ -145,13 +141,13 @@ public:
 		m_state = kStateUninitialized;
 	}
 
-	/// Call the Function with some arguments.
+	// Call the Function with some arguments.
 	TReturn call(TArgs... args) const
 	{
 		return getFunctionCallback()(*this, args...);
 	}
 
-	/// Same as call().
+	// Same as call().
 	TReturn operator()(TArgs... args) const
 	{
 		return getFunctionCallback()(*this, args...);
@@ -252,6 +248,5 @@ private:
 		ANKI_ASSERT(f == getFunctionCallback());
 	}
 };
-/// @}
 
 } // end namespace anki
