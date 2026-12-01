@@ -183,6 +183,7 @@ Error GpuVisibility::init()
 void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisibilityInput& in, GpuVisibilityOutput& out)
 {
 	ANKI_ASSERT(in.m_lodReferencePoint.x != kMaxF32);
+	ANKI_ASSERT(in.m_pointOfTest.x != kMaxF32);
 
 	if(RenderStateBucketContainer::getSingleton().getBucketsActiveUserCount(in.m_technique) == 0) [[unlikely]]
 	{
@@ -206,6 +207,9 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 		RenderTargetHandle m_hzbRt;
 		Mat4 m_viewProjMat;
 		UVec2 m_finalRenderTargetSize;
+		Vec3 m_pointOfTest;
+		Vec3 m_dirAwayFromPointOfTest;
+		Bool m_isOrthographicProjection;
 	};
 
 	FrustumTestData* frustumTestData = nullptr;
@@ -223,8 +227,12 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 	{
 		frustumTestData = newInstance<FrustumTestData>(getRenderer().getFrameMemoryPool());
 		const FrustumGpuVisibilityInput& fin = static_cast<FrustumGpuVisibilityInput&>(in);
+		ANKI_ASSERT(!fin.m_isOrthographicProjection || fin.m_dirAwayFromPointOfTest.x != kMaxF32);
 		frustumTestData->m_viewProjMat = fin.m_viewProjectionMatrix;
 		frustumTestData->m_finalRenderTargetSize = fin.m_viewportSize;
+		frustumTestData->m_pointOfTest = fin.m_pointOfTest;
+		frustumTestData->m_dirAwayFromPointOfTest = fin.m_dirAwayFromPointOfTest;
+		frustumTestData->m_isOrthographicProjection = fin.m_isOrthographicProjection;
 
 		if(fin.m_hzbRt)
 		{
@@ -738,7 +746,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 		}
 
 		pass.setWork([this, stage1Mem, stage2Mem, bLegacyRendering, bMeshletRendering, bHwMeshletRendering, out, frustumTestData,
-					  lodReferencePoint = in.m_lodReferencePoint, bStoreMeshletsFailedHzb](RenderPassWorkContext& rpass) {
+					  bStoreMeshletsFailedHzb](RenderPassWorkContext& rpass) {
 			ANKI_TRACE_SCOPED_EVENT(GpuVis2ndStage);
 			CommandBuffer& cmdb = *rpass.m_commandBuffer;
 
@@ -814,8 +822,10 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 				{
 					GpuVisibilityMeshletConstants consts;
 					consts.m_viewProjectionMatrix = frustumTestData->m_viewProjMat;
-					consts.m_cameraPos = lodReferencePoint;
+					consts.m_pointOfTest = frustumTestData->m_pointOfTest;
 					consts.m_viewportSizef = Vec2(frustumTestData->m_finalRenderTargetSize);
+					consts.m_dirAwayFromPointOfTest = frustumTestData->m_dirAwayFromPointOfTest;
+					consts.m_isOrthographicProjection = frustumTestData->m_isOrthographicProjection;
 
 					Array<Plane, 6> planes;
 					extractClipPlanes(frustumTestData->m_viewProjMat, planes);
@@ -906,7 +916,9 @@ void GpuVisibility::populateRenderGraphStage3(FrustumGpuVisibilityInput& in, Gpu
 
 		GpuVisibilityMeshletConstants consts;
 		consts.m_viewProjectionMatrix = in.m_viewProjectionMatrix;
-		consts.m_cameraPos = in.m_lodReferencePoint;
+		consts.m_pointOfTest = in.m_pointOfTest;
+		consts.m_dirAwayFromPointOfTest = in.m_dirAwayFromPointOfTest;
+		consts.m_isOrthographicProjection = in.m_isOrthographicProjection;
 		consts.m_viewportSizef = Vec2(in.m_viewportSize);
 		Array<Plane, 6> planes;
 		extractClipPlanes(in.m_viewProjectionMatrix, planes);

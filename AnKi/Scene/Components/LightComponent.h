@@ -27,6 +27,16 @@ enum class LightComponentType : U8
 
 inline constexpr Array<const Char*, U32(LightComponentType::kCount)> kLightComponentTypeNames = {"Point", "Spot", "Directional"};
 
+class CascadeFrustum
+{
+public:
+	Mat4 m_projectionMatrix;
+	Mat3x4 m_viewMatrix;
+	Mat3x4 m_transform;
+	Vec3 m_eye; // In world space
+	Array<F32, U32(FrustumPlaneType::kCount)> m_planes; // In local space
+};
+
 // Light component. Contains all the info of lights.
 class LightComponent : public SceneComponent
 {
@@ -293,13 +303,11 @@ public:
 	}
 
 	// Calculate some matrices for each cascade. For dir lights.
-	// cameraFrustum Who is looking at the light.
-	// cascadeDistances The distances of the cascades.
-	// cascadeProjMats View projection matrices for each cascade.
-	// cascadeViewMats View matrices for each cascade. Optional.
-	ANKI_INTERNAL void computeCascadeFrustums(const Frustum& cameraFrustum, ConstWeakArray<F32> cascadeDistances, WeakArray<Mat4> cascadeProjMats,
-											  WeakArray<Mat3x4> cascadeViewMats = {},
-											  WeakArray<Array<F32, U32(FrustumPlaneType::kCount)>> cascadePlanes = {}) const;
+	// cameraFrustum: Who is looking at the light.
+	// cascadeDistances: The distances of the cascades.
+	// cascadeFrustums: The output
+	ANKI_INTERNAL void computeCascadeFrustums(const Frustum& cameraFrustum, ConstWeakArray<F32> cascadeDistances,
+											  WeakArray<CascadeFrustum> cascadeFrustums) const;
 
 	ANKI_INTERNAL void setShadowAtlasUvViewports(ConstWeakArray<Vec4> viewports);
 

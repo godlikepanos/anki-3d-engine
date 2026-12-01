@@ -206,10 +206,13 @@ void IndirectDiffuseProbes::populateRenderGraph()
 				visIn.m_technique = RenderingTechnique::kGBuffer;
 				visIn.m_viewProjectionMatrix = frustum.getViewProjectionMatrix();
 				visIn.m_lodReferencePoint = cellCenter;
+				visIn.m_pointOfTest = visIn.m_lodReferencePoint;
 				visIn.m_lodDistances = lodDistances;
 				visIn.m_rgraph = &rgraph;
 				visIn.m_viewportSize = UVec2(m_tileSize);
 				visIn.m_limitMemory = true;
+				visIn.m_isOrthographicProjection = false;
+				visIn.m_dirAwayFromPointOfTest = -frustum.getWorldTransform().getRotation().getZAxis();
 
 				getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
 			}
@@ -270,16 +273,15 @@ void IndirectDiffuseProbes::populateRenderGraph()
 
 			// Shadow visibility. Optional
 			GpuVisibilityOutput shadowVisOut;
-			Mat4 cascadeProjMat;
-			Mat3x4 cascadeViewMat;
+			CascadeFrustum cascadeFrustum;
 			Mat4 cascadeViewProjMat;
 			if(doShadows)
 			{
 				constexpr U32 kCascadeCount = 1;
 				dirLightc->computeCascadeFrustums(frustum, Array<F32, kCascadeCount>{probeToRefresh->getShadowsRenderRadius()},
-												  WeakArray<Mat4>(&cascadeProjMat, kCascadeCount), WeakArray<Mat3x4>(&cascadeViewMat, kCascadeCount));
+												  WeakArray<CascadeFrustum>(&cascadeFrustum, kCascadeCount));
 
-				cascadeViewProjMat = cascadeProjMat * Mat4(cascadeViewMat, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+				cascadeViewProjMat = cascadeFrustum.m_projectionMatrix * Mat4(cascadeFrustum.m_viewMatrix, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
 
 				Array<F32, kMaxLodCount - 1> lodDistances = {g_cvarRenderLod0MaxDistance, g_cvarRenderLod1MaxDistance};
 
@@ -288,10 +290,13 @@ void IndirectDiffuseProbes::populateRenderGraph()
 				visIn.m_technique = RenderingTechnique::kDepth;
 				visIn.m_viewProjectionMatrix = cascadeViewProjMat;
 				visIn.m_lodReferencePoint = cellCenter;
+				visIn.m_pointOfTest = cascadeFrustum.m_eye;
 				visIn.m_lodDistances = lodDistances;
 				visIn.m_rgraph = &rgraph;
 				visIn.m_viewportSize = UVec2(m_shadowMapping.m_rtDescr.m_height);
 				visIn.m_limitMemory = true;
+				visIn.m_isOrthographicProjection = true;
+				visIn.m_dirAwayFromPointOfTest = -cascadeFrustum.m_transform.getZAxis();
 
 				getRenderer().getGpuVisibility().populateRenderGraph(visIn, shadowVisOut);
 			}
@@ -317,30 +322,31 @@ void IndirectDiffuseProbes::populateRenderGraph()
 #define ANKI_RASTER_PATH 1
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
-				pass.setWork([this, shadowVisOut, cascadeViewProjMat, cascadeViewMat](RenderPassWorkContext& rgraphCtx) {
-					ANKI_TRACE_SCOPED_EVENT(IndirectDiffuseShadows);
-					CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+				pass.setWork(
+					[this, shadowVisOut, cascadeViewProjMat, cascadeViewMat = cascadeFrustum.m_viewMatrix](RenderPassWorkContext& rgraphCtx) {
+						ANKI_TRACE_SCOPED_EVENT(IndirectDiffuseShadows);
+						CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
 
-					cmdb.setPolygonOffset(kShadowsPolygonOffsetFactor, kShadowsPolygonOffsetUnits);
+						cmdb.setPolygonOffset(kShadowsPolygonOffsetFactor, kShadowsPolygonOffsetUnits);
 
-					const U32 rez = m_shadowMapping.m_rtDescr.m_width;
-					cmdb.setViewport(0, 0, rez, rez);
+						const U32 rez = m_shadowMapping.m_rtDescr.m_width;
+						cmdb.setViewport(0, 0, rez, rez);
 
-					RenderableDrawerArguments args;
-					args.m_viewMatrix = cascadeViewMat;
-					args.m_cameraTransform = cascadeViewMat.invertTransformation();
-					args.m_viewProjectionMatrix = cascadeViewProjMat;
-					args.m_previousViewProjectionMatrix = Mat4::getIdentity(); // Don't care
-					args.m_renderingTechinuqe = RenderingTechnique::kDepth;
-					args.m_viewport = UVec4(0, 0, rez, rez);
-					args.fill(shadowVisOut);
+						RenderableDrawerArguments args;
+						args.m_viewMatrix = cascadeViewMat;
+						args.m_cameraTransform = cascadeViewMat.invertTransformation();
+						args.m_viewProjectionMatrix = cascadeViewProjMat;
+						args.m_previousViewProjectionMatrix = Mat4::getIdentity(); // Don't care
+						args.m_renderingTechinuqe = RenderingTechnique::kDepth;
+						args.m_viewport = UVec4(0, 0, rez, rez);
+						args.fill(shadowVisOut);
 
-					getRenderer().getRenderableDrawer().drawMdi(args, rgraphCtx);
+						getRenderer().getRenderableDrawer().drawMdi(args, rgraphCtx);
 
-					cmdb.setPolygonOffset(0.0, 0.0);
+						cmdb.setPolygonOffset(0.0, 0.0);
 
-					// It's secondary, no need to restore the state
-				});
+						// It's secondary, no need to restore the state
+					});
 			}
 
 			// Light visibility

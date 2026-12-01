@@ -93,12 +93,15 @@ void GBuffer::populateRenderGraph()
 		visIn.m_technique = RenderingTechnique::kGBuffer;
 		visIn.m_viewProjectionMatrix = matrices.m_viewProjection;
 		visIn.m_lodReferencePoint = matrices.m_cameraTransform.getTranslationPart().xyz;
+		visIn.m_pointOfTest = visIn.m_lodReferencePoint;
 		visIn.m_lodDistances = lodDistances;
 		visIn.m_rgraph = &rgraph;
 		visIn.m_hzbRt = &m_runCtx.m_hzbRt;
 		visIn.m_gatherAabbIndices = isEditorEnabled();
 		visIn.m_viewportSize = getRenderer().getInternalResolution();
 		visIn.m_twoPhaseOcclusionCulling = getRenderer().getMeshletRenderingType() != MeshletRenderingType::kNone;
+		visIn.m_isOrthographicProjection = false;
+		visIn.m_dirAwayFromPointOfTest = -getRenderingContext().m_matrices.m_cameraTransform.getZAxis().xyz;
 
 		getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
 	}

@@ -290,16 +290,15 @@ void LightComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 	m_otherDirty = false;
 }
 
-void LightComponent::computeCascadeFrustums(const Frustum& primaryFrustum, ConstWeakArray<F32> cascadeDistances, WeakArray<Mat4> cascadeProjMats,
-											WeakArray<Mat3x4> cascadeViewMats,
-											WeakArray<Array<F32, U32(FrustumPlaneType::kCount)>> cascadePlanes) const
+void LightComponent::computeCascadeFrustums(const Frustum& primaryFrustum, ConstWeakArray<F32> cascadeDistances,
+											WeakArray<CascadeFrustum> cascadeFrustums) const
 {
 	ANKI_ASSERT(m_type == LightComponentType::kDirectional);
 	ANKI_ASSERT(m_shadow);
-	ANKI_ASSERT(cascadeProjMats.getSize() <= kMaxShadowCascades && cascadeProjMats.getSize() > 0);
-	ANKI_ASSERT(cascadeDistances.getSize() == cascadeProjMats.getSize());
+	ANKI_ASSERT(cascadeFrustums.getSize() <= kMaxShadowCascades && cascadeFrustums.getSize() > 0);
+	ANKI_ASSERT(cascadeDistances.getSize() == cascadeFrustums.getSize());
 
-	const U32 shadowCascadeCount = cascadeProjMats.getSize();
+	const U32 shadowCascadeCount = cascadeFrustums.getSize();
 
 	// Compute the texture matrices
 	if(primaryFrustum.getFrustumType() == FrustumType::kPerspective)
@@ -342,6 +341,8 @@ void LightComponent::computeCascadeFrustums(const Frustum& primaryFrustum, Const
 		// Compute the matrices
 		for(U32 cascade = 0; cascade < shadowCascadeCount; ++cascade)
 		{
+			CascadeFrustum& cascadeFrustum = cascadeFrustums[cascade];
+
 			const Sphere& sphere = boundingSpheres[cascade];
 			const Vec3 sphereCenter = sphere.getCenter().xyz;
 			const F32 sphereRadius = sphere.getRadius();
@@ -382,16 +383,6 @@ void LightComponent::computeCascadeFrustums(const Frustum& primaryFrustum, Const
 			Mat4 cascadeProjMat = Mat4::calculateOrthographicProjectionMatrix(sphereRadius, -sphereRadius, sphereRadius, -sphereRadius,
 																			  kClusterObjectFrustumNearPlane, far);
 
-			if(cascadePlanes.getSize() > 0)
-			{
-				cascadePlanes[cascade][FrustumPlaneType::kLeft] = -sphereRadius;
-				cascadePlanes[cascade][FrustumPlaneType::kRight] = sphereRadius;
-				cascadePlanes[cascade][FrustumPlaneType::kBottom] = -sphereRadius;
-				cascadePlanes[cascade][FrustumPlaneType::kTop] = sphereRadius;
-				cascadePlanes[cascade][FrustumPlaneType::kNear] = kClusterObjectFrustumNearPlane;
-				cascadePlanes[cascade][FrustumPlaneType::kFar] = far;
-			}
-
 			// Now it's time to stabilize the shadows by aligning the projection matrix
 			{
 				// Project a random fixed point to the light matrix
@@ -414,8 +405,17 @@ void LightComponent::computeCascadeFrustums(const Frustum& primaryFrustum, Const
 			}
 
 			// Write the results
-			cascadeProjMats[cascade] = cascadeProjMat;
-			cascadeViewMats[cascade] = Mat3x4(cascadeViewMat);
+			cascadeFrustum.m_projectionMatrix = cascadeProjMat;
+			cascadeFrustum.m_viewMatrix = Mat3x4(cascadeViewMat);
+			cascadeFrustum.m_transform = Mat3x4(cascadeTransform);
+			cascadeFrustum.m_eye = eye;
+
+			cascadeFrustum.m_planes[FrustumPlaneType::kLeft] = -sphereRadius;
+			cascadeFrustum.m_planes[FrustumPlaneType::kRight] = sphereRadius;
+			cascadeFrustum.m_planes[FrustumPlaneType::kBottom] = -sphereRadius;
+			cascadeFrustum.m_planes[FrustumPlaneType::kTop] = sphereRadius;
+			cascadeFrustum.m_planes[FrustumPlaneType::kNear] = kClusterObjectFrustumNearPlane;
+			cascadeFrustum.m_planes[FrustumPlaneType::kFar] = far;
 		}
 	}
 	else

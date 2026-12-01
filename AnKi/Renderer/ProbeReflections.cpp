@@ -260,10 +260,13 @@ void ProbeReflections::populateRenderGraph()
 			visIn.m_technique = RenderingTechnique::kGBuffer;
 			visIn.m_viewProjectionMatrix = frustum.getViewProjectionMatrix();
 			visIn.m_lodReferencePoint = probeToRefresh->getWorldPosition();
+			visIn.m_pointOfTest = visIn.m_lodReferencePoint;
 			visIn.m_lodDistances = lodDistances;
 			visIn.m_rgraph = &rgraph;
 			visIn.m_viewportSize = UVec2(m_gbuffer.m_tileSize);
 			visIn.m_limitMemory = true;
+			visIn.m_isOrthographicProjection = false;
+			visIn.m_dirAwayFromPointOfTest = -frustum.getWorldTransform().getRotation().getZAxis();
 
 			getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
 		}
@@ -323,15 +326,14 @@ void ProbeReflections::populateRenderGraph()
 		// Shadow visibility. Optional
 		GpuVisibilityOutput shadowVisOut;
 		Mat4 cascadeViewProjMat;
-		Mat3x4 cascadeViewMat;
-		Mat4 cascadeProjMat;
+		CascadeFrustum cascadeFrustum;
 		if(doShadows)
 		{
 			constexpr U32 kCascadeCount = 1;
 			dirLightc->computeCascadeFrustums(frustum, Array<F32, kCascadeCount>{probeToRefresh->getShadowsRenderRadius()},
-											  WeakArray<Mat4>(&cascadeProjMat, kCascadeCount), WeakArray<Mat3x4>(&cascadeViewMat, kCascadeCount));
+											  WeakArray<CascadeFrustum>(&cascadeFrustum, kCascadeCount));
 
-			cascadeViewProjMat = cascadeProjMat * Mat4(cascadeViewMat, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+			cascadeViewProjMat = cascadeFrustum.m_projectionMatrix * Mat4(cascadeFrustum.m_viewMatrix, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
 
 			Array<F32, kMaxLodCount - 1> lodDistances = {g_cvarRenderLod0MaxDistance, g_cvarRenderLod1MaxDistance};
 
@@ -340,10 +342,13 @@ void ProbeReflections::populateRenderGraph()
 			visIn.m_technique = RenderingTechnique::kDepth;
 			visIn.m_viewProjectionMatrix = cascadeViewProjMat;
 			visIn.m_lodReferencePoint = probeToRefresh->getWorldPosition();
+			visIn.m_pointOfTest = cascadeFrustum.m_eye;
 			visIn.m_lodDistances = lodDistances;
 			visIn.m_rgraph = &rgraph;
 			visIn.m_viewportSize = UVec2(m_shadowMapping.m_rtDescr.m_height);
 			visIn.m_limitMemory = true;
+			visIn.m_isOrthographicProjection = true;
+			visIn.m_dirAwayFromPointOfTest = -cascadeFrustum.m_transform.getZAxis();
 
 			getRenderer().getGpuVisibility().populateRenderGraph(visIn, shadowVisOut);
 		}
@@ -369,7 +374,7 @@ void ProbeReflections::populateRenderGraph()
 #define ANKI_RASTER_PATH 1
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
-			pass.setWork([this, shadowVisOut, cascadeViewProjMat, cascadeViewMat](RenderPassWorkContext& rgraphCtx) {
+			pass.setWork([this, shadowVisOut, cascadeViewProjMat, cascadeViewMat = cascadeFrustum.m_viewMatrix](RenderPassWorkContext& rgraphCtx) {
 				ANKI_TRACE_SCOPED_EVENT(ProbeReflections);
 
 				CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;

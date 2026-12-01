@@ -406,11 +406,14 @@ void ShadowMapping::processLights()
 			visIn.m_passesName = generateTempPassName("Shadows spot light UUID:%u", lightc->getUuid());
 			visIn.m_technique = RenderingTechnique::kDepth;
 			visIn.m_lodReferencePoint = cameraOrigin;
+			visIn.m_pointOfTest = lightc->getWorldPosition();
 			visIn.m_lodDistances = lodDistances;
 			visIn.m_rgraph = &rgraph;
 			visIn.m_viewProjectionMatrix = lightc->getSpotLightViewProjectionMatrix();
 			visIn.m_hashVisibles = true;
 			visIn.m_viewportSize = atlasViewport.zw;
+			visIn.m_dirAwayFromPointOfTest = lightc->getDirection();
+			visIn.m_isOrthographicProjection = false;
 
 			GpuVisibilityOutput visOut;
 			getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
@@ -449,14 +452,12 @@ void ShadowMapping::processLights()
 		cascadeDistances[3] = g_cvarRenderShadowCascade3Distance;
 
 		Array<Mat4, kMaxShadowCascades> cascadeViewProjMats;
-		Array<Mat3x4, kMaxShadowCascades> cascadeViewMats;
-		Array<Mat4, kMaxShadowCascades> cascadeProjMats;
-		Array<Array<F32, U32(FrustumPlaneType::kCount)>, kMaxShadowCascades> cascadePlanes;
-		dirLight->computeCascadeFrustums(mainCam.getFrustum(), {&cascadeDistances[0], cascadeCount}, {&cascadeProjMats[0], cascadeCount},
-										 {&cascadeViewMats[0], cascadeCount}, {cascadePlanes.getBegin(), cascadeCount});
+		Array<CascadeFrustum, kMaxShadowCascades> cascadeFrustums;
+		dirLight->computeCascadeFrustums(mainCam.getFrustum(), {&cascadeDistances[0], cascadeCount}, {&cascadeFrustums[0], cascadeCount});
 		for(U cascade = 0; cascade < cascadeCount; ++cascade)
 		{
-			cascadeViewProjMats[cascade] = cascadeProjMats[cascade] * Mat4(cascadeViewMats[cascade], Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+			cascadeViewProjMats[cascade] =
+				cascadeFrustums[cascade].m_projectionMatrix * Mat4(cascadeFrustums[cascade].m_viewMatrix, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
 		}
 
 		// HZB generation
@@ -470,8 +471,8 @@ void ShadowMapping::processLights()
 		{
 			hzbGenIn.m_cascades[cascade].m_hzbRt = rgraph.newRenderTarget(m_cascadeHzbRtDescrs[cascade]);
 			hzbGenIn.m_cascades[cascade].m_hzbRtSize = UVec2(m_cascadeHzbRtDescrs[cascade].m_width, m_cascadeHzbRtDescrs[cascade].m_height);
-			hzbGenIn.m_cascades[cascade].m_viewMatrix = cascadeViewMats[cascade];
-			hzbGenIn.m_cascades[cascade].m_projectionMatrix = cascadeProjMats[cascade];
+			hzbGenIn.m_cascades[cascade].m_viewMatrix = cascadeFrustums[cascade].m_viewMatrix;
+			hzbGenIn.m_cascades[cascade].m_projectionMatrix = cascadeFrustums[cascade].m_projectionMatrix;
 			hzbGenIn.m_cascades[cascade].m_cascadeMaxDistance = cascadeDistances[cascade];
 		}
 
@@ -487,21 +488,24 @@ void ShadowMapping::processLights()
 			visIn.m_technique = RenderingTechnique::kDepth;
 			visIn.m_viewProjectionMatrix = cascadeViewProjMats[cascade];
 			visIn.m_lodReferencePoint = ctx.m_matrices.m_cameraTransform.getTranslationPart().xyz;
+			visIn.m_pointOfTest = cascadeFrustums[cascade].m_eye;
 			visIn.m_lodDistances = lodDistances;
 			visIn.m_hzbRt = &hzbGenIn.m_cascades[cascade].m_hzbRt;
 			visIn.m_rgraph = &rgraph;
 			visIn.m_viewportSize = dirLightAtlasViewports[cascade].zw;
+			visIn.m_dirAwayFromPointOfTest = -cascadeFrustums[cascade].m_transform.getZAxis();
+			visIn.m_isOrthographicProjection = true;
 
 			GpuVisibilityOutput visOut;
 			getRenderer().getGpuVisibility().populateRenderGraph(visIn, visOut);
 
 			// Draw
-			createDrawShadowsPass(dirLightAtlasViewports[cascade], cascadeViewProjMats[cascade], cascadeViewMats[cascade], visOut, {},
+			createDrawShadowsPass(dirLightAtlasViewports[cascade], cascadeViewProjMats[cascade], cascadeFrustums[cascade].m_viewMatrix, visOut, {},
 								  hzbGenIn.m_cascades[cascade].m_hzbRt, generateTempPassName("Shadows: Dir light cascade:%u", cascade), rgraph);
 
 			// Update the texture matrix to point to the correct region in the atlas
 			ctx.m_dirLightTextureMatrices[cascade] = createSpotLightTextureMatrix(dirLightAtlasViewports[cascade]) * cascadeViewProjMats[cascade];
-			ctx.m_dirLightFarPlanes[cascade] = cascadePlanes[cascade][FrustumPlaneType::kFar];
+			ctx.m_dirLightFarPlanes[cascade] = cascadeFrustums[cascade].m_planes[FrustumPlaneType::kFar];
 
 			const F32 texelSize = 1.0f / F32(m_atlasTex->getWidth());
 			if(cascade == 0)
@@ -512,8 +516,10 @@ void ShadowMapping::processLights()
 			{
 				// Make the PCF radius proportional to the 1st cascade to make PCF blurring for all cascades look somewhat similar
 
-				const F32 cascade0Meters = cascadePlanes[0][FrustumPlaneType::kRight] - cascadePlanes[0][FrustumPlaneType::kLeft];
-				const F32 cascadeXMeters = cascadePlanes[cascade][FrustumPlaneType::kRight] - cascadePlanes[cascade][FrustumPlaneType::kLeft];
+				const F32 cascade0Meters =
+					cascadeFrustums[0].m_planes[FrustumPlaneType::kRight] - cascadeFrustums[0].m_planes[FrustumPlaneType::kLeft];
+				const F32 cascadeXMeters =
+					cascadeFrustums[cascade].m_planes[FrustumPlaneType::kRight] - cascadeFrustums[cascade].m_planes[FrustumPlaneType::kLeft];
 
 				ctx.m_dirLightPcfTexelRadius[cascade] = ctx.m_dirLightPcfTexelRadius[0] * cascade0Meters / cascadeXMeters;
 
