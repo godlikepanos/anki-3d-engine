@@ -50,11 +50,11 @@ public:
 		return m_shapeType;
 	}
 
-	BodyComponent& setBoxExtend(Vec3 extend)
+	BodyComponent& setBoxExtent(Vec3 extent)
 	{
-		if(ANKI_EXPECT(extend > 0.01f) && extend != m_box.m_extend)
+		if(ANKI_EXPECT(extent > 0.01f) && extent != m_box.m_extent)
 		{
-			m_box.m_extend = extend;
+			m_box.m_extent = extent;
 			if(m_shapeType == BodyComponentCollisionShapeType::kAabb)
 			{
 				cleanup(); // Force recreate
@@ -63,9 +63,9 @@ public:
 		return *this;
 	}
 
-	const Vec3& getBoxExtend() const
+	const Vec3& getBoxExtent() const
 	{
-		return m_box.m_extend;
+		return m_box.m_extent;
 	}
 
 	BodyComponent& setSphereRadius(F32 radius)
@@ -152,7 +152,7 @@ private:
 	class
 	{
 	public:
-		Vec3 m_extend = Vec3(1.0f);
+		Vec3 m_extent = Vec3(1.0f);
 	} m_box;
 
 	class

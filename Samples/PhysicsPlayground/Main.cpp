@@ -36,7 +36,7 @@ Error MyApp::userPostInit()
 	{
 		SceneNode* base = SceneGraph::getSingleton().newSceneNode<SceneNode>("hingeBase");
 		BodyComponent* bodyc = base->newComponent<BodyComponent>();
-		bodyc->setBoxExtend(Vec3(0.1f));
+		bodyc->setBoxExtent(Vec3(0.1f));
 		bodyc->setCollisionShapeType(BodyComponentCollisionShapeType::kAabb);
 		base->setLocalOrigin(Vec3(-0.0f, 5.0f, -3.0f));
 
@@ -48,7 +48,7 @@ Error MyApp::userPostInit()
 		const F32 height = aabb.getMax().y - aabb.getMin().y;
 
 		JointComponent* jointc = monkey->newComponent<JointComponent>();
-		jointc->setJointType(JointComponentyType::kHinge);
+		jointc->setJointType(JointComponentType::kHinge);
 		jointc->setPivot2Origin(Vec3(0.0f, height, 0.0f));
 		jointc->movePivot2ToPivot1();
 
@@ -69,7 +69,7 @@ Error MyApp::userPostInit()
 
 		SceneNode* base = SceneGraph::getSingleton().newSceneNode<SceneNode>("p2pBase");
 		BodyComponent* bodyc = base->newComponent<BodyComponent>();
-		bodyc->setBoxExtend(Vec3(0.1f));
+		bodyc->setBoxExtent(Vec3(0.1f));
 		bodyc->setCollisionShapeType(BodyComponentCollisionShapeType::kAabb);
 		base->setLocalOrigin(trf.getOrigin().xyz);
 
@@ -96,7 +96,7 @@ Error MyApp::userPostInit()
 			monkey->setParent(prevNode, anki::ReparentFlag::kKeepWorldTransform);
 
 			JointComponent* jointc = monkey->newComponent<JointComponent>();
-			jointc->setJointType(JointComponentyType::kPoint);
+			jointc->setJointType(JointComponentType::kPoint);
 			jointc->setPivot2Origin(Vec3(0.0f, height / 2.0f, 0.0f));
 			jointc->movePivot1ToPivot2();
 

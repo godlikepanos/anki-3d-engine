@@ -589,12 +589,12 @@ const SceneNode& SceneGraph::getActiveCameraNode() const
 	}
 }
 
-void SceneGraph::setActiveCameraNode(SceneNode* cam)
+void SceneGraph::setActiveCameraNode(SceneNode* cameraNode)
 {
 	forbidCallOnUpdate();
-	if(cam)
+	if(cameraNode)
 	{
-		m_mainCamNode = cam;
+		m_mainCamNode = cameraNode;
 	}
 	else
 	{

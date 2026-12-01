@@ -13,25 +13,25 @@ namespace anki {]]></head>
 		<function name="logi">
 			<overrideCall>ANKI_SCRIPT_LOGI("{}", arg0);</overrideCall>
 			<args>
-				<arg>const char*</arg>
+				<arg name="message" type="const char*"/>
 			</args>
 		</function>
 		<function name="loge">
 			<overrideCall>ANKI_SCRIPT_LOGE("{}", arg0);</overrideCall>
 			<args>
-				<arg>const char*</arg>
+				<arg name="message" type="const char*"/>
 			</args>
 		</function>
 		<function name="logw">
 			<overrideCall>ANKI_SCRIPT_LOGW("{}", arg0);</overrideCall>
 			<args>
-				<arg>const char*</arg>
+				<arg name="message" type="const char*"/>
 			</args>
 		</function>
 		<function name="logv">
 			<overrideCall>ANKI_SCRIPT_LOGV("{}", arg0);</overrideCall>
 			<args>
-				<arg>const char*</arg>
+				<arg name="message" type="const char*"/>
 			</args>
 		</function>
 	</functions>

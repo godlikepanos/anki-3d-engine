@@ -114,37 +114,37 @@ static inline void wrapBodyComponentCollisionShapeType(lua_State* l)
 	lua_settop(l, 0);
 }
 
-LuaUserDataTypeInfo g_luaUserDataTypeInfoJointComponentyType = {7457911723130501452, "JointComponentyType", 0, nullptr, nullptr};
+LuaUserDataTypeInfo g_luaUserDataTypeInfoJointComponentType = {4138063419924026526, "JointComponentType", 0, nullptr, nullptr};
 
 template<>
-const LuaUserDataTypeInfo& LuaUserData::getDataTypeInfoFor<JointComponentyType>()
+const LuaUserDataTypeInfo& LuaUserData::getDataTypeInfoFor<JointComponentType>()
 {
-	return g_luaUserDataTypeInfoJointComponentyType;
+	return g_luaUserDataTypeInfoJointComponentType;
 }
 
-// Wrap enum JointComponentyType.
-static inline void wrapJointComponentyType(lua_State* l)
+// Wrap enum JointComponentType.
+static inline void wrapJointComponentType(lua_State* l)
 {
 	lua_newtable(l);
-	lua_setglobal(l, g_luaUserDataTypeInfoJointComponentyType.m_typeName);
-	lua_getglobal(l, g_luaUserDataTypeInfoJointComponentyType.m_typeName);
+	lua_setglobal(l, g_luaUserDataTypeInfoJointComponentType.m_typeName);
+	lua_getglobal(l, g_luaUserDataTypeInfoJointComponentType.m_typeName);
 
 	lua_pushstring(l, "kPoint");
-	ANKI_ASSERT(JointComponentyType(lua_Number(JointComponentyType::kPoint)) == JointComponentyType::kPoint
+	ANKI_ASSERT(JointComponentType(lua_Number(JointComponentType::kPoint)) == JointComponentType::kPoint
 				&& "Can't map the enumerant to a lua_Number");
-	lua_pushnumber(l, lua_Number(JointComponentyType::kPoint));
+	lua_pushnumber(l, lua_Number(JointComponentType::kPoint));
 	lua_settable(l, -3);
 
 	lua_pushstring(l, "kHinge");
-	ANKI_ASSERT(JointComponentyType(lua_Number(JointComponentyType::kHinge)) == JointComponentyType::kHinge
+	ANKI_ASSERT(JointComponentType(lua_Number(JointComponentType::kHinge)) == JointComponentType::kHinge
 				&& "Can't map the enumerant to a lua_Number");
-	lua_pushnumber(l, lua_Number(JointComponentyType::kHinge));
+	lua_pushnumber(l, lua_Number(JointComponentType::kHinge));
 	lua_settable(l, -3);
 
 	lua_pushstring(l, "kCount");
-	ANKI_ASSERT(JointComponentyType(lua_Number(JointComponentyType::kCount)) == JointComponentyType::kCount
+	ANKI_ASSERT(JointComponentType(lua_Number(JointComponentType::kCount)) == JointComponentType::kCount
 				&& "Can't map the enumerant to a lua_Number");
-	lua_pushnumber(l, lua_Number(JointComponentyType::kCount));
+	lua_pushnumber(l, lua_Number(JointComponentType::kCount));
 	lua_settable(l, -3);
 
 	lua_settop(l, 0);
@@ -2394,8 +2394,8 @@ static inline int wrapBodyComponentgetCollisionShapeType(lua_State* l)
 	return 1;
 }
 
-// Wrap method BodyComponent::setBoxExtend
-static inline int wrapBodyComponentsetBoxExtend(lua_State* l)
+// Wrap method BodyComponent::setBoxExtent
+static inline int wrapBodyComponentsetBoxExtent(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -2425,7 +2425,7 @@ static inline int wrapBodyComponentsetBoxExtend(lua_State* l)
 	Vec3 arg0(*iarg0);
 
 	// Call the method
-	BodyComponent& ret = self->setBoxExtend(arg0);
+	BodyComponent& ret = self->setBoxExtent(arg0);
 
 	// Push return value
 	voidp = lua_newuserdata(l, sizeof(LuaUserData));
@@ -2437,8 +2437,8 @@ static inline int wrapBodyComponentsetBoxExtend(lua_State* l)
 	return 1;
 }
 
-// Wrap method BodyComponent::getBoxExtend
-static inline int wrapBodyComponentgetBoxExtend(lua_State* l)
+// Wrap method BodyComponent::getBoxExtent
+static inline int wrapBodyComponentgetBoxExtent(lua_State* l)
 {
 	[[maybe_unused]] LuaUserData* ud;
 	[[maybe_unused]] void* voidp;
@@ -2458,7 +2458,7 @@ static inline int wrapBodyComponentgetBoxExtend(lua_State* l)
 	BodyComponent* self = ud->getData<BodyComponent>();
 
 	// Call the method
-	Vec3 ret = self->getBoxExtend();
+	Vec3 ret = self->getBoxExtent();
 
 	// Push return value
 	size = LuaUserData::computeSizeForGarbageCollected<Vec3>();
@@ -2759,8 +2759,8 @@ static inline void wrapBodyComponent(lua_State* l)
 	LuaBinder::createClass(l, &g_luaUserDataTypeInfoBodyComponent);
 	LuaBinder::pushLuaCFuncMethod(l, "setCollisionShapeType", wrapBodyComponentsetCollisionShapeType);
 	LuaBinder::pushLuaCFuncMethod(l, "getCollisionShapeType", wrapBodyComponentgetCollisionShapeType);
-	LuaBinder::pushLuaCFuncMethod(l, "setBoxExtend", wrapBodyComponentsetBoxExtend);
-	LuaBinder::pushLuaCFuncMethod(l, "getBoxExtend", wrapBodyComponentgetBoxExtend);
+	LuaBinder::pushLuaCFuncMethod(l, "setBoxExtent", wrapBodyComponentsetBoxExtent);
+	LuaBinder::pushLuaCFuncMethod(l, "getBoxExtent", wrapBodyComponentgetBoxExtent);
 	LuaBinder::pushLuaCFuncMethod(l, "setSphereRadius", wrapBodyComponentsetSphereRadius);
 	LuaBinder::pushLuaCFuncMethod(l, "getSphereRadius", wrapBodyComponentgetSphereRadius);
 	LuaBinder::pushLuaCFuncMethod(l, "setMass", wrapBodyComponentsetMass);
@@ -2807,7 +2807,7 @@ static inline int wrapJointComponentsetJointType(lua_State* l)
 	{
 		return lua_error(l);
 	}
-	const JointComponentyType arg0 = JointComponentyType(arg0Tmp);
+	const JointComponentType arg0 = JointComponentType(arg0Tmp);
 
 	// Call the method
 	self->setJointType(arg0);
@@ -2836,16 +2836,16 @@ static inline int wrapJointComponentgetJointType(lua_State* l)
 	JointComponent* self = ud->getData<JointComponent>();
 
 	// Call the method
-	JointComponentyType ret = self->getJointType();
+	JointComponentType ret = self->getJointType();
 
 	// Push return value
-	size = LuaUserData::computeSizeForGarbageCollected<JointComponentyType>();
+	size = LuaUserData::computeSizeForGarbageCollected<JointComponentType>();
 	voidp = lua_newuserdata(l, size);
-	luaL_setmetatable(l, "JointComponentyType");
+	luaL_setmetatable(l, "JointComponentType");
 	ud = static_cast<LuaUserData*>(voidp);
-	extern LuaUserDataTypeInfo g_luaUserDataTypeInfoJointComponentyType;
-	ud->initGarbageCollected(&g_luaUserDataTypeInfoJointComponentyType);
-	::new(ud->getData<JointComponentyType>()) JointComponentyType(std::move(ret));
+	extern LuaUserDataTypeInfo g_luaUserDataTypeInfoJointComponentType;
+	ud->initGarbageCollected(&g_luaUserDataTypeInfoJointComponentType);
+	::new(ud->getData<JointComponentType>()) JointComponentType(std::move(ret));
 
 	return 1;
 }
@@ -7710,7 +7710,7 @@ void wrapModuleScene(lua_State* l)
 	LuaBinder::pushLuaCFunc(l, "getEventManager", wrapgetEventManager);
 	wrapLightComponentType(l);
 	wrapBodyComponentCollisionShapeType(l);
-	wrapJointComponentyType(l);
+	wrapJointComponentType(l);
 	wrapParticleGeometryType(l);
 	wrapSkyboxComponentType(l);
 	wrapMeshComponentType(l);

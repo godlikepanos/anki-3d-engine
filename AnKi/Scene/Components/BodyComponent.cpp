@@ -122,7 +122,7 @@ void BodyComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		}
 		else if(m_shapeType == BodyComponentCollisionShapeType::kAabb)
 		{
-			m_collisionShape = PhysicsWorld::getSingleton().newBoxCollisionShape(m_box.m_extend);
+			m_collisionShape = PhysicsWorld::getSingleton().newBoxCollisionShape(m_box.m_extent);
 		}
 		else
 		{
@@ -216,7 +216,7 @@ void BodyComponent::cleanup()
 
 Error BodyComponent::serialize(SceneSerializer& serializer)
 {
-	ANKI_SERIALIZE(m_box.m_extend, 1);
+	ANKI_SERIALIZE(m_box.m_extent, 1);
 	ANKI_SERIALIZE(m_sphere.m_radius, 1);
 	ANKI_SERIALIZE(m_mass, 1);
 	ANKI_SERIALIZE(m_shapeType, 1);

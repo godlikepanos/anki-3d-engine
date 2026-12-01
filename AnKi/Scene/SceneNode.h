@@ -259,7 +259,7 @@ public:
 		return cont;
 	}
 
-	void setParent(SceneNode* obj, ReparentFlag flags = ReparentFlag::kNone);
+	void setParent(SceneNode* parent, ReparentFlag flags = ReparentFlag::kNone);
 
 	SceneNode* getParent() const
 	{
@@ -334,7 +334,7 @@ public:
 		}
 	}
 
-	// Try geting a pointer to the first component of the requested type
+	// Try getting a pointer to the first component of the requested type
 	template<typename TComponent>
 	const TComponent* tryGetFirstComponentOfType() const
 	{
@@ -351,7 +351,7 @@ public:
 		return nullptr;
 	}
 
-	// Try geting a pointer to the first component of the requested type
+	// Try getting a pointer to the first component of the requested type
 	template<typename TComponent>
 	TComponent* tryGetFirstComponentOfType()
 	{
@@ -376,7 +376,7 @@ public:
 		return const_cast<TComponent&>(c);
 	}
 
-	// Try geting a pointer to the nth component of the requested type.
+	// Try getting a pointer to the nth component of the requested type.
 	template<typename TComponent>
 	const TComponent* tryGetNthComponentOfType(U32 nth) const
 	{
@@ -394,7 +394,7 @@ public:
 		return nullptr;
 	}
 
-	// Try geting a pointer to the nth component of the requested type.
+	// Try getting a pointer to the nth component of the requested type.
 	template<typename TComponent>
 	TComponent* tryGetNthComponentOfType(U32 nth)
 	{
@@ -489,15 +489,15 @@ public:
 		return m_ltrf;
 	}
 
-	void setLocalTransform(const Transform& x)
+	void setLocalTransform(const Transform& transform)
 	{
-		m_ltrf = x;
+		m_ltrf = transform;
 		m_localTransformDirty = true;
 	}
 
-	void setLocalOrigin(const Vec3& x)
+	void setLocalOrigin(const Vec3& origin)
 	{
-		m_ltrf.setOrigin(x);
+		m_ltrf.setOrigin(origin);
 		m_localTransformDirty = true;
 	}
 
@@ -506,9 +506,9 @@ public:
 		return m_ltrf.getOrigin().xyz;
 	}
 
-	void setLocalRotation(const Mat3& x)
+	void setLocalRotation(const Mat3& rotation)
 	{
-		m_ltrf.setRotation(x);
+		m_ltrf.setRotation(rotation);
 		m_localTransformDirty = true;
 	}
 
@@ -517,9 +517,9 @@ public:
 		return m_ltrf.getRotation().getRotationPart();
 	}
 
-	void setLocalScale(const Vec3& x)
+	void setLocalScale(const Vec3& scale)
 	{
-		m_ltrf.setScale(x);
+		m_ltrf.setScale(scale);
 		m_localTransformDirty = true;
 	}
 

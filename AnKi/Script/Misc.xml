@@ -14,17 +14,17 @@ namespace anki {
 
 	<functions>
 		<function name="round">
-			<args><arg>F32</arg></args>
+			<args><arg name="x" type="F32"/></args>
 			<overrideCall>const F32 ret = std::round(arg0);</overrideCall>
-			<return>F32</return>
+			<return type="F32"/>
 		</function>
-		<function name="getRandomRange">
+		<function name="getRandomRange" comment="Pick a random number from min to max">
 			<args>
-				<arg>F32</arg>
-				<arg>F32</arg>
+				<arg name="min" type="F32"/>
+				<arg name="max" type="F32"/>
 			</args>
 			<overrideCall>const F32 ret = getRandomRange(min(arg0, arg1), max(arg0, arg1));</overrideCall>
-			<return>F32</return>
+			<return type="F32"/>
 		</function>
 	</functions>
 	<tail><![CDATA[} // end namespace anki]]></tail>

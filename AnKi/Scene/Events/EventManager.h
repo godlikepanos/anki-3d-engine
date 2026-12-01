@@ -14,7 +14,7 @@ namespace anki {
 
 ANKI_CVAR(NumericCVar<U32>, Scene, EventUpdateMutexCount, 32, 1, 64, "Mutex count used to lock the nodes that are used in event update()")
 
-// This manager creates the events ands keeps track of them
+// This manager creates the events and keeps track of them
 class EventManager : public MakeSingleton<EventManager>
 {
 public:

@@ -22,14 +22,14 @@ static Renderer* getRenderer(lua_State* l)
 ]]></head>
 
 	<classes>
-		<class name="Renderer">
+		<class name="Renderer" comment="The container of all rendering">
 			<methods>
 				<method name="getAspectRatio">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
-				<method name="setCurrentDebugRenderTarget">
+				<method name="setCurrentDebugRenderTarget" comment="Set the render target you want to show.">
 					<args>
-						<arg>CString</arg>
+						<arg name="rtName" type="CString"/>
 					</args>
 				</method>
 			</methods>
@@ -38,7 +38,7 @@ static Renderer* getRenderer(lua_State* l)
 	<functions>
 		<function name="getRenderer">
 			<overrideCall>Renderer* ret = getRenderer(l);</overrideCall>
-			<return>Renderer*</return>
+			<return type="Renderer*"/>
 		</function>
 	</functions>
 	<tail><![CDATA[} // end namespace anki]]></tail>

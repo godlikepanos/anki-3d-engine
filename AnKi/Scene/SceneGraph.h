@@ -134,7 +134,7 @@ private:
 	Bool m_markedForDeletion : 1 = false;
 };
 
-// The scene graph that  all the scene entities
+// The scene graph that holds all the scene entities
 class SceneGraph : public MakeSingleton<SceneGraph>
 {
 	template<typename>
@@ -161,7 +161,7 @@ public:
 
 	const SceneNode& getActiveCameraNode() const;
 
-	void setActiveCameraNode(SceneNode* cam);
+	void setActiveCameraNode(SceneNode* cameraNode);
 
 	void update(Second prevUpdateTime, Second crntTime);
 
@@ -264,7 +264,7 @@ public:
 
 	// Create a new SceneNode
 	// Note: Thread-safe against itself. Can be called by SceneNode::update
-	// name: The unique name of the node. If it's empty the the node is not searchable.
+	// name: The unique name of the node. If it's empty the node is not searchable.
 	template<typename TNode>
 	TNode* newSceneNode(CString name)
 	{

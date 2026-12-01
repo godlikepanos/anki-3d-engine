@@ -928,12 +928,12 @@ void SceneNodePropertiesUi::jointComponent(JointComponent& comp)
 	}
 
 	// Joint type
-	if(ImGui::BeginCombo("Type", kJointComponentTypeName[comp.getJointType()]))
+	if(ImGui::BeginCombo("Type", kJointComponentTypeNames[comp.getJointType()]))
 	{
-		for(JointComponentyType type : EnumIterable<JointComponentyType>())
+		for(JointComponentType type : EnumIterable<JointComponentType>())
 		{
 			const Bool selected = type == comp.getJointType();
-			if(ImGui::Selectable(kJointComponentTypeName[type], selected))
+			if(ImGui::Selectable(kJointComponentTypeNames[type], selected))
 			{
 				comp.setJointType(type);
 			}
@@ -956,7 +956,7 @@ void SceneNodePropertiesUi::jointComponent(JointComponent& comp)
 	ImGui::SetItemTooltip("Relative position from body's center");
 
 	// Pivot1 rotation
-	if(comp.getJointType() == JointComponentyType::kHinge)
+	if(comp.getJointType() == JointComponentType::kHinge)
 	{
 		const Euler rot(comp.getPivot1Rotation());
 		Array localRotation = {toDegrees(rot.x), toDegrees(rot.y), toDegrees(rot.z)};
@@ -979,7 +979,7 @@ void SceneNodePropertiesUi::jointComponent(JointComponent& comp)
 	ImGui::SetItemTooltip("Relative position from body's center");
 
 	// Pivot2 rotation
-	if(comp.getJointType() == JointComponentyType::kHinge)
+	if(comp.getJointType() == JointComponentType::kHinge)
 	{
 		const Euler rot(comp.getPivot2Rotation());
 		Array localRotation = {toDegrees(rot.x), toDegrees(rot.y), toDegrees(rot.z)};
@@ -1052,10 +1052,10 @@ void SceneNodePropertiesUi::bodyComponent(BodyComponent& comp)
 
 	if(comp.getCollisionShapeType() == BodyComponentCollisionShapeType::kAabb)
 	{
-		Vec3 extend = comp.getBoxExtend();
-		if(ImGui::SliderFloat3("Box Extend", &extend[0], 0.01f, 100.0f))
+		Vec3 extent = comp.getBoxExtent();
+		if(ImGui::SliderFloat3("Box Extent", &extent[0], 0.01f, 100.0f))
 		{
-			comp.setBoxExtend(extend);
+			comp.setBoxExtent(extent);
 		}
 	}
 	else if(comp.getCollisionShapeType() == BodyComponentCollisionShapeType::kSphere)

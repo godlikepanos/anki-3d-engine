@@ -44,9 +44,9 @@ public:
 		return m_layers[LayerType::kDiffuse].m_bindlessTextureIndex != kMaxU32;
 	}
 
-	DecalComponent& setDiffuseBlendFactor(F32 f)
+	DecalComponent& setDiffuseBlendFactor(F32 factor)
 	{
-		setBlendFactor(LayerType::kDiffuse, f);
+		setBlendFactor(LayerType::kDiffuse, factor);
 		return *this;
 	}
 
@@ -71,9 +71,9 @@ public:
 		return m_layers[LayerType::kRoughnessMetalness].m_bindlessTextureIndex != kMaxU32;
 	}
 
-	DecalComponent& setRoughnessMetalnessBlendFactor(F32 f)
+	DecalComponent& setRoughnessMetalnessBlendFactor(F32 factor)
 	{
-		setBlendFactor(LayerType::kRoughnessMetalness, f);
+		setBlendFactor(LayerType::kRoughnessMetalness, factor);
 		return *this;
 	}
 
