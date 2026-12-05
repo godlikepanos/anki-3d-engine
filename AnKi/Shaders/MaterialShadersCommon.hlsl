@@ -77,18 +77,6 @@ UnpackedMeshVertex loadVertexLocalIndex(MeshletGeometryDescriptor meshlet, U32 l
 	return v;
 }
 
-// Used in SW meshlet rendering.
-UnpackedMeshVertex loadVertex(MeshletGeometryDescriptor meshlet, U32 svVertexId, Bool bones)
-{
-	// Indices are stored in R8G8B8A8_Uint per primitive. Last component is not used.
-	const U32 primitiveId = svVertexId / 3u;
-	const U32 primitiveIndices = g_unifiedGeom.Load<U32>((meshlet.m_firstPrimitive + primitiveId) * sizeof(U32));
-	const U32 vertOfPrimitive = svVertexId % 3u;
-	const U32 localIdx = (primitiveIndices >> (vertOfPrimitive * 8u)) & 0xFF;
-
-	return loadVertexLocalIndex(meshlet, localIdx, bones);
-}
-
 Bool cullBackfaceMeshlet(MeshletBoundingVolume meshlet, Mat3x4 worldTransform, Vec3 cameraWorldPos)
 {
 	const Vec4 coneDirAndAng = unpackSnorm4x8<F32>(meshlet.m_coneDirection_R8G8B8_Snorm_cosHalfAngle_R8_Snorm);

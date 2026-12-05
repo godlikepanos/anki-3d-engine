@@ -16,7 +16,6 @@
 #include <AnKi/Core/StatsSet.h>
 #include <AnKi/Util/CVarSet.h>
 #include <AnKi/Util/Tracer.h>
-#include <AnKi/Core/App.h>
 
 namespace anki {
 
@@ -46,7 +45,7 @@ static GpuVisLimits computeLimits(RenderingTechnique t)
 	const RenderStateBucketContainer& buckets = RenderStateBucketContainer::getSingleton();
 
 	const U32 meshletUserCount = buckets.getBucketsActiveUserCountWithMeshletSupport(t);
-	ANKI_ASSERT(meshletUserCount == 0 || (g_cvarCoreMeshletRendering || GrManager::getSingleton().getDeviceCapabilities().m_meshShaders));
+	ANKI_ASSERT(meshletUserCount == 0 || GrManager::getSingleton().getDeviceCapabilities().m_meshShaders);
 	out.m_totalLegacyRenderables = buckets.getBucketsActiveUserCountWithNoMeshletSupport(t);
 	out.m_maxVisibleLegacyRenderables = min(out.m_totalLegacyRenderables, kMaxVisibleObjects);
 
@@ -154,25 +153,17 @@ Error GpuVisibility::init()
 	}
 
 	ANKI_CHECK(loadShaderProgram("ShaderBinaries/GpuVisibilityStage2And3.ankiprogbin",
-								 {{"HZB_TEST", 0}, {"PASSTHROUGH", 0}, {"MESH_SHADERS", 0}, {"STORE_MESHLETS_FAILED_HZB", 1}}, m_2ndStageProg,
-								 m_gatherGrProg, "Legacy"));
+								 {{"HZB_TEST", 0}, {"PASSTHROUGH", 0}, {"STORE_MESHLETS_FAILED_HZB", 1}}, m_2ndStageProg, m_gatherGrProg, "Legacy"));
 
 	for(MutatorValue hzb = 0; hzb < 2; ++hzb)
 	{
 		for(MutatorValue passthrough = 0; passthrough < 2; ++passthrough)
 		{
-			for(MutatorValue meshShaders = 0; meshShaders < 2; ++meshShaders)
+			for(MutatorValue storeMeshletsFailedHzb = 0; storeMeshletsFailedHzb < 2; ++storeMeshletsFailedHzb)
 			{
-				for(MutatorValue storeMeshletsFailedHzb = 0; storeMeshletsFailedHzb < 2; ++storeMeshletsFailedHzb)
-				{
-					ANKI_CHECK(loadShaderProgram("ShaderBinaries/GpuVisibilityStage2And3.ankiprogbin",
-												 {{"HZB_TEST", hzb},
-												  {"PASSTHROUGH", passthrough},
-												  {"MESH_SHADERS", meshShaders},
-												  {"STORE_MESHLETS_FAILED_HZB", storeMeshletsFailedHzb}},
-												 m_2ndStageProg, m_meshletGrProgs[hzb][passthrough][meshShaders][storeMeshletsFailedHzb],
-												 "Meshlets"));
-				}
+				ANKI_CHECK(loadShaderProgram("ShaderBinaries/GpuVisibilityStage2And3.ankiprogbin",
+											 {{"HZB_TEST", hzb}, {"PASSTHROUGH", passthrough}, {"STORE_MESHLETS_FAILED_HZB", storeMeshletsFailedHzb}},
+											 m_2ndStageProg, m_meshletGrProgs[hzb][passthrough][storeMeshletsFailedHzb], "Meshlets"));
 			}
 		}
 	}
@@ -284,14 +275,15 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 	const U32 bucketCount = buckets.getBucketCount(in.m_technique);
 	const GpuVisLimits limits = computeLimits(in.m_technique);
 
-	const Bool bHwMeshletRendering = getRenderer().getMeshletRenderingType() == MeshletRenderingType::kMeshShaders && limits.m_maxVisibleMeshlets > 0;
-	const Bool bSwMeshletRendering = getRenderer().getMeshletRenderingType() == MeshletRenderingType::kSoftware && limits.m_maxVisibleMeshlets > 0;
-	const Bool bMeshletRendering = bHwMeshletRendering || bSwMeshletRendering;
+	const Bool bMeshletRendering = limits.m_maxVisibleMeshlets > 0;
+	ANKI_ASSERT(!bMeshletRendering || GrManager::getSingleton().getDeviceCapabilities().m_meshShaders);
 	const Bool bLegacyRendering = limits.m_maxVisibleLegacyRenderables > 0;
 
+	// Techniques with no meshlet users can't do two-phase occlusion culling
+	bStoreMeshletsFailedHzb = bStoreMeshletsFailedHzb && bMeshletRendering;
 	if(bStoreMeshletsFailedHzb)
 	{
-		ANKI_ASSERT(bMeshletRendering && frustumTestData->m_hzbRt.isValid());
+		ANKI_ASSERT(frustumTestData->m_hzbRt.isValid());
 	}
 
 	// Allocate persistent memory for the frame
@@ -420,7 +412,6 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 		class
 		{
 		public:
-			BufferView m_indirectDrawArgs;
 			BufferView m_dispatchMeshIndirectArgs;
 
 			BufferView m_meshletInstances;
@@ -452,14 +443,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 
 	if(bMeshletRendering)
 	{
-		if(bHwMeshletRendering)
-		{
-			stage2Mem.m_meshlet.m_dispatchMeshIndirectArgs = allocateStructuredBuffer<DispatchIndirectArgs>(bucketCount);
-		}
-		else
-		{
-			stage2Mem.m_meshlet.m_indirectDrawArgs = allocateStructuredBuffer<DrawIndirectArgs>(bucketCount);
-		}
+		stage2Mem.m_meshlet.m_dispatchMeshIndirectArgs = allocateStructuredBuffer<DispatchIndirectArgs>(bucketCount);
 
 		const U32 newCount = limits.m_maxVisibleMeshlets;
 		if(in.m_limitMemory)
@@ -493,7 +477,6 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 	class Stage3Mem
 	{
 	public:
-		BufferView m_indirectDrawArgs;
 		BufferView m_dispatchMeshIndirectArgs;
 
 		BufferView m_meshletInstances;
@@ -501,14 +484,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 
 	if(bStoreMeshletsFailedHzb)
 	{
-		if(bHwMeshletRendering)
-		{
-			stage3Mem.m_dispatchMeshIndirectArgs = allocateStructuredBuffer<DispatchIndirectArgs>(bucketCount);
-		}
-		else
-		{
-			stage3Mem.m_indirectDrawArgs = allocateStructuredBuffer<DrawIndirectArgs>(bucketCount);
-		}
+		stage3Mem.m_dispatchMeshIndirectArgs = allocateStructuredBuffer<DispatchIndirectArgs>(bucketCount);
 
 		const U32 newCount = limits.m_maxVisibleMeshlets;
 		if(in.m_limitMemory)
@@ -528,11 +504,10 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 	out.m_legacy.m_mdiDrawCountsBuffer = stage2Mem.m_legacy.m_mdiDrawCounts;
 	out.m_legacy.m_drawIndexedIndirectArgsBuffer = stage2Mem.m_legacy.m_drawIndexedIndirectArgs;
 	out.m_mesh.m_dispatchMeshIndirectArgsBuffer = stage2Mem.m_meshlet.m_dispatchMeshIndirectArgs;
-	out.m_mesh.m_drawIndirectArgs = stage2Mem.m_meshlet.m_indirectDrawArgs;
 	out.m_mesh.m_meshletInstancesBuffer = stage2Mem.m_meshlet.m_meshletInstances;
 	out.m_visibleAaabbIndicesBuffer = stage1Mem.m_visibleAabbIndices;
 	out.m_visiblesHashBuffer = stage1Mem.m_hash;
-	if(bHwMeshletRendering)
+	if(bMeshletRendering)
 	{
 		out.m_mesh.m_firstMeshletBuffer = stage1Mem.m_meshletPrefixSums;
 	}
@@ -547,7 +522,6 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 		out.m_stage1And2Mem.m_meshletPrefixSums = stage1Mem.m_meshletPrefixSums;
 		out.m_stage1And2Mem.m_gpuVisIndirectDispatchArgs = stage1Mem.m_gpuVisIndirectDispatchArgs;
 
-		out.m_stage3Mem.m_indirectDrawArgs = stage3Mem.m_indirectDrawArgs;
 		out.m_stage3Mem.m_dispatchMeshIndirectArgs = stage3Mem.m_dispatchMeshIndirectArgs;
 		out.m_stage3Mem.m_meshletInstances = stage3Mem.m_meshletInstances;
 	}
@@ -596,12 +570,10 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 			ANKI_ZERO(stage2Mem.m_legacy.m_perDraw, false)
 			ANKI_ZERO(stage2Mem.m_legacy.m_drawIndexedIndirectArgs, true)
 			ANKI_ZERO(stage2Mem.m_legacy.m_mdiDrawCounts, true)
-			ANKI_ZERO(stage2Mem.m_meshlet.m_indirectDrawArgs, true)
 			ANKI_ZERO(stage2Mem.m_meshlet.m_dispatchMeshIndirectArgs, true)
 			ANKI_ZERO(stage2Mem.m_meshlet.m_meshletInstances, false)
 			ANKI_ZERO(stage2Mem.m_meshlet.m_meshletsFailedHzb, false)
 
-			ANKI_ZERO(stage3Mem.m_indirectDrawArgs, true)
 			ANKI_ZERO(stage3Mem.m_dispatchMeshIndirectArgs, true)
 			ANKI_ZERO(stage3Mem.m_meshletInstances, false)
 
@@ -745,7 +717,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 			pass.newTextureDependency(frustumTestData->m_hzbRt, TextureUsageBit::kSrvCompute);
 		}
 
-		pass.setWork([this, stage1Mem, stage2Mem, bLegacyRendering, bMeshletRendering, bHwMeshletRendering, out, frustumTestData,
+		pass.setWork([this, stage1Mem, stage2Mem, bLegacyRendering, bMeshletRendering, out, frustumTestData,
 					  bStoreMeshletsFailedHzb](RenderPassWorkContext& rpass) {
 			ANKI_TRACE_SCOPED_EVENT(GpuVis2ndStage);
 			CommandBuffer& cmdb = *rpass.m_commandBuffer;
@@ -787,9 +759,8 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 			{
 				const Bool hzbTex = frustumTestData && frustumTestData->m_hzbRt.isValid();
 				const Bool passthrough = frustumTestData == nullptr;
-				const Bool meshShaders = GrManager::getSingleton().getDeviceCapabilities().m_meshShaders;
 
-				cmdb.bindShaderProgram(m_meshletGrProgs[hzbTex][passthrough][meshShaders][bStoreMeshletsFailedHzb].get());
+				cmdb.bindShaderProgram(m_meshletGrProgs[hzbTex][passthrough][bStoreMeshletsFailedHzb].get());
 
 				cmdb.bindSrv(0, 0, GpuSceneArrays::Renderable::getSingleton().getBufferView());
 				cmdb.bindSrv(1, 0, GpuSceneArrays::MeshLod::getSingleton().getBufferView());
@@ -807,7 +778,7 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 				cmdb.bindSrv(5, 0, stage1Mem.m_meshletPrefixSums);
 				cmdb.bindSrv(6, 0, stage1Mem.m_visibleMeshlets);
 
-				cmdb.bindUav(1, 0, (bHwMeshletRendering) ? stage2Mem.m_meshlet.m_dispatchMeshIndirectArgs : stage2Mem.m_meshlet.m_indirectDrawArgs);
+				cmdb.bindUav(1, 0, stage2Mem.m_meshlet.m_dispatchMeshIndirectArgs);
 				cmdb.bindUav(2, 0, stage2Mem.m_meshlet.m_meshletInstances);
 
 				cmdb.bindUav(3, 0, m_outOfMemoryReadbackBuffer);
@@ -859,24 +830,17 @@ void GpuVisibility::populateRenderGraphStage3(FrustumGpuVisibilityInput& in, Gpu
 	RenderGraphBuilder& rgraph = *in.m_rgraph;
 
 	const GpuVisLimits limits = computeLimits(in.m_technique);
-	const Bool bHwMeshletRendering = getRenderer().getMeshletRenderingType() == MeshletRenderingType::kMeshShaders && limits.m_maxVisibleMeshlets > 0;
-	const Bool bSwMeshletRendering = getRenderer().getMeshletRenderingType() == MeshletRenderingType::kSoftware && limits.m_maxVisibleMeshlets > 0;
-	const Bool bMeshletRendering = bHwMeshletRendering || bSwMeshletRendering;
+	const Bool bMeshletRendering = limits.m_maxVisibleMeshlets > 0;
 
 	if(!bMeshletRendering)
 	{
 		return;
 	}
 
+	ANKI_ASSERT(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders);
+
 	// Set the output
-	if(bHwMeshletRendering)
-	{
-		out.m_mesh.m_dispatchMeshIndirectArgsBuffer = out.m_stage3Mem.m_dispatchMeshIndirectArgs;
-	}
-	else
-	{
-		out.m_mesh.m_drawIndirectArgs = out.m_stage3Mem.m_indirectDrawArgs;
-	}
+	out.m_mesh.m_dispatchMeshIndirectArgsBuffer = out.m_stage3Mem.m_dispatchMeshIndirectArgs;
 	out.m_mesh.m_meshletInstancesBuffer = out.m_stage3Mem.m_meshletInstances;
 
 	// Create the pass
@@ -886,15 +850,14 @@ void GpuVisibility::populateRenderGraphStage3(FrustumGpuVisibilityInput& in, Gpu
 	pass.newBufferDependency(m_persistentMemory.m_dep, BufferUsageBit::kIndirectCompute | BufferUsageBit::kUavCompute);
 	pass.newTextureDependency(*in.m_hzbRt, TextureUsageBit::kSrvCompute);
 
-	pass.setWork([this, hzbRt = *in.m_hzbRt, bHwMeshletRendering, stage1And2Mem = out.m_stage1And2Mem, stage3Mem = out.m_stage3Mem,
-				  in](RenderPassWorkContext& rpass) {
+	pass.setWork([this, hzbRt = *in.m_hzbRt, stage1And2Mem = out.m_stage1And2Mem, stage3Mem = out.m_stage3Mem, in](RenderPassWorkContext& rpass) {
 		ANKI_TRACE_SCOPED_EVENT(GpuVis3rdStage);
 		CommandBuffer& cmdb = *rpass.m_commandBuffer;
 
 		const Bool hzbTex = true;
 		const Bool passthrough = false;
 		const Bool bStoreMeshletsFailedHzb = false;
-		cmdb.bindShaderProgram(m_meshletGrProgs[hzbTex][passthrough][bHwMeshletRendering][bStoreMeshletsFailedHzb].get());
+		cmdb.bindShaderProgram(m_meshletGrProgs[hzbTex][passthrough][bStoreMeshletsFailedHzb].get());
 
 		cmdb.bindSrv(0, 0, GpuSceneArrays::Renderable::getSingleton().getBufferView());
 		cmdb.bindSrv(1, 0, GpuSceneArrays::MeshLod::getSingleton().getBufferView());
@@ -909,7 +872,7 @@ void GpuVisibility::populateRenderGraphStage3(FrustumGpuVisibilityInput& in, Gpu
 		cmdb.bindSrv(5, 0, stage1And2Mem.m_meshletPrefixSums);
 		cmdb.bindSrv(6, 0, stage1And2Mem.m_meshletsFailedHzb);
 
-		cmdb.bindUav(1, 0, (bHwMeshletRendering) ? stage3Mem.m_dispatchMeshIndirectArgs : stage3Mem.m_indirectDrawArgs);
+		cmdb.bindUav(1, 0, stage3Mem.m_dispatchMeshIndirectArgs);
 		cmdb.bindUav(2, 0, stage3Mem.m_meshletInstances);
 
 		cmdb.bindUav(3, 0, m_outOfMemoryReadbackBuffer);

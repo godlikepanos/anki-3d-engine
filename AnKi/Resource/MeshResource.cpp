@@ -9,7 +9,6 @@
 #include <AnKi/Resource/AsyncLoader.h>
 #include <AnKi/Util/Functions.h>
 #include <AnKi/Util/Filesystem.h>
-#include <AnKi/Core/App.h>
 #include <AnKi/Physics/PhysicsWorld.h>
 #include <AnKi/GpuMemory/CopyEngine.h>
 
@@ -28,7 +27,7 @@ public:
 	}
 };
 
-/// Mesh upload async task.
+// Mesh upload async task.
 class MeshResource::LoadTask : public AsyncLoaderTask
 {
 public:
@@ -141,7 +140,7 @@ Error MeshResource::load(CString filepath, Bool async)
 		}
 
 		// Meshlet
-		if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering)
+		if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
 		{
 			const PtrSize meshletIndicesSize = header.m_meshletPrimitiveCounts[l] * sizeof(U8Vec4);
 			lod.m_meshletIndices = UnifiedGeometryBuffer::getSingleton().allocate(meshletIndicesSize, sizeof(U8Vec4));
@@ -361,7 +360,6 @@ Error MeshResource::loadAsync(MeshBinaryLoader& loader) const
 				outMeshletBoundingVolume.m_coneApex = inMeshlet.m_coneApex;
 				outMeshletBoundingVolume.m_sphereRadius =
 					((outMeshletBoundingVolume.m_aabbMin + outMeshletBoundingVolume.m_aabbMax) / 2.0f - outMeshletBoundingVolume.m_aabbMax).length();
-				outMeshletBoundingVolume.m_primitiveCount = inMeshlet.m_primitiveCount;
 			}
 
 			// Upload the data

@@ -11,7 +11,6 @@
 #include <AnKi/Resource/MeshResource.h>
 #include <AnKi/Resource/MaterialResource.h>
 #include <AnKi/Resource/ResourceManager.h>
-#include <AnKi/Core/App.h>
 #include <AnKi/Shaders/GpuScene.h>
 
 namespace anki {
@@ -200,8 +199,14 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 
 	if(m_meshComponent)
 	{
-		dirty = dirty || m_meshComponent->gpuSceneReallocationsThisFrame();
+		dirty = dirty || m_meshComponent->wasDirtyThisFrame();
 	}
+
+	// This function is the ultimate judge if the renderable will use mesh shaders or not
+	auto usesMeshShaders = [&](RenderingTechnique t) {
+		return (!prioritizeEmitter && GrManager::getSingleton().getDeviceCapabilities().m_meshShaders && m_meshComponent
+				&& m_meshComponent->getMeshComponentType() == MeshComponentType::kMeshResource && mtl.hasMeshShaders(t));
+	};
 
 	if(!dirty) [[likely]]
 	{
@@ -218,8 +223,9 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			const Aabb aabbWorld = computeAabb(*info.m_node);
 			for(RenderingTechnique t : EnumBitsIterable<RenderingTechnique, RenderingTechniqueBit>(mtl.getRenderingTechniques()))
 			{
-				const GpuSceneRenderableBoundingVolume gpuVolume = initGpuSceneRenderableBoundingVolume(
-					aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), m_renderStateBucketIndices[t].get());
+				const GpuSceneRenderableBoundingVolume gpuVolume =
+					initGpuSceneRenderableBoundingVolume(aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(),
+														 m_renderStateBucketIndices[t].get(), usesMeshShaders(t));
 
 				switch(t)
 				{
@@ -317,8 +323,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 				key.setRenderingTechnique(t);
 				key.setSkinned(m_skinComponent != nullptr);
 				key.setVelocity(moved);
-				key.setMeshletRendering(!prioritizeEmitter
-										&& (GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering));
+				key.setMeshletRendering(usesMeshShaders(t));
 
 				const MaterialVariant& mvariant = mtl.getOrCreateVariant(key);
 
@@ -395,8 +400,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		key.setRenderingTechnique(t);
 		key.setSkinned(m_skinComponent != nullptr);
 		key.setVelocity(moved);
-		key.setMeshletRendering(!prioritizeEmitter
-								&& (GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering));
+		key.setMeshletRendering(usesMeshShaders(t));
 
 		const MaterialVariant& mvariant = mtl.getOrCreateVariant(key);
 
@@ -404,24 +408,16 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		state.m_primitiveTopology = PrimitiveTopology::kTriangles;
 		state.m_program = mvariant.getShaderProgram();
 
-		Bool wantsMesletCount = false;
 		U32 meshletCount = 0;
-		if(!prioritizeEmitter)
+		if(usesMeshShaders(t))
 		{
-			if(m_meshComponent->getMeshComponentType() == MeshComponentType::kMeshResource)
-			{
-				U32 firstIndex, indexCount, firstMeshlet;
-				Aabb aabb;
-				m_meshComponent->getMeshResource().getSubMeshInfo(0, m_submeshIdx, firstIndex, indexCount, firstMeshlet, meshletCount, aabb);
-				wantsMesletCount = key.getMeshletRendering() && !(RenderingTechniqueBit(1 << t) & RenderingTechniqueBit::kAllRt);
-			}
-			else
-			{
-				wantsMesletCount = false;
-			}
+			U32 firstIndex, indexCount, firstMeshlet;
+			Aabb aabb;
+			m_meshComponent->getMeshResource().getSubMeshInfo(0, m_submeshIdx, firstIndex, indexCount, firstMeshlet, meshletCount, aabb);
+			ANKI_ASSERT(meshletCount > 0);
 		}
 
-		m_renderStateBucketIndices[t] = RenderStateBucketContainer::getSingleton().addUser(state, t, (wantsMesletCount) ? meshletCount : 0);
+		m_renderStateBucketIndices[t] = RenderStateBucketContainer::getSingleton().addUser(state, t, meshletCount);
 	}
 
 	// Upload the AABBs to the GPU scene
@@ -451,8 +447,9 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			}
 			else
 			{
-				const GpuSceneRenderableBoundingVolume gpuVolume = initGpuSceneRenderableBoundingVolume(
-					aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), m_renderStateBucketIndices[t].get());
+				const GpuSceneRenderableBoundingVolume gpuVolume =
+					initGpuSceneRenderableBoundingVolume(aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(),
+														 m_renderStateBucketIndices[t].get(), usesMeshShaders(t));
 
 				switch(t)
 				{
@@ -492,8 +489,9 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			}
 
 			const U32 bucketIdx = 0;
-			const GpuSceneRenderableBoundingVolume gpuVolume =
-				initGpuSceneRenderableBoundingVolume(aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), bucketIdx);
+			const Bool bMeshShaders = false; // N/A
+			const GpuSceneRenderableBoundingVolume gpuVolume = initGpuSceneRenderableBoundingVolume(
+				aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), bucketIdx, bMeshShaders);
 
 			m_gpuSceneRenderableAabbRt.uploadToGpuScene(gpuVolume);
 		}

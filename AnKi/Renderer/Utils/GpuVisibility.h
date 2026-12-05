@@ -62,7 +62,7 @@ class FrustumGpuVisibilityInput : public BaseGpuVisibilityInput
 public:
 	Mat4 m_viewProjectionMatrix;
 
-	/// The size of the viewport the visibility results will be used on. Used to kill objects that don't touch the sampling positions.
+	// The size of the viewport the visibility results will be used on. Used to kill objects that don't touch the sampling positions.
 	UVec2 m_viewportSize;
 
 	// View direction. Camera forward or light direction
@@ -93,7 +93,7 @@ public:
 	public:
 		BufferView m_perDrawDataBuffer; // An array of GpuScenePerDraw.
 		BufferView m_mdiDrawCountsBuffer; // An array of U32, one for each render state bucket (even those that use task/mesh flow).
-		BufferView m_drawIndexedIndirectArgsBuffer; // Array of DrawIndexedIndirectArgs or DrawIndirectArgs.
+		BufferView m_drawIndexedIndirectArgsBuffer; // Array of DrawIndexedIndirectArgs.
 
 		// One for each bucket. It's an index to the m_perDrawDataBuffer. It basically gives the offset to the m_perDrawDataBuffer for each bucket
 		BufferView m_firstPerDrawBuffer;
@@ -105,13 +105,12 @@ public:
 	class
 	{
 	public:
-		BufferView m_dispatchMeshIndirectArgsBuffer; // H/W meshlet rendering array of DispatchIndirectArgs, one for each render state bucket.
-		BufferView m_drawIndirectArgs; // S/W meshlet rendering array of DrawIndirectArgs, one for each state bucket.
+		BufferView m_dispatchMeshIndirectArgsBuffer; // Array of DispatchIndirectArgs, one for each render state bucket.
 
 		BufferView m_meshletInstancesBuffer;
 
-		BufferView m_firstMeshletBuffer; // For H/W meshlet rendering. Points to the first meshlet in the m_meshletInstancesBuffer. One per bucket.
-	} m_mesh; // S/W or H/W meshlet rendering.
+		BufferView m_firstMeshletBuffer; // Points to the first meshlet in the m_meshletInstancesBuffer. One per bucket.
+	} m_mesh; // Meshlet rendering.
 
 	// [Optional] Indices to the AABB buffer (LodAndGpuSceneRenderableBoundingVolumeIndex). The 1st element is the count
 	BufferView m_visibleAaabbIndicesBuffer;
@@ -136,20 +135,18 @@ private:
 	class
 	{
 	public:
-		BufferView m_indirectDrawArgs;
 		BufferView m_dispatchMeshIndirectArgs;
 		BufferView m_meshletInstances;
 	} m_stage3Mem; // Output of the 3rd stage.
 };
 
-/// Performs GPU visibility for some pass.
+// Performs GPU visibility for some pass.
 class GpuVisibility : public RendererObject
 {
 public:
 	Error init();
 
-	/// Perform frustum visibility testing.
-	/// @note Not thread-safe.
+	// Perform frustum visibility testing. Not thread-safe.
 	void populateRenderGraph(FrustumGpuVisibilityInput& in, GpuVisibilityOutput& out)
 	{
 		ANKI_ASSERT(in.m_viewProjectionMatrix != Mat4::getZero());
@@ -157,12 +154,10 @@ public:
 		populateRenderGraphInternal(false, in, out);
 	}
 
-	/// Perform the optional stage 3: 2nd phase of the 2-phase occlusion culling.
-	/// @note Not thread-safe.
+	// Perform the optional stage 3: 2nd phase of the 2-phase occlusion culling. Not thread-safe.
 	void populateRenderGraphStage3(FrustumGpuVisibilityInput& in, GpuVisibilityOutput& out);
 
-	/// Perform simple distance-based visibility testing.
-	/// @note Not thread-safe.
+	// Perform simple distance-based visibility testing. Not thread-safe.
 	void populateRenderGraph(DistanceGpuVisibilityInput& in, GpuVisibilityOutput& out)
 	{
 		populateRenderGraphInternal(true, in, out);
@@ -175,7 +170,7 @@ private:
 
 	ShaderProgramResourcePtr m_2ndStageProg;
 	ShaderProgramPtr m_gatherGrProg;
-	Array4d<ShaderProgramPtr, 2, 2, 2, 2> m_meshletGrProgs;
+	Array3d<ShaderProgramPtr, 2, 2, 2> m_meshletGrProgs;
 
 	class
 	{

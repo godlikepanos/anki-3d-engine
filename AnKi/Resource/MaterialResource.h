@@ -240,13 +240,22 @@ public:
 		return m_partialMutation;
 	}
 
+	Bool hasLegacyShaders(RenderingTechnique technique) const
+	{
+		return !!(m_shaderTechniques[technique] & ShaderTechniqueBit::kLegacy);
+	}
+
+	Bool hasMeshShaders(RenderingTechnique technique) const
+	{
+		return !!(m_shaderTechniques[technique] & ShaderTechniqueBit::kMeshShaders);
+	}
+
 private:
 	enum class ShaderTechniqueBit : U8
 	{
 		kNone = 0,
 		kLegacy = 1 << 0,
-		kMeshSaders = 1 << 1,
-		kSwMeshletRendering = 1 << 2
+		kMeshShaders = 1 << 1,
 	};
 	ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS_FRIEND(ShaderTechniqueBit)
 
@@ -266,7 +275,7 @@ private:
 
 	Bool m_supportsSkinning = false;
 	RenderingTechniqueBit m_techniquesMask = RenderingTechniqueBit::kNone;
-	ShaderTechniqueBit m_shaderTechniques = ShaderTechniqueBit::kNone;
+	Array<ShaderTechniqueBit, U32(RenderingTechnique::kCount)> m_shaderTechniques = {};
 
 	mutable Atomic<U32> m_loaded = {0};
 

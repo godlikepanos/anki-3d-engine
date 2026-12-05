@@ -65,13 +65,6 @@ public:
 	BufferPtr m_buffer; // It's 1024 bytes
 };
 
-enum class MeshletRenderingType
-{
-	kNone,
-	kMeshShaders,
-	kSoftware
-};
-
 class RendererInitInfo
 {
 public:
@@ -136,11 +129,6 @@ public:
 	U64 getFrameCount() const
 	{
 		return m_frameCount;
-	}
-
-	MeshletRenderingType getMeshletRenderingType() const
-	{
-		return m_meshletRenderingType;
 	}
 
 	// Create the init info for a 2D texture that will be used as a render target.
@@ -296,8 +284,6 @@ private:
 	RendererDynamicArray<RendererDynamicArray<PipelineQueryPtr>> m_pipelineQueries;
 	Mutex m_pipelineQueriesMtx;
 #endif
-
-	MeshletRenderingType m_meshletRenderingType = MeshletRenderingType::kNone;
 
 	Error initInternal(const RendererInitInfo& inf);
 

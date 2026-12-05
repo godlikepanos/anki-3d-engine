@@ -42,7 +42,6 @@ public:
 	{
 	public:
 		BufferView m_dispatchMeshIndirectArgsBuffer;
-		BufferView m_indirectDrawArgs;
 
 		BufferView m_meshletInstancesBuffer;
 
@@ -57,7 +56,6 @@ public:
 		m_legacy.m_drawIndexedIndirectArgsBuffer = visOut.m_legacy.m_drawIndexedIndirectArgsBuffer;
 		m_legacy.m_bucketRenderableInstanceRanges = visOut.m_legacy.m_bucketIndirectArgsRanges;
 		m_mesh.m_dispatchMeshIndirectArgsBuffer = visOut.m_mesh.m_dispatchMeshIndirectArgsBuffer;
-		m_mesh.m_indirectDrawArgs = visOut.m_mesh.m_drawIndirectArgs;
 		m_mesh.m_meshletInstancesBuffer = visOut.m_mesh.m_meshletInstancesBuffer;
 		m_mesh.m_firstMeshletBuffer = visOut.m_mesh.m_firstMeshletBuffer;
 	}

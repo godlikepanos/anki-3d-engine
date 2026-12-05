@@ -7,12 +7,9 @@
 #pragma anki mutator LIGHT 0 1
 
 #pragma anki technique ForwardLegacy vert pixel
-#pragma anki technique ForwardSwMeshletRendering vert pixel
 #pragma anki technique ForwardMeshShaders mesh pixel
 
 #include <AnKi/Shaders/ForwardShadingCommon.hlsl>
-
-#define SW_MESHLETS ANKI_TECHNIQUE_ForwardSwMeshletRendering
 
 #pragma anki struct AnKiLocalConstants
 #pragma anki member tex U32 m_texture
@@ -22,7 +19,6 @@
 
 struct VertIn
 {
-	UVec4 m_instanceData : MISC0;
 	U32 m_svVertexId : SV_VERTEXID;
 };
 
@@ -53,26 +49,10 @@ VertOut main(VertIn input)
 {
 	VertOut output;
 
-#	if SW_MESHLETS
-	const GpuSceneMeshletInstance instance = unpackGpuSceneMeshletInstance(input.m_instanceData);
-
-	if(input.m_svVertexId >= (instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit & ((1u << 7u) - 1u)) * 3u)
-	{
-		// Discard the primitive
-		output = (VertOut)0;
-		output.m_svPosition = kNaN;
-		return output;
-	}
-
-	const MeshletGeometryDescriptor meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
-	const UnpackedMeshVertex vertex = loadVertex(meshlet, input.m_svVertexId, false);
-	const U32 worldTransformsIndex = instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit >> 7u;
-#	else // SW_MESHLETS
 	const GpuScenePerDraw instance = getGpuScenePerDraw();
 	const GpuSceneMeshLod mesh = g_meshLods[instance.m_meshLodIndex];
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
 	const UnpackedMeshVertex vertex = loadVertex(mesh, input.m_svVertexId, false);
-#	endif // SW_MESHLETS
 
 	const U32 constantsOffset = instance.m_constantsOffset;
 
@@ -101,7 +81,7 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 
 	const GpuSceneMeshletInstance instance = g_meshletInstances[instanceIdx];
 	const U32 constantsOffset = instance.m_constantsOffset;
-	const U32 worldTransformsIndex = instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit >> 7u;
+	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
 
 	const MeshletGeometryDescriptor meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
 	const U32 primCount = meshlet.m_primitiveCount;

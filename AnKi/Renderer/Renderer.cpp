@@ -183,19 +183,6 @@ Error Renderer::initInternal(const RendererInitInfo& inf)
 	ANKI_R_LOGI("Initializing offscreen renderer. Resolutions: Internal {}x{}, post-process {}x{}, swapchain {}x{}", m_internalResolution.x,
 				m_internalResolution.y, m_postProcessResolution.x, m_postProcessResolution.y, m_swapchainResolution.x, m_swapchainResolution.y);
 
-	if(g_cvarCoreMeshletRendering && !GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
-	{
-		m_meshletRenderingType = MeshletRenderingType::kSoftware;
-	}
-	else if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
-	{
-		m_meshletRenderingType = MeshletRenderingType::kMeshShaders;
-	}
-	else
-	{
-		m_meshletRenderingType = MeshletRenderingType::kNone;
-	}
-
 	// A few sanity checks
 	if(m_internalResolution.x < 64 || m_internalResolution.y < 64)
 	{

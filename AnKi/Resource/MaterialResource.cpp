@@ -6,7 +6,6 @@
 #include <AnKi/Resource/MaterialResource.h>
 #include <AnKi/Resource/ResourceManager.h>
 #include <AnKi/Resource/ImageResource.h>
-#include <AnKi/Core/App.h>
 #include <AnKi/Util/Xml.h>
 
 namespace anki {
@@ -123,47 +122,32 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 		if(t.m_name.getBegin() == CString("GBufferLegacy"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques |= ShaderTechniqueBit::kLegacy;
+			m_shaderTechniques[RenderingTechnique::kGBuffer] |= ShaderTechniqueBit::kLegacy;
 		}
 		else if(t.m_name.getBegin() == CString("GBufferMeshShaders"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques |= ShaderTechniqueBit::kMeshSaders;
-		}
-		else if(t.m_name.getBegin() == CString("GBufferSwMeshletRendering"))
-		{
-			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques |= ShaderTechniqueBit::kSwMeshletRendering;
+			m_shaderTechniques[RenderingTechnique::kGBuffer] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ShadowsLegacy"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kDepth;
-			m_shaderTechniques |= ShaderTechniqueBit::kLegacy;
+			m_shaderTechniques[RenderingTechnique::kDepth] |= ShaderTechniqueBit::kLegacy;
 		}
 		else if(t.m_name.getBegin() == CString("ShadowsMeshShaders"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kDepth;
-			m_shaderTechniques |= ShaderTechniqueBit::kMeshSaders;
-		}
-		else if(t.m_name.getBegin() == CString("ShadowsSwMeshletRendering"))
-		{
-			m_techniquesMask |= RenderingTechniqueBit::kDepth;
-			m_shaderTechniques |= ShaderTechniqueBit::kSwMeshletRendering;
-		}
-		else if(t.m_name.getBegin() == CString("ForwardSwMeshletRendering"))
-		{
-			m_techniquesMask |= RenderingTechniqueBit::kForward;
-			m_shaderTechniques |= ShaderTechniqueBit::kSwMeshletRendering;
+			m_shaderTechniques[RenderingTechnique::kDepth] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ForwardMeshShaders"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kForward;
-			m_shaderTechniques |= ShaderTechniqueBit::kMeshSaders;
+			m_shaderTechniques[RenderingTechnique::kForward] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ForwardLegacy"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kForward;
-			m_shaderTechniques |= ShaderTechniqueBit::kLegacy;
+			m_shaderTechniques[RenderingTechnique::kForward] |= ShaderTechniqueBit::kLegacy;
 		}
 		else if(t.m_name.getBegin() == CString("RtMaterialFetch"))
 		{
@@ -493,13 +477,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		key.setVelocity(false);
 	}
 
-	const Bool meshShadersSupported = GrManager::getSingleton().getDeviceCapabilities().m_meshShaders;
-	ANKI_ASSERT(!(key.getMeshletRendering() && (!meshShadersSupported && !g_cvarCoreMeshletRendering))
-				&& "Can't be asking for meshlet rendering if mesh shaders or SW meshlet rendering are not supported/enabled");
-	if(key.getMeshletRendering() && !(m_shaderTechniques & (ShaderTechniqueBit::kMeshSaders | ShaderTechniqueBit::kSwMeshletRendering)))
-	{
-		key.setMeshletRendering(false);
-	}
+	ANKI_ASSERT(!(key.getMeshletRendering() && !GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
+				&& "Can't be asking for meshlet rendering if mesh shaders are not supported");
+	ANKI_ASSERT(!key.getMeshletRendering() || !!(m_shaderTechniques[key.getRenderingTechnique()] & ShaderTechniqueBit::kMeshShaders));
 
 	ANKI_ASSERT(!key.getSkinned() || !!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kBones)));
 	ANKI_ASSERT(!key.getVelocity() || !!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kVelocity)));
@@ -544,13 +524,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 	switch(key.getRenderingTechnique())
 	{
 	case RenderingTechnique::kGBuffer:
-		if(key.getMeshletRendering() && meshShadersSupported)
+		if(key.getMeshletRendering())
 		{
 			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "GBufferMeshShaders");
-		}
-		else if(key.getMeshletRendering())
-		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "GBufferSwMeshletRendering");
 		}
 		else
 		{
@@ -558,13 +534,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		}
 		break;
 	case RenderingTechnique::kDepth:
-		if(key.getMeshletRendering() && meshShadersSupported)
+		if(key.getMeshletRendering())
 		{
 			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "ShadowsMeshShaders");
-		}
-		else if(key.getMeshletRendering())
-		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "ShadowsSwMeshletRendering");
 		}
 		else
 		{
@@ -572,13 +544,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		}
 		break;
 	case RenderingTechnique::kForward:
-		if(key.getMeshletRendering() && meshShadersSupported)
+		if(key.getMeshletRendering())
 		{
 			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "ForwardMeshShaders");
-		}
-		else if(key.getMeshletRendering())
-		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "ForwardSwMeshletRendering");
 		}
 		else
 		{

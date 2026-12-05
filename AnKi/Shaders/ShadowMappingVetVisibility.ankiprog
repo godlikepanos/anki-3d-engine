@@ -17,7 +17,6 @@ RWStructuredBuffer<GpuSceneLight> g_lights : register(u1);
 RWStructuredBuffer<GpuSceneLightVisibleRenderablesHash> g_lightHashes : register(u2);
 RWStructuredBuffer<DrawIndirectArgs> g_clearTileIndirectArgs : register(u3);
 RWStructuredBuffer<DispatchIndirectArgs> g_dispatchMeshIndirectArgs : register(u4);
-RWStructuredBuffer<DrawIndirectArgs> g_drawIndirectArgs : register(u5);
 
 struct Constants
 {
@@ -71,13 +70,6 @@ groupshared U32 s_renderLight;
 		if(svGroupIndex < argCount)
 		{
 			g_dispatchMeshIndirectArgs[svGroupIndex].m_threadGroupCountX = 0u;
-		}
-
-		const U32 drawCount = getStructuredBufferElementCount(g_drawIndirectArgs);
-		ANKI_ASSERT(drawCount <= 64);
-		if(svGroupIndex < drawCount)
-		{
-			g_drawIndirectArgs[svGroupIndex].m_vertexCount = 0;
 		}
 	}
 }

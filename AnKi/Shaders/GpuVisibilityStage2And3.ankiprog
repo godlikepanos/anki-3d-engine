@@ -5,13 +5,12 @@
 
 #pragma anki mutator HZB_TEST 0 1
 #pragma anki mutator PASSTHROUGH 0 1
-#pragma anki mutator MESH_SHADERS 0 1
 #pragma anki mutator STORE_MESHLETS_FAILED_HZB 0 1 // Two-phase occlusion culling
 
 // This technique is used for legacy rendering. It gathers the visible renderables and places them into the correct buckets.
 #pragma anki technique Legacy comp mutators
 
-#pragma anki technique Meshlets comp mutators HZB_TEST PASSTHROUGH MESH_SHADERS STORE_MESHLETS_FAILED_HZB
+#pragma anki technique Meshlets comp mutators HZB_TEST PASSTHROUGH STORE_MESHLETS_FAILED_HZB
 
 #include <AnKi/Shaders/GpuScene.h>
 #include <AnKi/Shaders/GpuVisibilityTypes.h>
@@ -149,11 +148,7 @@ StructuredBuffer<U32> g_meshletPrefixSums : register(t5);
 StructuredBuffer<GpuVisibilityVisibleMeshletDesc> g_visibleMeshlets : register(t6);
 
 // New results
-#	if MESH_SHADERS
 RWStructuredBuffer<DispatchIndirectArgs> g_dispatchMeshIndirectArgs : register(u1);
-#	else
-RWStructuredBuffer<DrawIndirectArgs> g_indirectDrawArgs : register(u1);
-#	endif
 RWStructuredBuffer<GpuSceneMeshletInstance> g_meshletInstances : register(u2);
 
 RWStructuredBuffer<U32> g_outOfMemoryBuffer : register(u3);
@@ -277,33 +272,19 @@ Bool cullMeshlet(GpuSceneRenderable renderable, const MeshletBoundingVolume mesh
 		if(!cull)
 		{
 			U32 instanceIdx;
-#	if MESH_SHADERS
 			InterlockedAdd(SBUFF(g_dispatchMeshIndirectArgs, renderStateBucket).m_threadGroupCountX, 1u, instanceIdx);
-#	else
-			InterlockedAdd(SBUFF(g_indirectDrawArgs, renderStateBucket).m_instanceCount, 1u, instanceIdx);
-#	endif
 
 			if(instanceIdx == 0)
 			{
 				// First instance, init the drawcall
-#	if MESH_SHADERS
 				SBUFF(g_dispatchMeshIndirectArgs, renderStateBucket).m_threadGroupCountY = 1u;
 				SBUFF(g_dispatchMeshIndirectArgs, renderStateBucket).m_threadGroupCountZ = 1u;
-#	else
-				SBUFF(g_indirectDrawArgs, renderStateBucket).m_firstInstance = SBUFF(g_meshletPrefixSums, renderStateBucket);
-#	endif
 			}
 
-#	if !MESH_SHADERS
-			// Try to limit the vertex size
-			InterlockedMax(SBUFF(g_indirectDrawArgs, renderStateBucket).m_vertexCount, meshletBoundingVol.m_primitiveCount * 3u);
-#	endif
-
 			GpuSceneMeshletInstance instance;
-			instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit = renderable.m_worldTransformsIndex << 7u;
-			instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit |= meshletBoundingVol.m_primitiveCount;
+			instance.m_worldTransformsIndex = renderable.m_worldTransformsIndex;
 			instance.m_constantsOffset = renderable.m_constantsOffset;
-			instance.m_boneTransformsOffsetOrParticleEmitterIndex = renderable.m_boneTransformsOffset;
+			instance.m_boneTransformsOffset = renderable.m_boneTransformsOffset;
 			instance.m_meshletGeometryDescriptorIndex = meshLod.m_firstMeshletGeometryDescriptor + meshletIdx;
 
 			SBUFF(g_meshletInstances, SBUFF(g_meshletPrefixSums, renderStateBucket) + instanceIdx) = instance;

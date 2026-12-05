@@ -21,7 +21,6 @@ ANKI_CVAR(NumericCVar<U32>, Core, DisplayStats, 0, 0, 2, "Display stats, 0: None
 ANKI_CVAR(BoolCVar, Core, ClearCaches, false, "Clear all caches")
 ANKI_CVAR(BoolCVar, Core, VerboseLog, false, "Verbose logging")
 ANKI_CVAR(BoolCVar, Core, LogFile, false, "Log into <settings dir>/Log.txt")
-ANKI_CVAR(BoolCVar, Core, MeshletRendering, false, "Do meshlet culling and rendering")
 ANKI_CVAR(StringCVar, Core, StartupScene, "", "Load this scene at startup")
 #if ANKI_WITH_EDITOR
 ANKI_CVAR(BoolCVar, Core, ShowEditor, false, "Show the editor")
@@ -101,8 +100,8 @@ private:
 	File m_logFile;
 
 	Bool m_consoleEnabled = false;
-	CoreString m_settingsDir; ///< The path that holds the configuration
-	CoreString m_cacheDir; ///< This is used as a cache
+	CoreString m_settingsDir; // The path that holds the configuration
+	CoreString m_cacheDir; // This is used as a cache
 	CoreString m_appName;
 
 	void* m_originalAllocUserData = nullptr;

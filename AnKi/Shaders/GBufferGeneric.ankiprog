@@ -20,12 +20,6 @@
 #pragma anki technique ShadowsLegacy vert mutators ANKI_VELOCITY ANKI_BONES DIFFUSE_TEX ALPHA_TEST
 #pragma anki technique ShadowsLegacy pixel
 
-#pragma anki technique GBufferSwMeshletRendering vert mutators ANKI_VELOCITY ANKI_BONES NORMAL_TEX
-#pragma anki technique GBufferSwMeshletRendering pixel
-
-#pragma anki technique ShadowsSwMeshletRendering vert mutators ANKI_VELOCITY ANKI_BONES DIFFUSE_TEX
-#pragma anki technique ShadowsSwMeshletRendering pixel
-
 #pragma anki technique GBufferMeshShaders mesh mutators ANKI_VELOCITY ANKI_BONES DIFFUSE_TEX NORMAL_TEX ALPHA_TEST
 #pragma anki technique GBufferMeshShaders pixel
 
@@ -59,13 +53,12 @@
 #endif
 
 // General defines
-#define GBUFFER (ANKI_TECHNIQUE_GBufferLegacy || ANKI_TECHNIQUE_GBufferMeshShaders || ANKI_TECHNIQUE_GBufferSwMeshletRendering)
-#define SHADOWS (ANKI_TECHNIQUE_ShadowsLegacy || ANKI_TECHNIQUE_ShadowsSwMeshletRendering || ANKI_TECHNIQUE_ShadowsMeshShaders)
+#define GBUFFER (ANKI_TECHNIQUE_GBufferLegacy || ANKI_TECHNIQUE_GBufferMeshShaders)
+#define SHADOWS (ANKI_TECHNIQUE_ShadowsLegacy || ANKI_TECHNIQUE_ShadowsMeshShaders)
 #define REALLY_ALPHA_TEST (ALPHA_TEST && DIFFUSE_TEX)
 #define UVS (GBUFFER || REALLY_ALPHA_TEST)
 #define REALLY_VELOCITY ((ANKI_VELOCITY || ANKI_BONES) && GBUFFER)
 #define NORMAL_MAPPING (GBUFFER && NORMAL_TEX)
-#define SW_MESHLETS (ANKI_TECHNIQUE_GBufferSwMeshletRendering || ANKI_TECHNIQUE_ShadowsSwMeshletRendering)
 #define MESH_SHADING (ANKI_TECHNIQUE_GBufferMeshShaders || ANKI_TECHNIQUE_ShadowsMeshShaders)
 
 #define VISUALIZE_MESHLETS (0 && GBUFFER)
@@ -99,9 +92,6 @@
 struct VertIn
 {
 	U32 m_svVertexId : SV_VERTEXID;
-#if SW_MESHLETS
-	UVec4 m_instanceData : MISC0;
-#endif
 };
 
 struct VertOut
@@ -123,10 +113,6 @@ struct VertOut
 
 #if GBUFFER
 	ANKI_RELAXED_PRECISION Vec3 m_normal : NORMAL;
-#endif
-
-#if VISUALIZE_MESHLETS
-	nointerpolation U32 m_meshletIndex : MESHLET_INDEX;
 #endif
 
 	nointerpolation U32 m_constantsOffset : UNIS_OFFSET;
@@ -237,29 +223,6 @@ VertOut main(VertIn input)
 {
 	VertOut output;
 
-#	if SW_MESHLETS
-	const GpuSceneMeshletInstance instance = unpackGpuSceneMeshletInstance(input.m_instanceData);
-
-	if(input.m_svVertexId >= (instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit & ((1u << 7u) - 1u)) * 3u)
-	{
-		// Discard the primitive
-		output = (VertOut)0;
-		output.m_svPosition = kNaN;
-		return output;
-	}
-
-	const MeshletGeometryDescriptor meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
-	UnpackedMeshVertex vert = loadVertex(meshlet, input.m_svVertexId, ANKI_BONES);
-
-	const U32 constantsOffset = instance.m_constantsOffset;
-	const U32 worldTransformsIndex = instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit >> 7u;
-	const U32 boneTransformsOffset = instance.m_boneTransformsOffsetOrParticleEmitterIndex;
-
-#		if VISUALIZE_MESHLETS
-	output.m_meshletIndex = instance.m_meshletGeometryDescriptorIndex;
-#		endif
-
-#	else // SW_MESHLETS
 	const GpuScenePerDraw instance = getGpuScenePerDraw();
 	const GpuSceneMeshLod mesh = g_meshLods[instance.m_meshLodIndex];
 	UnpackedMeshVertex vert = loadVertex(mesh, input.m_svVertexId, ANKI_BONES);
@@ -267,7 +230,6 @@ VertOut main(VertIn input)
 	const U32 constantsOffset = instance.m_constantsOffset;
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
 	const U32 boneTransformsOffset = instance.m_boneTransformsOffset;
-#	endif // SW_MESHLETS
 	ANKI_MAYBE_UNUSED(boneTransformsOffset);
 
 	const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
@@ -324,8 +286,8 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 
 	const GpuSceneMeshletInstance instance = g_meshletInstances[instanceIdx];
 	const U32 constantsOffset = instance.m_constantsOffset;
-	const U32 worldTransformsIndex = instance.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit >> 7u;
-	const U32 boneTransformsOffset = instance.m_boneTransformsOffsetOrParticleEmitterIndex;
+	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
+	const U32 boneTransformsOffset = instance.m_boneTransformsOffset;
 	ANKI_MAYBE_UNUSED(boneTransformsOffset);
 
 	const MeshletGeometryDescriptor meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
@@ -574,12 +536,8 @@ EARLYZ GBufferPixelOut main(
 	g.m_metallic = metallic;
 	g.m_velocity = velocity;
 
-#		if VISUALIZE_MESHLETS && (ANKI_TECHNIQUE_GBufferMeshShaders || ANKI_TECHNIQUE_GBufferSwMeshletRendering)
-#			if ANKI_TECHNIQUE_GBufferMeshShaders
+#		if VISUALIZE_MESHLETS && ANKI_TECHNIQUE_GBufferMeshShaders
 	const U32 meshletIdx = primInput.m_meshletIndex % 6u;
-#			else
-	const U32 meshletIdx = vertInput.m_meshletIndex % 6u;
-#			endif
 	switch(meshletIdx)
 	{
 	case 0:

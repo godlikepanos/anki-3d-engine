@@ -20,7 +20,7 @@ enum class JointComponentType : U8
 };
 ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(JointComponentType)
 
-inline constexpr Array<const Char*, U32(JointComponentType::kCount)> kJointComponentTypeNames ={"Point", "Hinge"};
+inline constexpr Array<const Char*, U32(JointComponentType::kCount)> kJointComponentTypeNames = {"Point", "Hinge"};
 
 // Defines a single joint that connects the parent node with the node of this component.
 class JointComponent : public SceneComponent

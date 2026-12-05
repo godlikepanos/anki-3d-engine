@@ -574,10 +574,6 @@ BufferView ShadowMapping::createVetVisibilityPass(CString passName, const LightC
 					 visOut.m_mesh.m_dispatchMeshIndirectArgsBuffer.isValid()
 						 ? visOut.m_mesh.m_dispatchMeshIndirectArgsBuffer
 						 : BufferView(getDummyGpuResources().m_buffer.get()).setRange(sizeof(DispatchIndirectArgs)));
-		cmdb.bindUav(5, 0,
-					 visOut.m_mesh.m_drawIndirectArgs.isValid()
-						 ? visOut.m_mesh.m_drawIndirectArgs
-						 : BufferView(getDummyGpuResources().m_buffer.get()).setRange(sizeof(DrawIndirectArgs)));
 
 		ANKI_ASSERT(RenderStateBucketContainer::getSingleton().getBucketCount(RenderingTechnique::kDepth) <= 64 && "TODO");
 		cmdb.dispatchCompute(1, 1, 1);

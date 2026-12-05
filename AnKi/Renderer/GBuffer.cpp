@@ -99,7 +99,7 @@ void GBuffer::populateRenderGraph()
 		visIn.m_hzbRt = &m_runCtx.m_hzbRt;
 		visIn.m_gatherAabbIndices = isEditorEnabled();
 		visIn.m_viewportSize = getRenderer().getInternalResolution();
-		visIn.m_twoPhaseOcclusionCulling = getRenderer().getMeshletRenderingType() != MeshletRenderingType::kNone;
+		visIn.m_twoPhaseOcclusionCulling = GrManager::getSingleton().getDeviceCapabilities().m_meshShaders;
 		visIn.m_isOrthographicProjection = false;
 		visIn.m_dirAwayFromPointOfTest = -getRenderingContext().m_matrices.m_cameraTransform.getZAxis().xyz;
 

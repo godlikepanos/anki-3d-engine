@@ -9,7 +9,6 @@
 #include <AnKi/GpuMemory/CopyEngine.h>
 #include <AnKi/Physics/PhysicsCollisionShape.h>
 #include <AnKi/Physics/PhysicsWorld.h>
-#include <AnKi/Core/App.h>
 
 namespace anki {
 
@@ -455,7 +454,7 @@ void MeshComponent::update([[maybe_unused]] SceneComponentUpdateInfo& info, Bool
 		return;
 	}
 
-	m_gpuSceneMeshLodsReallocatedThisFrame = false;
+	m_dirtyThisFrame = m_dirty;
 	if(!m_dirty) [[likely]]
 	{
 		return;
@@ -488,7 +487,6 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 		for(GpuSceneArrays::MeshLod::Allocation& a : m_gpuSceneMeshLods)
 		{
 			a.allocate();
-			m_gpuSceneMeshLodsReallocatedThisFrame = true;
 		}
 	}
 
@@ -534,7 +532,7 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 			ANKI_ASSERT(indexUgbOffset % getIndexSize(indexType) == 0);
 			meshLod.m_firstIndex = U32(indexUgbOffset / getIndexSize(indexType)) + firstIndex;
 
-			if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering)
+			if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
 			{
 				U32 dummy;
 				PtrSize meshletBoundingVolumesUgbOffset, meshletGometryDescriptorsUgbOffset;
@@ -592,7 +590,6 @@ void MeshComponent::updateTypePrimitive(SceneComponentUpdateInfo& info)
 		m_gpuSceneMeshLods.resize(submeshCount);
 
 		m_gpuSceneMeshLods[0].allocate();
-		m_gpuSceneMeshLodsReallocatedThisFrame = true;
 	}
 
 	// Fill the mesh lods
