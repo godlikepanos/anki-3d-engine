@@ -79,51 +79,68 @@ public:
 
 using ResourceFilePtr = IntrusivePtr<ResourceFile, ResourceFileDeleter>;
 
-// Resource filesystem. It's a collection of a number of data paths (see DataPaths CVar) and every data path contains files. Data paths can be
-// archives or directories
+// Resource filesystem. It's a collection of file paths that are set by the DataPaths CVar.
+// Paths can be archives or directories.
+// Searching for a file to open, for example, starts from the last path in the DataPaths CVar. So for duplicate files the last path wins and shadows
+// the rest. There is a way to access a shadowed file if you prepend "<shadowLevel>*" to the filepath. For example openFile("2*path/to/file.txt", ...)
+// will access the "path/to/file.txt" that is shadowed by 2 newer data paths.
 class ResourceFilesystem : public MakeSingleton<ResourceFilesystem>
 {
+	ANKI_NON_COPYABLE(ResourceFilesystem)
+
 public:
 	ResourceFilesystem() = default;
 
-	ResourceFilesystem(const ResourceFilesystem&) = delete; // Non-copyable
-
 	~ResourceFilesystem();
-
-	ResourceFilesystem& operator=(const ResourceFilesystem&) = delete; // Non-copyable
 
 	Error init();
 
-	// Search the path list to find the file. Then open the file for reading.
-	Error openFile(ResourceFilename filename, ResourceFilePtr& file) const;
+	// Search the path list to find the file. Then open the file for reading. Can use shadowed filepaths: N*filepath
+	Error openFile(CString filepath, ResourceFilePtr& file) const;
 
-	// Return some sort of time a file was last updated. This time is opaque and it's increasing with every update. Only works for filesystem files
-	U64 getFileUpdateTime(ResourceFilename filename) const;
+	// Return some sort of time a file was last updated. This time is opaque and it's increasing with every update. Only works for filesystem files.
+	// Can use shadowed filepaths: N*filepath
+	U64 getFileUpdateTime(CString filepath) const;
 
-	// Take the filename (which is relative) and return the full path of the file. Only works for filesystem files
-	ResourceString getDiskFilepath(ResourceFilename filename) const;
+	// Take the filepath (which is relative) and return the full path of the file. Only works for filesystem files.
+	// Can use shadowed filepaths: N*filepath
+	ResourceString getDiskFilepath(CString filepath) const;
 
 	// Refresh the whole tree.
 	Error refreshAll();
 
-	// Print the whole dree tree.
+	// Print the whole tree.
 	ResourceString printTree() const;
 
-	Bool fileExists(ResourceFilename filename) const;
-
-	// Iterate all the filenames from all paths provided.
-	template<typename TFunc>
-	FunctorContinue iterateAllFilenames(TFunc func) const
+	// Can use shadowed filepaths: N*filepath
+	Bool fileExists(CString filepath) const
 	{
+		return tryFindFile(*getLatestDataPaths(), filepath).first != nullptr;
+	}
+
+	// Iterate all the filepaths from all paths provided.
+	// func: FunctorContinue(CString filepath) or FunctorContinue(CString filepath, U32 shadowLevel)
+	template<typename TFunc>
+	FunctorContinue iterateAllFilepaths(TFunc func) const
+	{
+		IntrusiveNoDelPtr<DataPaths> dataPaths = getLatestDataPaths();
 		FunctorContinue cont = FunctorContinue::kContinue;
-		for(const DataPath& path : m_dataPaths)
+		for(const DataPath& path : dataPaths->m_dataPaths)
 		{
 			for(const FileInfo& file : path.m_files)
 			{
-				cont = func(file.m_filename.toCString());
+				if constexpr(std::is_invocable_v<TFunc&, CString, U32>)
+				{
+					cont = func(file.m_filepath.toCString(), file.m_shadowLevel);
+				}
+				else
+				{
+					cont = func(file.m_filepath.toCString());
+				}
+
 				if(cont == FunctorContinue::kStop)
 				{
-					break;
+					return cont;
 				}
 			}
 		}
@@ -134,8 +151,9 @@ public:
 	template<typename TFunc>
 	FunctorContinue iterateAllDataPaths(TFunc func) const
 	{
+		IntrusiveNoDelPtr<DataPaths> dataPaths = getLatestDataPaths();
 		FunctorContinue cont = FunctorContinue::kContinue;
-		for(const DataPath& path : m_dataPaths)
+		for(const DataPath& path : dataPaths->m_dataPaths)
 		{
 			cont = func(path.m_path);
 			if(cont == FunctorContinue::kStop)
@@ -146,12 +164,15 @@ public:
 		return cont;
 	}
 
-	// Iterate all filenames in a specific data path
+	// Iterate all filepaths in a specific data path
+	// func: FunctorContinue(CString filepath) or FunctorContinue(CString filepath, U32 shadowLevel)
 	template<typename TFunc>
-	FunctorContinue iterateFilenamesInDataPath(ResourceString dataPath, TFunc func) const
+	FunctorContinue iterateFilepathsInDataPath(ResourceString dataPath, TFunc func) const
 	{
+		IntrusiveNoDelPtr<DataPaths> dataPaths = getLatestDataPaths();
+
 		const DataPath* pDataPath = nullptr;
-		for(const DataPath& path : m_dataPaths)
+		for(const DataPath& path : dataPaths->m_dataPaths)
 		{
 			if(path.m_path == dataPath)
 			{
@@ -165,7 +186,15 @@ public:
 		{
 			for(const FileInfo& file : pDataPath->m_files)
 			{
-				cont = func(file.m_filename.toCString());
+				if constexpr(std::is_invocable_v<TFunc&, CString, U32>)
+				{
+					cont = func(file.m_filepath.toCString(), file.m_shadowLevel);
+				}
+				else
+				{
+					cont = func(file.m_filepath.toCString());
+				}
+
 				if(cont == FunctorContinue::kStop)
 				{
 					break;
@@ -174,24 +203,44 @@ public:
 		}
 		else
 		{
-			ANKI_RESOURCE_LOGE("Data path not found: %s", dataPath.cstr());
+			ANKI_RESOURCE_LOGE("Data path not found: {}", dataPath);
 		}
 
 		return cont;
 	}
 
-#if !ANKI_TESTS
 private:
-#endif
 	class FileInfo
 	{
+		ANKI_NON_COPYABLE(FileInfo)
+
 	public:
-		ResourceString m_filename;
-		U64 m_filenameHash = 0;
+		ResourceString m_filepath;
+		U64 m_filepathHash = 0;
+		U32 m_shadowLevel = 0; // If many data paths have the same filepath this is 0 for the last added data path, 1 for the one before etc
+
+		FileInfo() = default;
+
+		FileInfo(FileInfo&& b)
+		{
+			*this = std::move(b);
+		}
+
+		FileInfo& operator=(FileInfo&& b)
+		{
+			m_filepath = std::move(b.m_filepath);
+			m_filepathHash = b.m_filepathHash;
+			b.m_filepathHash = 0;
+			m_shadowLevel = b.m_shadowLevel;
+			b.m_shadowLevel = 0;
+			return *this;
+		}
 	};
 
 	class DataPath
 	{
+		ANKI_NON_COPYABLE(DataPath)
+
 	public:
 		ResourceDynamicArray<FileInfo> m_files; // Files inside the directory.
 		ResourceString m_path; // A directory or an archive.
@@ -200,14 +249,10 @@ private:
 
 		DataPath() = default;
 
-		DataPath(const DataPath&) = delete; // Non-copyable
-
 		DataPath(DataPath&& b)
 		{
 			*this = std::move(b);
 		}
-
-		DataPath& operator=(const DataPath&) = delete; // Non-copyable
 
 		DataPath& operator=(DataPath&& b)
 		{
@@ -219,12 +264,52 @@ private:
 		}
 	};
 
-	ResourceList<DataPath> m_dataPaths;
+	// A snapshot of all the data paths. It's immutable after refreshAll() so threads can keep using it while another refreshAll() is running
+	class DataPaths
+	{
+		ANKI_NON_COPYABLE(DataPaths)
+
+	public:
+		ResourceList<DataPath> m_dataPaths;
+
+		mutable Atomic<I32> m_refcount = {0};
+
+		DataPaths() = default;
+
+		void retain() const
+		{
+			m_refcount.fetchAdd(1);
+		}
+
+		void release()
+		{
+			const I32 count = m_refcount.fetchSub(1);
+			if(count == 1)
+			{
+				deleteInstance(ResourceMemoryPool::getSingleton(), this);
+			}
+		}
+	};
+
+	IntrusiveNoDelPtr<DataPaths> m_latestDataPaths;
+	mutable SpinLock m_lock; // Protects m_latestDataPaths (the pointer, not the contents)
+
+	IntrusiveNoDelPtr<DataPaths> getLatestDataPaths() const
+	{
+		LockGuard lock(m_lock);
+		ANKI_ASSERT(m_latestDataPaths.tryGet());
+		return m_latestDataPaths;
+	}
+
+	static Error refreshAllInternal(IntrusiveNoDelPtr<DataPaths>& dataPaths);
 
 	// Add a filesystem path or an archive. The path is read-only.
-	Error addNewPath(CString path, const ResourceStringList& includeStrings, const ResourceStringList& excludedStrings);
+	static Error addNewPath(CString path, const ResourceStringList& includeStrings, const ResourceStringList& excludedStrings, DataPaths& dataPaths);
 
-	Error openFileInternal(const ResourceFilename& filename, ResourceFile*& rfile) const;
+	// The filepath can have a shadow level prefix (see openFile). Returns nullptrs if not found
+	static std::pair<const FileInfo*, const DataPath*> tryFindFile(const DataPaths& dataPaths, CString filepath);
+
+	static Error openFileInternal(const DataPaths& dataPaths, CString filepath, ResourceFile*& rfile);
 };
 
 } // end namespace anki

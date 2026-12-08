@@ -14,8 +14,8 @@ namespace anki {
 class DummyResource : public ResourceObject
 {
 public:
-	DummyResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kDummyResource)
+	DummyResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kDummyResource)
 	{
 	}
 
@@ -27,10 +27,10 @@ public:
 		}
 	}
 
-	Error load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+	Error load(CString filepath, [[maybe_unused]] Bool async)
 	{
 		Error err = Error::kNone;
-		if(filename.find("error") == CString::kNpos)
+		if(filepath.find("error") == CString::kNpos)
 		{
 			m_memory = ResourceMemoryPool::getSingleton().allocate(128, 1);
 			void* tempMem = ResourceMemoryPool::getSingleton().allocate(128, 1);

@@ -36,9 +36,9 @@ public:
 
 	~ParticleEmitter2Component();
 
-	ParticleEmitter2Component& setParticleEmitterFilename(CString filename);
+	ParticleEmitter2Component& setParticleEmitterFilepath(CString filepath);
 
-	CString getParticleEmitterFilename() const;
+	CString getParticleEmitterFilepath() const;
 
 	Bool hasParticleEmitterResource() const
 	{

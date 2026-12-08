@@ -13,17 +13,17 @@ namespace anki {
 
 namespace detail {
 
-/// The thread that executes a ThreadPoolTask
+// The thread that executes a ThreadPoolTask
 class ThreadPoolThread
 {
 public:
-	U32 m_id; ///< An ID
-	Thread m_thread; ///< Runs the workingFunc
-	ThreadPoolTask* m_task; ///< Its NULL if there is no pending task
+	U32 m_id; // An ID
+	Thread m_thread; // Runs the workingFunc
+	ThreadPoolTask* m_task; // Its NULL if there is no pending task
 	ThreadPool* m_threadpool;
 	Bool m_quit = false;
 
-	/// Constructor
+	// Constructor
 	ThreadPoolThread(U32 id, ThreadPool* threadpool, Bool pinToCore, CString threadName)
 		: m_id(id)
 		, m_thread(threadName.cstr())
@@ -35,7 +35,7 @@ public:
 	}
 
 private:
-	/// Thread callaback
+	// Thread callaback
 	static Error threadCallback(ThreadCallbackInfo& info)
 	{
 		ThreadPoolThread& self = *static_cast<ThreadPoolThread*>(info.m_userData);

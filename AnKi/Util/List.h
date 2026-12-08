@@ -11,13 +11,9 @@
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
 namespace detail {
 
-/// List node.
-/// @internal
+// List node.
 template<typename T>
 class ListNode
 {
@@ -33,8 +29,7 @@ public:
 	}
 };
 
-/// Gets the value of a list node.
-/// @internal
+// Gets the value of a list node.
 template<typename TNode, typename TValue>
 class GetListNodeValueFunc
 {
@@ -43,8 +38,7 @@ public:
 	const TValue& operator()(const TNode& node) const;
 };
 
-/// Specialization for ListNode
-/// @internal
+// Specialization for ListNode
 template<typename TValue>
 class GetListNodeValueFunc<ListNode<TValue>, TValue>
 {
@@ -60,8 +54,7 @@ public:
 	}
 };
 
-/// List bidirectional iterator.
-/// @internal
+// List bidirectional iterator.
 template<typename TNodePointer, typename TValuePointer, typename TValueReference, typename TListPointer>
 class ListIterator
 {
@@ -83,7 +76,7 @@ public:
 	{
 	}
 
-	/// Allow conversion from iterator to const iterator.
+	// Allow conversion from iterator to const iterator.
 	template<typename YNodePointer, typename YValuePointer, typename YValueReference, typename YList>
 	ListIterator(const ListIterator<YNodePointer, YValuePointer, YValueReference, YList>& b)
 		: m_node(b.m_node)
@@ -199,11 +192,10 @@ public:
 
 private:
 	TNodePointer m_node = nullptr;
-	TListPointer m_list = nullptr; ///< Used to go back from the end
+	TListPointer m_list = nullptr; // Used to go back from the end
 };
 
-/// Double linked list base.
-/// @internal
+// Double linked list base.
 template<typename T, typename TNode>
 class ListBase
 {
@@ -236,108 +228,108 @@ public:
 		return *this;
 	}
 
-	/// Compare with another list.
+	// Compare with another list.
 	Bool operator==(const ListBase& b) const;
 
-	/// Get first element.
+	// Get first element.
 	ConstReference getFront() const
 	{
 		ANKI_ASSERT(!isEmpty());
 		return detail::GetListNodeValueFunc<TNode, T>()(*m_head);
 	}
 
-	/// Get first element.
+	// Get first element.
 	Reference getFront()
 	{
 		ANKI_ASSERT(!isEmpty());
 		return detail::GetListNodeValueFunc<TNode, T>()(*m_head);
 	}
 
-	/// Get last element.
+	// Get last element.
 	ConstReference getBack() const
 	{
 		ANKI_ASSERT(!isEmpty());
 		return detail::GetListNodeValueFunc<TNode, T>()(*m_tail);
 	}
 
-	/// Get last element.
+	// Get last element.
 	Reference getBack()
 	{
 		ANKI_ASSERT(!isEmpty());
 		return detail::GetListNodeValueFunc<TNode, T>()(*m_tail);
 	}
 
-	/// Get begin.
+	// Get begin.
 	Iterator getBegin()
 	{
 		return Iterator(m_head, this);
 	}
 
-	/// Get begin.
+	// Get begin.
 	ConstIterator getBegin() const
 	{
 		return ConstIterator(m_head, this);
 	}
 
-	/// Get end.
+	// Get end.
 	Iterator getEnd()
 	{
 		return Iterator(nullptr, this);
 	}
 
-	/// Get end.
+	// Get end.
 	ConstIterator getEnd() const
 	{
 		return ConstIterator(nullptr, this);
 	}
 
-	/// Get begin.
+	// Get begin.
 	Iterator begin()
 	{
 		return getBegin();
 	}
 
-	/// Get begin.
+	// Get begin.
 	ConstIterator begin() const
 	{
 		return getBegin();
 	}
 
-	/// Get end.
+	// Get end.
 	Iterator end()
 	{
 		return getEnd();
 	}
 
-	/// Get end.
+	// Get end.
 	ConstIterator end() const
 	{
 		return getEnd();
 	}
 
-	/// Return true if list is empty.
+	// Return true if list is empty.
 	Bool isEmpty() const
 	{
 		return m_head == nullptr;
 	}
 
-	/// Iterate the list using lambda.
+	// Iterate the list using lambda.
 	template<typename TFunc>
 	Error iterateForward(TFunc func);
 
-	/// Iterate the list backwards using lambda.
+	// Iterate the list backwards using lambda.
 	template<typename TFunc>
 	Error iterateBackward(TFunc func);
 
-	/// Find item.
+	// Find item.
 	Iterator find(const Value& a);
 
-	/// Sort the list.
-	/// @note It's almost 300 slower than std::list::sort, at some point replace the algorithm.
+	// Sort the list.
+	// Note: It's almost 300 slower than std::list::sort, at some point replace the algorithm.
 	template<typename TCompFunc = std::less<Value>>
 	void sort(TCompFunc compFunc = TCompFunc());
 
-	/// Compute the size of elements in the list.
+	// Compute the size of elements in the list.
 	PtrSize getSize() const;
 
 protected:
@@ -352,7 +344,7 @@ protected:
 	void popFront();
 
 private:
-	/// Used in sort.
+	// Used in sort.
 	TNode* swap(TNode* one, TNode* two);
 
 	void move(ListBase& b)
@@ -366,7 +358,7 @@ private:
 
 } // end namespace detail
 
-/// Double linked list.
+// Double linked list.
 template<typename T, typename TMemoryPool = SingletonMemoryPoolWrapper<DefaultMemoryPool>>
 class List : public detail::ListBase<T, detail::ListNode<T>>
 {
@@ -378,20 +370,20 @@ public:
 	using typename Base::Iterator;
 	using typename Base::ConstIterator;
 
-	/// Default constructor.
+	// Default constructor.
 	List(const TMemoryPool& pool = TMemoryPool())
 		: m_pool(pool)
 	{
 	}
 
-	/// Move.
+	// Move.
 	List(List&& b)
 		: Base(std::move(static_cast<Base&>(b)))
 		, m_pool(std::move(b.m_pool))
 	{
 	}
 
-	/// Copy.
+	// Copy.
 	List(const List& b)
 	{
 		*this = b;
@@ -402,7 +394,7 @@ public:
 		destroy();
 	}
 
-	/// Move.
+	// Move.
 	List& operator=(List&& b)
 	{
 		destroy();
@@ -411,7 +403,7 @@ public:
 		return *this;
 	}
 
-	/// Copy.
+	// Copy.
 	List& operator=(const List& b)
 	{
 		destroy();
@@ -425,10 +417,10 @@ public:
 		return *this;
 	}
 
-	/// Destroy the list.
+	// Destroy the list.
 	void destroy();
 
-	/// Copy an element at the end of the list.
+	// Copy an element at the end of the list.
 	Iterator pushBack(const T& x)
 	{
 		Node* node = newInstance<Node>(m_pool, x);
@@ -436,7 +428,7 @@ public:
 		return Iterator(node, this);
 	}
 
-	/// Construct an element at the end of the list.
+	// Construct an element at the end of the list.
 	template<typename... TArgs>
 	Iterator emplaceBack(TArgs&&... args)
 	{
@@ -445,7 +437,7 @@ public:
 		return Iterator(node, this);
 	}
 
-	/// Copy an element at the beginning of the list.
+	// Copy an element at the beginning of the list.
 	Iterator pushFront(const T& x)
 	{
 		Node* node = newInstance<Node>(m_pool, x);
@@ -453,7 +445,7 @@ public:
 		return Iterator(node, this);
 	}
 
-	/// Construct element at the beginning of the list.
+	// Construct element at the beginning of the list.
 	template<typename... TArgs>
 	Iterator emplaceFront(TArgs&&... args)
 	{
@@ -462,7 +454,7 @@ public:
 		return Iterator(node, this);
 	}
 
-	/// Copy an element at the given position of the list.
+	// Copy an element at the given position of the list.
 	Iterator insert(Iterator pos, const T& x)
 	{
 		Node* node = newInstance<Node>(m_pool, x);
@@ -470,7 +462,7 @@ public:
 		return Iterator(node, this);
 	}
 
-	/// Construct element at the the given position.
+	// Construct element at the the given position.
 	template<typename... TArgs>
 	Iterator emplace(Iterator pos, TArgs&&... args)
 	{
@@ -479,7 +471,7 @@ public:
 		return Iterator(node, this);
 	}
 
-	/// Pop a value from the back of the list.
+	// Pop a value from the back of the list.
 	void popBack()
 	{
 		ANKI_ASSERT(Base::m_tail);
@@ -488,7 +480,7 @@ public:
 		deleteInstance(m_pool, node);
 	}
 
-	/// Pop a value from the front of the list.
+	// Pop a value from the front of the list.
 	void popFront()
 	{
 		ANKI_ASSERT(Base::m_head);
@@ -497,7 +489,7 @@ public:
 		deleteInstance(m_pool, node);
 	}
 
-	/// Erase an element.
+	// Erase an element.
 	void erase(Iterator pos)
 	{
 		ANKI_ASSERT(pos.m_node);
@@ -515,7 +507,7 @@ private:
 	TMemoryPool m_pool;
 };
 
-/// The classes that will use the IntrusiveList need to inherit from this one.
+// The classes that will use the IntrusiveList need to inherit from this one.
 template<typename TClass>
 class IntrusiveListEnabled
 {
@@ -558,8 +550,7 @@ private:
 
 namespace detail {
 
-/// Specialization for IntrusiveListEnabled
-/// @internal
+// Specialization for IntrusiveListEnabled
 template<typename TValue>
 class GetListNodeValueFunc<TValue, TValue>
 {
@@ -577,8 +568,8 @@ public:
 
 } // end namespace detail
 
-/// List that doesn't perform any allocations. To work the T nodes will have to inherit from IntrusiveListEnabled or
-/// have 2 member functions and their const versions. The 2 functions are getPreviousListNode() and getNextListNode().
+// List that doesn't perform any allocations. To work the T nodes will have to inherit from IntrusiveListEnabled or
+// have 2 member functions and their const versions. The 2 functions are getPreviousListNode() and getNextListNode().
 template<typename T>
 class IntrusiveList : public detail::ListBase<T, T>
 {
@@ -591,13 +582,13 @@ private:
 public:
 	using typename Base::Iterator;
 
-	/// Default constructor.
+	// Default constructor.
 	IntrusiveList()
 		: Base()
 	{
 	}
 
-	/// Move.
+	// Move.
 	IntrusiveList(IntrusiveList&& b)
 		: Base(std::move(static_cast<Base&>(b)))
 	{
@@ -605,35 +596,35 @@ public:
 
 	~IntrusiveList() = default;
 
-	/// Move.
+	// Move.
 	IntrusiveList& operator=(IntrusiveList&& b)
 	{
 		static_cast<Base&>(*this) = std::move(static_cast<Base&>(b));
 		return *this;
 	}
 
-	/// Copy an element at the end of the list.
+	// Copy an element at the end of the list.
 	Iterator pushBack(T* x)
 	{
 		Base::pushBackNode(x);
 		return Iterator(x, this);
 	}
 
-	/// Copy an element at the beginning of the list.
+	// Copy an element at the beginning of the list.
 	Iterator pushFront(T* x)
 	{
 		Base::pushFrontNode(x);
 		return Iterator(x, this);
 	}
 
-	/// Copy an element at the given position of the list.
+	// Copy an element at the given position of the list.
 	Iterator insert(Iterator pos, T* x)
 	{
 		Base::insertNode(pos.m_node, x);
 		return Iterator(x, this);
 	}
 
-	/// Pop a value from the back of the list.
+	// Pop a value from the back of the list.
 	T* popBack()
 	{
 		T* tail = Base::m_tail;
@@ -641,7 +632,7 @@ public:
 		return tail;
 	}
 
-	/// Pop a value from the front of the list.
+	// Pop a value from the front of the list.
 	T* popFront()
 	{
 		T* head = Base::m_head;
@@ -649,19 +640,18 @@ public:
 		return head;
 	}
 
-	/// Erase an element.
+	// Erase an element.
 	void erase(Iterator pos)
 	{
 		Base::removeNode(pos.m_node);
 	}
 
-	/// Erase an element.
+	// Erase an element.
 	void erase(T* x)
 	{
 		Base::removeNode(x);
 	}
 };
-/// @}
 
 } // end namespace anki
 

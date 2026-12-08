@@ -28,7 +28,7 @@ private:
 #include <AnKi/Gr/ShaderVariableDataType.def.h>
 		};
 
-		ImageResourcePtr m_image;
+		StreamingImageResourcePtr m_image;
 		String m_name;
 		ShaderVariableDataType m_type = ShaderVariableDataType::kCount;
 		Bool m_isTexture = false;
@@ -100,7 +100,7 @@ private:
 	ImGuiTextFilter m_tempFilter;
 
 	// Cache begins
-	String m_filepath;
+	String m_diskFilepath;
 	DynamicArray<PartialMutation> m_cachedMutators;
 	DynamicArray<Data> m_cachedInputs;
 	String m_currentlySelectedProgram;

@@ -17,105 +17,105 @@ namespace anki {]]></head>
 				<constructor></constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
 				</constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
+						<arg name="x" type="F32"/>
+						<arg name="y" type="F32"/>
 					</args>
 				</constructor>
 			</constructors>
 			<vars>
-				<var name="x">F32</var>
-				<var name="y">F32</var>
+				<var name="x" type="F32"/>
+				<var name="y" type="F32"/>
 			</vars>
 			<methods>
 				<method name="getAt">
 					<overrideCall>F32 ret = (*self)[arg0];</overrideCall>
 					<args>
-						<arg>U32</arg>
+						<arg name="i" type="U32"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setAt">
 					<overrideCall>(*self)[arg0] = arg1;</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>F32</arg>
+						<arg name="i" type="U32"/>
+						<arg name="value" type="F32"/>
 					</args>
 				</method>
 				<method name="operator=">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
 				</method>
 				<method name="operator+">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator+">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator-">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator-">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator*">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator*">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator/">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator/">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="operator==">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
-					<return>Bool</return>
+					<return type="Bool"/>
 				</method>
 				<method name="length">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="normalize">
-					<return>Vec2</return>
+					<return type="Vec2"/>
 				</method>
 				<method name="dot">
 					<args>
-						<arg>const Vec2&amp;</arg>
+						<arg name="b" type="const Vec2&amp;"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 			</methods>
 		</class>
@@ -124,107 +124,107 @@ namespace anki {]]></head>
 				<constructor></constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
 				</constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
+						<arg name="x" type="F32"/>
+						<arg name="y" type="F32"/>
+						<arg name="z" type="F32"/>
 					</args>
 				</constructor>
 			</constructors>
 			<vars>
-				<var name="x">F32</var>
-				<var name="y">F32</var>
-				<var name="z">F32</var>
+				<var name="x" type="F32"/>
+				<var name="y" type="F32"/>
+				<var name="z" type="F32"/>
 			</vars>
 			<methods>
 				<method name="getAt">
 					<overrideCall>F32 ret = (*self)[arg0];</overrideCall>
 					<args>
-						<arg>U32</arg>
+						<arg name="i" type="U32"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setAt">
 					<overrideCall>(*self)[arg0] = arg1;</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>F32</arg>
+						<arg name="i" type="U32"/>
+						<arg name="value" type="F32"/>
 					</args>
 				</method>
 				<method name="operator=">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
 				</method>
 				<method name="operator+">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator+">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator-">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator-">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator*">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator*">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator/">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator/">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="operator==">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
-					<return>Bool</return>
+					<return type="Bool"/>
 				</method>
 				<method name="length">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="normalize">
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="dot">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="b" type="const Vec3&amp;"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 
 			</methods>
@@ -234,251 +234,378 @@ namespace anki {]]></head>
 				<constructor></constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
 				</constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
+						<arg name="x" type="F32"/>
+						<arg name="y" type="F32"/>
+						<arg name="z" type="F32"/>
+						<arg name="w" type="F32"/>
 					</args>
 				</constructor>
 			</constructors>
 			<vars>
-				<var name="x">F32</var>
-				<var name="y">F32</var>
-				<var name="z">F32</var>
-				<var name="w">F32</var>
+				<var name="x" type="F32"/>
+				<var name="y" type="F32"/>
+				<var name="z" type="F32"/>
+				<var name="w" type="F32"/>
 			</vars>
 			<methods>
 				<method name="getAt">
 					<overrideCall>F32 ret = (*self)[arg0];</overrideCall>
 					<args>
-						<arg>U32</arg>
+						<arg name="i" type="U32"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setAt">
 					<overrideCall>(*self)[arg0] = arg1;</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>F32</arg>
+						<arg name="i" type="U32"/>
+						<arg name="value" type="F32"/>
 					</args>
 				</method>
 				<method name="operator=">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
 				</method>
 				<method name="operator+">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator+">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator-">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator-">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator*">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator*">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator/">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator/">
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="operator==">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
-					<return>Bool</return>
+					<return type="Bool"/>
 				</method>
 				<method name="length">
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="normalize">
-					<return>Vec4</return>
+					<return type="Vec4"/>
 				</method>
 				<method name="dot">
 					<args>
-						<arg>const Vec4&amp;</arg>
+						<arg name="b" type="const Vec4&amp;"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 
 			</methods>
 		</class>
-		<class name="Mat3">
+		<class name="Mat3" comment="Matrix type.">
 			<constructors>
 				<constructor></constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
 				</constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
+						<arg name="m00" type="F32"/>
+						<arg name="m01" type="F32"/>
+						<arg name="m02" type="F32"/>
+						<arg name="m10" type="F32"/>
+						<arg name="m11" type="F32"/>
+						<arg name="m12" type="F32"/>
+						<arg name="m20" type="F32"/>
+						<arg name="m21" type="F32"/>
+						<arg name="m22" type="F32"/>
 					</args>
 				</constructor>
 			</constructors>
 			<methods>
 				<method name="operator=">
 					<args>
-						<arg>const Mat3&amp;</arg>
+						<arg name="b" type="const Mat3&amp;"/>
 					</args>
 				</method>
 				<method name="getAt">
 					<overrideCall>F32 ret = (*self)(arg0, arg1);</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>U32</arg>
+						<arg name="j" type="U32"/>
+						<arg name="i" type="U32"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setAt">
 					<overrideCall>(*self)(arg0, arg1) = arg2;</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>U32</arg>
-						<arg>F32</arg>
+						<arg name="j" type="U32"/>
+						<arg name="i" type="U32"/>
+						<arg name="value" type="F32"/>
 					</args>
+				</method>
+				<method name="operator*">
+					<args>
+						<arg name="b" type="const Mat3&amp;"/>
+					</args>
+					<return type="Mat3"/>
+				</method>
+				<method name="operator*">
+					<args>
+						<arg name="v" type="const Vec3&amp;"/>
+					</args>
+					<return type="Vec3"/>
+				</method>
+				<method name="getRow">
+					<args>
+						<arg name="j" type="U32"/>
+					</args>
+					<return type="Vec3"/>
+				</method>
+				<method name="setRow">
+					<args>
+						<arg name="j" type="U32"/>
+						<arg name="v" type="const Vec3&amp;"/>
+					</args>
+				</method>
+				<method name="getColumn">
+					<args>
+						<arg name="i" type="U32"/>
+					</args>
+					<return type="Vec3"/>
+				</method>
+				<method name="setColumn">
+					<args>
+						<arg name="i" type="U32"/>
+						<arg name="v" type="const Vec3&amp;"/>
+					</args>
+				</method>
+				<method name="getDiagonal">
+					<return type="Vec3"/>
+				</method>
+				<method name="setDiagonal">
+					<args>
+						<arg name="diag" type="const Vec3&amp;"/>
+					</args>
+				</method>
+				<method name="getXAxis" comment="Get 1st column">
+					<return type="Vec3"/>
+				</method>
+				<method name="getYAxis" comment="Get 2nd column">
+					<return type="Vec3"/>
+				</method>
+				<method name="getZAxis" comment="Get 3rd column">
+					<return type="Vec3"/>
+				</method>
+				<method name="setXAxis" comment="Set 1st column">
+					<args>
+						<arg name="v" type="const Vec3&amp;"/>
+					</args>
+				</method>
+				<method name="setYAxis" comment="Set 2nd column">
+					<args>
+						<arg name="v" type="const Vec3&amp;"/>
+					</args>
+				</method>
+				<method name="setZAxis" comment="Set 3rd column">
+					<args>
+						<arg name="v" type="const Vec3&amp;"/>
+					</args>
+				</method>
+				<method name="setRotationX">
+					<args>
+						<arg name="rad" type="F32"/>
+					</args>
+				</method>
+				<method name="setRotationY">
+					<args>
+						<arg name="rad" type="F32"/>
+					</args>
+				</method>
+				<method name="setRotationZ">
+					<args>
+						<arg name="rad" type="F32"/>
+					</args>
+				</method>
+				<method name="rotateXAxis" comment="It rotates &quot;this&quot; in the axis defined by the rotation AND not the world axis.">
+					<args>
+						<arg name="rad" type="F32"/>
+					</args>
+				</method>
+				<method name="rotateYAxis" comment="It rotates &quot;this&quot; in the axis defined by the rotation AND not the world axis.">
+					<args>
+						<arg name="rad" type="F32"/>
+					</args>
+				</method>
+				<method name="rotateZAxis" comment="It rotates &quot;this&quot; in the axis defined by the rotation AND not the world axis.">
+					<args>
+						<arg name="rad" type="F32"/>
+					</args>
+				</method>
+				<method name="reorthogonalize">
+					<return type="Mat3"/>
+				</method>
+				<method name="transpose">
+					<return type="Mat3"/>
+				</method>
+				<method name="invert">
+					<return type="Mat3"/>
+				</method>
+				<method name="getDet">
+					<return type="F32"/>
+				</method>
+				<method name="setIdentity">
+				</method>
+				<method name="getIdentity" static="1">
+					<return type="Mat3"/>
+				</method>
+				<method name="rotationFromDirection" static="1" comment="Create a rotation matrix from some direction. http://jcgt.org/published/0006/01/01/">
+					<args>
+						<arg name="zAxis" type="const Vec3&amp;"/>
+					</args>
+					<return type="Mat3"/>
 				</method>
 			</methods>
 		</class>
-		<class name="Mat3x4">
+		<class name="Mat3x4" comment="Matrix type.">
 			<constructors>
 				<constructor></constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
+						<arg name="f" type="F32"/>
 					</args>
 				</constructor>
 				<constructor>
 					<args>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
-						<arg>F32</arg>
+						<arg name="m00" type="F32"/>
+						<arg name="m01" type="F32"/>
+						<arg name="m02" type="F32"/>
+						<arg name="m03" type="F32"/>
+						<arg name="m10" type="F32"/>
+						<arg name="m11" type="F32"/>
+						<arg name="m12" type="F32"/>
+						<arg name="m13" type="F32"/>
+						<arg name="m20" type="F32"/>
+						<arg name="m21" type="F32"/>
+						<arg name="m22" type="F32"/>
+						<arg name="m23" type="F32"/>
 					</args>
 				</constructor>
 			</constructors>
 			<methods>
 				<method name="operator=">
 					<args>
-						<arg>const Mat3x4&amp;</arg>
+						<arg name="b" type="const Mat3x4&amp;"/>
 					</args>
 				</method>
 				<method name="getAt">
 					<overrideCall>F32 ret = (*self)(arg0, arg1);</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>U32</arg>
+						<arg name="j" type="U32"/>
+						<arg name="i" type="U32"/>
 					</args>
-					<return>F32</return>
+					<return type="F32"/>
 				</method>
 				<method name="setAt">
 					<overrideCall>(*self)(arg0, arg1) = arg2;</overrideCall>
 					<args>
-						<arg>U32</arg>
-						<arg>U32</arg>
-						<arg>F32</arg>
+						<arg name="j" type="U32"/>
+						<arg name="i" type="U32"/>
+						<arg name="value" type="F32"/>
 					</args>
 				</method>
 			</methods>
 		</class>
-		<class name="Transform">
+		<class name="Transform" comment="Transformation">
 			<constructors>
 				<constructor></constructor>
 				<constructor>
 					<args>
-						<arg>Vec3</arg>
-						<arg>Mat3</arg>
-						<arg>Vec3</arg>
+						<arg name="origin" type="Vec3"/>
+						<arg name="rotation" type="Mat3"/>
+						<arg name="scale" type="Vec3"/>
 					</args>
 				</constructor>
 			</constructors>
 			<methods>
 				<method name="operator=">
 					<args>
-						<arg>const Transform&amp;</arg>
+						<arg name="b" type="const Transform&amp;"/>
 					</args>
 				</method>
 				<method name="getOrigin">
 					<overrideCall>Vec3 ret = self->getOrigin().xyz;</overrideCall>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="setOrigin">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="origin" type="const Vec3&amp;"/>
 					</args>
 				</method>
 				<method name="getRotation">
 					<overrideCall>Mat3 ret = self->getRotation().getRotationPart();</overrideCall>
-					<return>Mat3</return>
+					<return type="Mat3"/>
 				</method>
 				<method name="setRotation">
 					<args>
-						<arg>const Mat3&amp;</arg>
+						<arg name="rotation" type="const Mat3&amp;"/>
 					</args>
 				</method>
 				<method name="getScale">
 					<overrideCall>Vec3 ret = self->getScale().xyz;</overrideCall>
-					<return>Vec3</return>
+					<return type="Vec3"/>
 				</method>
 				<method name="setScale">
 					<args>
-						<arg>const Vec3&amp;</arg>
+						<arg name="scale" type="const Vec3&amp;"/>
 					</args>
+				</method>
+				<method name="transform" comment="Transform a TVec3">
+					<args>
+						<arg name="b" type="const Vec3&amp;"/>
+					</args>
+					<return type="Vec3"/>
 				</method>
 			</methods>
 		</class>
@@ -487,9 +614,9 @@ namespace anki {]]></head>
 		<function name="toRad">
 			<overrideCall>F32 ret = toRad(arg0);</overrideCall>
 			<args>
-				<arg>F32</arg>
+				<arg name="degrees" type="F32"/>
 			</args>
-			<return>F32</return>
+			<return type="F32"/>
 		</function>
 	</functions>
 	<tail><![CDATA[} // end namespace anki]]></tail>

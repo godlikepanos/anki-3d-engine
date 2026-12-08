@@ -185,7 +185,7 @@ Bool isVisible(GpuSceneRenderableBoundingVolume bvolume)
 		const Bool isParticleEmitter = renderable.m_particleEmitterIndex2 < kMaxU32;
 		ANKI_MAYBE_UNUSED(isParticleEmitter);
 
-		const Bool hasMeshlets = meshLod.m_meshletCount != 0u;
+		const Bool hasMeshlets = bvolume.m_meshletRendering;
 		if(hasMeshlets)
 		{
 #if GATHER_MESHLETS

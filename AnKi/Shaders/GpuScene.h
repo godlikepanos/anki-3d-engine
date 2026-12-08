@@ -45,25 +45,14 @@ struct GpuScenePerDraw
 };
 static_assert(sizeof(GpuScenePerDraw) == sizeof(UVec4));
 
-// Minimal data passed to the vertex shaders in the case of meshlet rendering (both SW and HW).
+// Minimal data passed to the mesh shaders in the case of meshlet rendering.
 struct GpuSceneMeshletInstance
 {
-	U32 m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit;
+	U32 m_worldTransformsIndex;
 	U32 m_constantsOffset;
 	U32 m_meshletGeometryDescriptorIndex; // Index in the UGB.
-	U32 m_boneTransformsOffsetOrParticleEmitterIndex;
+	U32 m_boneTransformsOffset;
 };
-static_assert(kMaxPrimitivesPerMeshlet < ((1u << 7u) - 1));
-
-inline GpuSceneMeshletInstance unpackGpuSceneMeshletInstance(UVec4 x)
-{
-	GpuSceneMeshletInstance o;
-	o.m_worldTransformsIndex_25bit_meshletPrimitiveCount_7bit = x[0];
-	o.m_constantsOffset = x[1];
-	o.m_meshletGeometryDescriptorIndex = x[2];
-	o.m_boneTransformsOffsetOrParticleEmitterIndex = x[3];
-	return o;
-}
 
 // Used in visibility testing.
 struct GpuSceneRenderableBoundingVolume
@@ -73,11 +62,13 @@ struct GpuSceneRenderableBoundingVolume
 
 	Vec3 m_aabbMax ANKI_CPP_CODE(= Vec3(kSomeFarDistance));
 	U32 m_renderableIndex : 20;
-	U32 m_renderStateBucket : 12;
+	U32 m_renderStateBucket : 11;
+	U32 m_meshletRendering : 1; // The final thing that decides if meshlet rendering will be used in this renderable
 };
 static_assert(sizeof(GpuSceneRenderableBoundingVolume) == sizeof(Vec4) * 2);
 
-inline GpuSceneRenderableBoundingVolume initGpuSceneRenderableBoundingVolume(Vec3 aabbMin, Vec3 aabbMax, U32 renderableIndex, U32 renderStateBucket)
+inline GpuSceneRenderableBoundingVolume initGpuSceneRenderableBoundingVolume(Vec3 aabbMin, Vec3 aabbMax, U32 renderableIndex, U32 renderStateBucket,
+																			 Bool meshletRendering)
 {
 	GpuSceneRenderableBoundingVolume gpuVolume;
 	gpuVolume.m_aabbMin = aabbMin;
@@ -94,8 +85,11 @@ inline GpuSceneRenderableBoundingVolume initGpuSceneRenderableBoundingVolume(Vec
 	ANKI_ASSERT(renderableIndex <= (1u << 20u) - 1u);
 	gpuVolume.m_renderableIndex = renderableIndex;
 
-	ANKI_ASSERT(renderStateBucket <= (1u << 12u) - 1u);
+	ANKI_ASSERT(renderStateBucket <= (1u << 11u) - 1u);
 	gpuVolume.m_renderStateBucket = renderStateBucket;
+
+	gpuVolume.m_meshletRendering = meshletRendering;
+
 	return gpuVolume;
 }
 

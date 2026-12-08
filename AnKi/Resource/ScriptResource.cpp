@@ -8,10 +8,10 @@
 
 namespace anki {
 
-Error ScriptResource::load(const ResourceFilename& filename, [[maybe_unused]] Bool async)
+Error ScriptResource::load(CString filepath, [[maybe_unused]] Bool async)
 {
 	ResourceFilePtr file;
-	ANKI_CHECK(openFile(filename, file));
+	ANKI_CHECK(openFile(filepath, file));
 
 	ResourceString src;
 	ANKI_CHECK(file->readAllText(src));

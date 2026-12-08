@@ -10,7 +10,7 @@
 
 namespace anki {
 
-ANKI_SVAR(JointsCreated, StatCategory::kScene, "Joints created", StatFlag::kNone)
+ANKI_SVAR(Scene, JointsCreated, StatCategory::kScene, "Joints created", StatFlag::kNone)
 
 JointComponent::JointComponent(const SceneComponentInitInfo& init)
 	: SceneComponent(kClassType, init)
@@ -34,7 +34,7 @@ Bool JointComponent::isValid() const
 	PhysicsBody* body1 = (bodyc1) ? bodyc1->getPhysicsBody().tryGet() : nullptr;
 	PhysicsBody* body2 = (bodyc2) ? bodyc2->getPhysicsBody().tryGet() : nullptr;
 
-	return body1 && body2 && m_type < JointComponentyType::kCount;
+	return body1 && body2 && m_type < JointComponentType::kCount;
 }
 
 void JointComponent::update([[maybe_unused]] SceneComponentUpdateInfo& info, Bool& updated)
@@ -112,17 +112,17 @@ void JointComponent::update([[maybe_unused]] SceneComponentUpdateInfo& info, Boo
 
 		switch(m_type)
 		{
-		case JointComponentyType::kPoint:
+		case JointComponentType::kPoint:
 			m_joint = PhysicsWorld::getSingleton().newPointJoint(body1, body2, trf1.getOrigin().xyz, trf2.getOrigin().xyz);
 			break;
-		case JointComponentyType::kHinge:
+		case JointComponentType::kHinge:
 			m_joint = PhysicsWorld::getSingleton().newHingeJoint(body1, body2, trf1, trf2);
 			break;
 		default:
 			ANKI_ASSERT(0);
 		}
 
-		g_svarJointsCreated.increment(1);
+		g_svarSceneJointsCreated.increment(1);
 	}
 }
 

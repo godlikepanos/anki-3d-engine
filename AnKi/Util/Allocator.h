@@ -16,16 +16,13 @@
 
 namespace anki {
 
-/// @addtogroup util_memory
-/// @{
-
-/// Pool based allocator
-///
-/// This is a template that accepts memory pools with a specific interface
-///
-/// @tparam T The type
-///
-/// @note Don't ever EVER remove the double copy constructor and the double operator=. The compiler will create defaults
+// Pool based allocator
+//
+// This is a template that accepts memory pools with a specific interface
+//
+// T: The type
+//
+// Note: Don't ever EVER remove the double copy constructor and the double operator=. The compiler will create defaults
 template<typename T, typename TPool>
 class GenericPoolAllocator
 {
@@ -42,36 +39,36 @@ public:
 	using const_reference = const T&;
 	using value_type = T;
 
-	/// Move assignments between containers will copy the allocator as well. If propagate_on_container_move_assignment
-	/// is not defined then not moves are going to happen.
+	// Move assignments between containers will copy the allocator as well. If propagate_on_container_move_assignment
+	// is not defined then not moves are going to happen.
 	using propagate_on_container_move_assignment = std::true_type;
 
-	/// A struct to rebind the allocator to another allocator of type Y
+	// A struct to rebind the allocator to another allocator of type Y
 	template<typename Y>
 	struct rebind
 	{
 		using other = GenericPoolAllocator<Y, TPool>;
 	};
 
-	/// Default constructor
+	// Default constructor
 	GenericPoolAllocator()
 	{
 	}
 
-	/// Copy constructor
+	// Copy constructor
 	GenericPoolAllocator(const GenericPoolAllocator& b)
 	{
 		*this = b;
 	}
 
-	/// Copy constructor
+	// Copy constructor
 	template<typename Y>
 	GenericPoolAllocator(const GenericPoolAllocator<Y, TPool>& b)
 	{
 		*this = b;
 	}
 
-	/// Copy constructor, uses another type of allocator
+	// Copy constructor, uses another type of allocator
 	template<typename Y, typename YPool>
 	GenericPoolAllocator(const GenericPoolAllocator<Y, YPool>& b)
 	{
@@ -83,7 +80,7 @@ public:
 		}
 	}
 
-	/// Constuctor that creates a pool
+	// Constuctor that creates a pool
 	template<typename... TArgs>
 	GenericPoolAllocator(AllocAlignedCallback allocCb, void* allocCbUserData, TArgs&&... args)
 	{
@@ -98,20 +95,20 @@ public:
 		m_pool->retain();
 	}
 
-	/// Destructor
+	// Destructor
 	~GenericPoolAllocator()
 	{
 		clear();
 	}
 
-	/// Copy
+	// Copy
 	GenericPoolAllocator& operator=(const GenericPoolAllocator& b)
 	{
 		copy(b);
 		return *this;
 	}
 
-	/// Copy
+	// Copy
 	template<typename Y>
 	GenericPoolAllocator& operator=(const GenericPoolAllocator<Y, TPool>& b)
 	{
@@ -119,21 +116,21 @@ public:
 		return *this;
 	}
 
-	/// Get the address of a reference
+	// Get the address of a reference
 	pointer address(reference x) const
 	{
 		return &x;
 	}
 
-	/// Get the const address of a const reference
+	// Get the const address of a const reference
 	const_pointer address(const_reference x) const
 	{
 		return &x;
 	}
 
-	/// Allocate memory
-	/// @param n The elements of type T to allocate
-	/// @param hint It's been used to override the alignment. The type should be PtrSize.
+	// Allocate memory
+	// n: The elements of type T to allocate
+	// hint: It's been used to override the alignment. The type should be PtrSize.
 	pointer allocate(size_type n, [[maybe_unused]] const void* hint = nullptr)
 	{
 		ANKI_ASSERT(m_pool);
@@ -153,31 +150,31 @@ public:
 		return static_cast<pointer>(out);
 	}
 
-	/// Allocate memory
-	/// @param n The elements of type T to allocate
-	/// @param alignment The alignment of the allocation.
-	///
-	/// @note It's not part of the STL interface
+	// Allocate memory
+	// n: The elements of type T to allocate
+	// alignment: The alignment of the allocation.
+	//
+	// Note: It's not part of the STL interface
 	pointer allocate(size_type n, U32 alignment)
 	{
 		PtrSize hint = alignment;
 		return allocate(n, &hint);
 	}
 
-	/// Deallocate memory
+	// Deallocate memory
 	void deallocate(void* p, [[maybe_unused]] size_type n)
 	{
 		ANKI_ASSERT(m_pool);
 		m_pool->free(p);
 	}
 
-	/// Call constructor
+	// Call constructor
 	void construct(pointer p, const T& val)
 	{
 		::new(p) T(val);
 	}
 
-	/// Call constructor with many arguments
+	// Call constructor with many arguments
 	template<typename Y, typename... Args>
 	void construct(Y* p, Args&&... args)
 	{
@@ -185,7 +182,7 @@ public:
 		::new(static_cast<void*>(p)) Y(std::forward<Args>(args)...);
 	}
 
-	/// Call default constructor only for non-trivially constructible types.
+	// Call default constructor only for non-trivially constructible types.
 	template<typename Y>
 	void construct(Y* p)
 	{
@@ -195,7 +192,7 @@ public:
 		}
 	}
 
-	/// Call destructor
+	// Call destructor
 	void destroy(pointer p)
 	{
 		static_assert(sizeof(T) > 0, "Incomplete type");
@@ -203,7 +200,7 @@ public:
 		p->~T();
 	}
 
-	/// Call destructor
+	// Call destructor
 	template<typename Y>
 	void destroy(Y* p)
 	{
@@ -212,30 +209,30 @@ public:
 		p->~Y();
 	}
 
-	/// Get the max allocation size
+	// Get the max allocation size
 	size_type max_size() const
 	{
 		return kMaxPtrSize;
 	}
 
-	/// Get the memory pool
-	/// @note This is AnKi specific
+	// Get the memory pool
+	// Note: This is AnKi specific
 	const TPool& getMemoryPool() const
 	{
 		ANKI_ASSERT(m_pool);
 		return *m_pool;
 	}
 
-	/// Get the memory pool
-	/// @note This is AnKi specific
+	// Get the memory pool
+	// Note: This is AnKi specific
 	TPool& getMemoryPool()
 	{
 		ANKI_ASSERT(m_pool);
 		return *m_pool;
 	}
 
-	/// Allocate a new object and call it's constructor
-	/// @note This is AnKi specific
+	// Allocate a new object and call it's constructor
+	// Note: This is AnKi specific
 	template<typename Y, typename... Args>
 	Y* newInstance(Args&&... args)
 	{
@@ -250,8 +247,8 @@ public:
 		return ptr;
 	}
 
-	/// Allocate a new array of objects and call their constructor
-	/// @note This is AnKi specific
+	// Allocate a new array of objects and call their constructor
+	// Note: This is AnKi specific
 	template<typename Y>
 	Y* newArray(size_type n)
 	{
@@ -270,8 +267,8 @@ public:
 		return ptr;
 	}
 
-	/// Allocate a new array of objects and call their constructor
-	/// @note This is AnKi specific
+	// Allocate a new array of objects and call their constructor
+	// Note: This is AnKi specific
 	template<typename Y>
 	Y* newArray(size_type n, const Y& v)
 	{
@@ -290,9 +287,9 @@ public:
 		return ptr;
 	}
 
-	/// Allocate a new array of objects and call their constructor.
-	/// @note This is AnKi specific.
-	/// @note The output is a parameter to work with template deduction.
+	// Allocate a new array of objects and call their constructor.
+	// Note: This is AnKi specific.
+	// Note: The output is a parameter to work with template deduction.
 	template<typename TValue, typename TSize>
 	void newArray(size_type n, WeakArray<TValue, TSize>& out)
 	{
@@ -301,9 +298,9 @@ public:
 		out.setArray(arr, TSize(n));
 	}
 
-	/// Allocate a new array of objects and call their constructor.
-	/// @note This is AnKi specific.
-	/// @note The output is a parameter to work with template deduction.
+	// Allocate a new array of objects and call their constructor.
+	// Note: This is AnKi specific.
+	// Note: The output is a parameter to work with template deduction.
 	template<typename TValue, typename TSize>
 	void newArray(size_type n, const TValue& v, WeakArray<TValue, TSize>& out)
 	{
@@ -312,8 +309,8 @@ public:
 		out.setArray(arr, TSize(n));
 	}
 
-	/// Call the destructor and deallocate an object
-	/// @note This is AnKi specific
+	// Call the destructor and deallocate an object
+	// Note: This is AnKi specific
 	template<typename Y>
 	void deleteInstance(Y* ptr)
 	{
@@ -325,8 +322,8 @@ public:
 		}
 	}
 
-	/// Call the destructor and deallocate an array of objects
-	/// @note This is AnKi specific
+	// Call the destructor and deallocate an array of objects
+	// Note: This is AnKi specific
 	template<typename Y>
 	void deleteArray(Y* ptr, size_type n)
 	{
@@ -348,8 +345,8 @@ public:
 		}
 	}
 
-	/// Call the destructor and deallocate an array of objects
-	/// @note This is AnKi specific
+	// Call the destructor and deallocate an array of objects
+	// Note: This is AnKi specific
 	template<typename TValue, typename TSize>
 	void deleteArray(WeakArray<TValue, TSize>& arr)
 	{
@@ -390,53 +387,50 @@ private:
 	}
 };
 
-/// @name GenericPoolAllocator global functions
-/// @{
+// GenericPoolAllocator global functions
 
-/// Another allocator of the same type can deallocate from this one
+// Another allocator of the same type can deallocate from this one
 template<typename T1, typename T2, typename TPool>
 inline Bool operator==(const GenericPoolAllocator<T1, TPool>&, const GenericPoolAllocator<T2, TPool>&)
 {
 	return true;
 }
 
-/// Another allocator of the another type cannot deallocate from this one
+// Another allocator of the another type cannot deallocate from this one
 template<typename T1, typename AnotherAllocator, typename TPool>
 inline Bool operator==(const GenericPoolAllocator<T1, TPool>&, const AnotherAllocator&)
 {
 	return false;
 }
 
-/// Another allocator of the same type can deallocate from this one
+// Another allocator of the same type can deallocate from this one
 template<typename T1, typename T2, typename TPool>
 inline Bool operator!=(const GenericPoolAllocator<T1, TPool>&, const GenericPoolAllocator<T2, TPool>&)
 {
 	return false;
 }
 
-/// Another allocator of the another type cannot deallocate from this one
+// Another allocator of the another type cannot deallocate from this one
 template<typename T1, typename AnotherAllocator, typename TPool>
 inline Bool operator!=(const GenericPoolAllocator<T1, TPool>&, const AnotherAllocator&)
 {
 	return true;
 }
-/// @}
 
-/// Allocator using the base memory pool.
+// Allocator using the base memory pool.
 template<typename T>
 using GenericMemoryPoolAllocator = GenericPoolAllocator<T, RefCountedMemoryPool<BaseMemoryPool>>;
 
-/// Heap based allocator. The default allocator. It uses malloc and free for allocations/deallocations
+// Heap based allocator. The default allocator. It uses malloc and free for allocations/deallocations
 template<typename T>
 using HeapAllocator = GenericPoolAllocator<T, RefCountedMemoryPool<HeapMemoryPool>>;
 
-/// Allocator that uses a StackMemoryPool
+// Allocator that uses a StackMemoryPool
 template<typename T>
 using StackAllocator = GenericPoolAllocator<T, RefCountedMemoryPool<StackMemoryPool>>;
 
 #define ANKI_FRIEND_ALLOCATOR \
 	template<typename, typename> \
 	friend class GenericPoolAllocator;
-/// @}
 
 } // end namespace anki

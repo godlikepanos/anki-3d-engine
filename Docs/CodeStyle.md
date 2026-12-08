@@ -20,11 +20,6 @@ All comments are C++ like (double slash):
 
 	// Some comment
 
-And for doxygen comments in C++ only:
-
-	/// @brief blah blah
-	/// @param blah blah
-
 Comments in python
 ==================
 

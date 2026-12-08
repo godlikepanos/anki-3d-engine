@@ -108,15 +108,15 @@ private:
 class ShaderProgramResource : public ResourceObject
 {
 public:
-	ShaderProgramResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kShaderProgramResource)
+	ShaderProgramResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kShaderProgramResource)
 	{
 	}
 
 	~ShaderProgramResource();
 
 	// Load the resource.
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	// Try to find a mutator.
 	const ShaderBinaryMutator* tryFindMutator(CString name) const

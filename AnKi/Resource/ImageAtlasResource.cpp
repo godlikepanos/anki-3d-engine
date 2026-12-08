@@ -9,10 +9,10 @@
 
 namespace anki {
 
-Error ImageAtlasResource::load(const ResourceFilename& filename, Bool async)
+Error ImageAtlasResource::load(CString filepath, Bool async)
 {
 	ResourceXmlDocument doc;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 
 	XmlElement rootel, el;
 
@@ -25,9 +25,9 @@ Error ImageAtlasResource::load(const ResourceFilename& filename, Bool async)
 	// <image>
 	//
 	ANKI_CHECK(rootel.getChildElement("image", el));
-	CString texFname;
-	ANKI_CHECK(el.getText(texFname));
-	ANKI_CHECK(ResourceManager::getSingleton().loadResource<ImageResource>(texFname, m_image, async));
+	CString texFilepath;
+	ANKI_CHECK(el.getText(texFilepath));
+	ANKI_CHECK(ResourceManager::getSingleton().loadResource<ImageResource>(texFilepath, m_image, async));
 
 	m_size[0] = m_image->getTexture().getWidth();
 	m_size[1] = m_image->getTexture().getHeight();
@@ -40,7 +40,7 @@ Error ImageAtlasResource::load(const ResourceFilename& filename, Bool async)
 	ANKI_CHECK(el.getNumber(margin));
 	if(margin >= I(m_image->getTexture().getWidth()) || margin >= I(m_image->getTexture().getHeight()) || margin < 0)
 	{
-		ANKI_RESOURCE_LOGE("Too big margin %d", I32(margin));
+		ANKI_RESOURCE_LOGE("Too big margin {}", I32(margin));
 		return Error::kUserData;
 	}
 	m_margin = U32(margin);
@@ -119,7 +119,7 @@ Error ImageAtlasResource::getSubImageInfo(CString name, F32 uv[4]) const
 		}
 	}
 
-	ANKI_RESOURCE_LOGE("Image atlas %s doesn't have sub image named: %s", &getFilename()[0], &name[0]);
+	ANKI_RESOURCE_LOGE("Image atlas {} doesn't have sub image named: {}", getFilepath(), name);
 	return Error::kUserData;
 }
 

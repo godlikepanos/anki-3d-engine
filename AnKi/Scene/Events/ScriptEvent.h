@@ -33,14 +33,14 @@ public:
 
 	void onKilled(Second prevUpdateTime, Second crntTime) override;
 
-	ScriptEvent& setScriptResourceFilename(CString fname);
+	ScriptEvent& setScriptResourceFilepath(CString filepath);
 
 	ScriptEvent& setScriptText(CString text);
 
 private:
 	ScriptResourcePtr m_scriptRsrc;
 
-	ScriptEnvironment m_env;
+	ScriptEnvironmentPtr m_env;
 
 	ScriptVariables m_vars;
 

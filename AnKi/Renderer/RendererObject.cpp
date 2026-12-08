@@ -10,6 +10,7 @@
 #include <AnKi/Util/Tracer.h>
 #include <AnKi/GpuMemory/GpuVisibleTransientMemoryPool.h>
 #include <AnKi/Scene/Components/SkyboxComponent.h>
+#include <cstdarg>
 
 #include <AnKi/Renderer/AccelerationStructureBuilder.h>
 #include <AnKi/Renderer/ShadowMapping.h>
@@ -32,12 +33,12 @@ void RendererObject::registerDebugRenderTarget(CString rtName)
 	getRenderer().registerDebugRenderTarget(this, rtName);
 }
 
-Error RendererObject::loadShaderProgram(CString filename, ConstWeakArray<SubMutation> mutators, ShaderProgramResourcePtr& rsrc,
+Error RendererObject::loadShaderProgram(CString filepath, ConstWeakArray<SubMutation> mutators, ShaderProgramResourcePtr& rsrc,
 										ShaderProgramPtr& grProg, CString technique, ShaderTypeBit shaderTypes)
 {
 	if(!rsrc.isCreated())
 	{
-		ANKI_CHECK(ResourceManager::getSingleton().loadResource(filename, rsrc));
+		ANKI_CHECK(ResourceManager::getSingleton().loadResource(filepath, rsrc));
 	}
 
 	ShaderProgramResourceVariantInitInfo initInf(rsrc);

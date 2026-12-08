@@ -10,10 +10,7 @@
 
 namespace anki {
 
-/// @privatesection
-/// @{
-
-/// This is a template where the Type will be I64 if the T is any unsigned integer and U64 otherwise
+// This is a template where the Type will be I64 if the T is any unsigned integer and U64 otherwise
 template<typename T, bool = std::is_unsigned<T>::value>
 class EnumSafeIntegerType
 {
@@ -28,9 +25,9 @@ public:
 	using Type = U64;
 };
 
-/// This macro will do an operation between 2 values. It will be used in constexpr functions. There is also an assertion which makes sure that the
-/// result will fit in an enum. Despite the fact that the assertion contains non-constexpr elements it will work on constexpr expressions. The
-/// compiler will compile-time ignore the non-constexpr part if the assert if the assertion expression is true.
+// This macro will do an operation between 2 values. It will be used in constexpr functions. There is also an assertion which makes sure that the
+// result will fit in an enum. Despite the fact that the assertion contains non-constexpr elements it will work on constexpr expressions. The
+// compiler will compile-time ignore the non-constexpr part if the assert if the assertion expression is true.
 #define _ANKI_ENUM_OPERATION_BODY(enumType, regularOperator, a, b) \
 	using EnumInt = std::underlying_type<enumType>::type; \
 	using SafeInt = EnumSafeIntegerType<EnumInt>::Type; \
@@ -119,18 +116,13 @@ public:
 	_ANKI_ENUM_UNARAY_OPERATOR(enumType, qualifier, ~) \
 	_ANKI_ENUM_INCREMENT_DECREMENT(enumType, qualifier) \
 	_ANKI_ENUM_NEGATIVE_OPERATOR(enumType, qualifier)
-/// @}
 
-/// @addtogroup util_other
-/// @{
-
-/// Implement all those functions that will make a stronly typed enum behave like the old type of enums.
+// Implement all those functions that will make a stronly typed enum behave like the old type of enums.
 #define ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(enumType) _ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(enumType, inline)
 
-/// Same as ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS but for enums that are defined in a class.
+// Same as ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS but for enums that are defined in a class.
 #define ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS_FRIEND(enumType) _ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(enumType, friend)
 
-/// @memberof EnumIterable
 template<typename TEnum>
 class EnumIterableIterator
 {
@@ -161,13 +153,11 @@ private:
 	Type m_val;
 };
 
-/// Allow an enum to be used in a for range loop.
-/// @code
-/// for(SomeEnum type : EnumIterable<SomeEnum>())
-/// {
-/// 	...
-/// }
-/// @endcode
+// Allow an enum to be used in a for range loop.
+// for(SomeEnum type : EnumIterable<SomeEnum>())
+// {
+// 	...
+// }
 template<typename TEnum>
 class EnumIterable
 {
@@ -203,7 +193,6 @@ public:
 	TEnum m_end;
 };
 
-/// @memberof EnumBitsIterable
 template<typename TEnum, typename TBitEnum>
 class EnumBitsIterableIterator
 {
@@ -238,13 +227,11 @@ private:
 	Type m_val;
 };
 
-/// Allow a mask to be used in a for range loop of a compatible enum.
-/// @code
-/// for(SomeEnum type : EnumBitsIterable<SomeEnum, SomeCompatibleBitEnum>(bitmask))
-/// {
-/// 	...
-/// }
-/// @endcode
+// Allow a mask to be used in a for range loop of a compatible enum.
+// for(SomeEnum type : EnumBitsIterable<SomeEnum, SomeCompatibleBitEnum>(bitmask))
+// {
+// 	...
+// }
 template<typename TEnum, typename TBitEnum>
 class EnumBitsIterable
 {
@@ -269,6 +256,5 @@ public:
 public:
 	TBitEnum m_bits;
 };
-/// @}
 
 } // end namespace anki

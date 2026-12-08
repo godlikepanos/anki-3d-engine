@@ -12,6 +12,7 @@
 #include <AnKi/Util/BlockArray.h>
 #include <AnKi/Resource/Common.h>
 #include <AnKi/Util/CVarSet.h>
+#include <AnKi/Util/Optional.h>
 #include <AnKi/Core/Common.h>
 
 namespace anki {
@@ -87,12 +88,6 @@ public:
 		return m_nodes.getSize() == 0;
 	}
 
-	// Get the filename associated with that scene. Mainly used by the editor
-	CString getFilepath() const
-	{
-		return m_filepath;
-	}
-
 	ANKI_INTERNAL U32 getNewNodeUuid() const
 	{
 		return m_nodesUuid.fetchAdd(1);
@@ -129,7 +124,7 @@ private:
 	static inline Atomic<U32> m_scenesUuid = {1};
 	U32 m_sceneUuid = 0;
 
-	SceneString m_filepath;
+	SceneString m_diskFilepath;
 
 	U8 m_arrayIndex = kMaxU8; // Index in SceneGraph::m_scenes
 
@@ -139,7 +134,7 @@ private:
 	Bool m_markedForDeletion : 1 = false;
 };
 
-// The scene graph that  all the scene entities
+// The scene graph that holds all the scene entities
 class SceneGraph : public MakeSingleton<SceneGraph>
 {
 	template<typename>
@@ -166,7 +161,7 @@ public:
 
 	const SceneNode& getActiveCameraNode() const;
 
-	void setActiveCameraNode(SceneNode* cam);
+	void setActiveCameraNode(SceneNode* cameraNode);
 
 	void update(Second prevUpdateTime, Second crntTime);
 
@@ -203,7 +198,8 @@ public:
 		return m_scenes[m_activeSceneIndex];
 	}
 
-	Error saveScene(CString filename, Scene& scene);
+	// Save the scene to its original file or override the file to save it
+	Error saveScene(Scene& scene, Optional<CString> overrideSaveFilepath = kNullOptional);
 
 	Error loadScene(CString filepath, Scene*& scene);
 
@@ -237,7 +233,7 @@ public:
 		}
 		else
 		{
-			ANKI_SCENE_LOGE("Can't rename scene %s to %s. Scene with the same name exists", scene.m_name.cstr(), name.cstr());
+			ANKI_SCENE_LOGE("Can't rename scene {} to {}. Scene with the same name exists", scene.m_name, name);
 		}
 	}
 #endif
@@ -268,7 +264,7 @@ public:
 
 	// Create a new SceneNode
 	// Note: Thread-safe against itself. Can be called by SceneNode::update
-	// name: The unique name of the node. If it's empty the the node is not searchable.
+	// name: The unique name of the node. If it's empty the node is not searchable.
 	template<typename TNode>
 	TNode* newSceneNode(CString name)
 	{
@@ -288,7 +284,7 @@ public:
 		}
 		else
 		{
-			ANKI_SCENE_LOGE("Can't create new nodes to the immutable scene: %s", m_scenes[m_activeSceneIndex].m_name.cstr());
+			ANKI_SCENE_LOGE("Can't create new nodes to the immutable scene: {}", m_scenes[m_activeSceneIndex].m_name);
 		}
 		return node;
 	}

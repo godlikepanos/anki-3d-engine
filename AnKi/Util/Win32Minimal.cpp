@@ -3,8 +3,7 @@
 // Code licensed under the BSD License.
 // http://www.anki3d.org/LICENSE
 
-/// @file
-/// This file is mainly used to test that Windows.h works with our own minimal version of it.
+// This file is mainly used to test that Windows.h works with our own minimal version of it.
 
 #include <AnKi/Util/Win32Minimal.h>
 #include <Windows.h>
@@ -28,3 +27,7 @@ ANKI_T_STRUCT(CONSOLE_SCREEN_BUFFER_INFO)
 ANKI_T_STRUCT(SYSTEM_INFO)
 ANKI_T_STRUCT(FILETIME)
 ANKI_T_STRUCT(SMALL_RECT)
+ANKI_T_STRUCT(STARTUPINFOA)
+ANKI_T_OFFSETOF(STARTUPINFOA, hStdInput)
+ANKI_T_STRUCT(STARTUPINFOEXA)
+ANKI_T_STRUCT(PROCESS_INFORMATION)

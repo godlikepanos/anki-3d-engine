@@ -196,13 +196,24 @@ public:
 	{
 	}
 
-	// It's called when a node enters a trigger. "this" is the trigger. It's safe to touch the enteringNode
-	virtual void onTriggerEnter([[maybe_unused]] SceneNode* enteringNode)
+	// It's called when a node enters a trigger. This callback will be called for the trigger as well as the entering node. So the "otherNode" is
+	// the trigger or the entering node. This is executed in a thread-safe environment where it's safe to write to "this" as well as "otherNode"
+	virtual void onTriggerEnter([[maybe_unused]] SceneNode* otherNode)
 	{
 	}
 
 	// See onTriggerEnter
-	virtual void onTriggerExit([[maybe_unused]] SceneNode* exitingNode)
+	virtual void onTriggerExit([[maybe_unused]] SceneNode* otherNode)
+	{
+	}
+
+	// It's called when an animation starts.
+	virtual void onAnimationStarted([[maybe_unused]] U32 trackIndex, [[maybe_unused]] U32 animId)
+	{
+	}
+
+	// It's called when an animation ends.
+	virtual void onAnimationEnded([[maybe_unused]] U32 trackIndex, [[maybe_unused]] U32 animId)
 	{
 	}
 
@@ -248,7 +259,7 @@ public:
 		return cont;
 	}
 
-	void setParent(SceneNode* obj, ReparentFlag flags = ReparentFlag::kNone);
+	void setParent(SceneNode* parent, ReparentFlag flags = ReparentFlag::kNone);
 
 	SceneNode* getParent() const
 	{
@@ -323,7 +334,7 @@ public:
 		}
 	}
 
-	// Try geting a pointer to the first component of the requested type
+	// Try getting a pointer to the first component of the requested type
 	template<typename TComponent>
 	const TComponent* tryGetFirstComponentOfType() const
 	{
@@ -340,7 +351,7 @@ public:
 		return nullptr;
 	}
 
-	// Try geting a pointer to the first component of the requested type
+	// Try getting a pointer to the first component of the requested type
 	template<typename TComponent>
 	TComponent* tryGetFirstComponentOfType()
 	{
@@ -365,7 +376,7 @@ public:
 		return const_cast<TComponent&>(c);
 	}
 
-	// Try geting a pointer to the nth component of the requested type.
+	// Try getting a pointer to the nth component of the requested type.
 	template<typename TComponent>
 	const TComponent* tryGetNthComponentOfType(U32 nth) const
 	{
@@ -383,7 +394,7 @@ public:
 		return nullptr;
 	}
 
-	// Try geting a pointer to the nth component of the requested type.
+	// Try getting a pointer to the nth component of the requested type.
 	template<typename TComponent>
 	TComponent* tryGetNthComponentOfType(U32 nth)
 	{
@@ -468,20 +479,25 @@ public:
 		m_ignoreParentNodeTransform = ignore;
 	}
 
+	Bool getIgnoreParentTransform() const
+	{
+		return m_ignoreParentNodeTransform;
+	}
+
 	const Transform& getLocalTransform() const
 	{
 		return m_ltrf;
 	}
 
-	void setLocalTransform(const Transform& x)
+	void setLocalTransform(const Transform& transform)
 	{
-		m_ltrf = x;
+		m_ltrf = transform;
 		m_localTransformDirty = true;
 	}
 
-	void setLocalOrigin(const Vec3& x)
+	void setLocalOrigin(const Vec3& origin)
 	{
-		m_ltrf.setOrigin(x);
+		m_ltrf.setOrigin(origin);
 		m_localTransformDirty = true;
 	}
 
@@ -490,9 +506,9 @@ public:
 		return m_ltrf.getOrigin().xyz;
 	}
 
-	void setLocalRotation(const Mat3& x)
+	void setLocalRotation(const Mat3& rotation)
 	{
-		m_ltrf.setRotation(x);
+		m_ltrf.setRotation(rotation);
 		m_localTransformDirty = true;
 	}
 
@@ -501,9 +517,9 @@ public:
 		return m_ltrf.getRotation().getRotationPart();
 	}
 
-	void setLocalScale(const Vec3& x)
+	void setLocalScale(const Vec3& scale)
 	{
-		m_ltrf.setScale(x);
+		m_ltrf.setScale(scale);
 		m_localTransformDirty = true;
 	}
 

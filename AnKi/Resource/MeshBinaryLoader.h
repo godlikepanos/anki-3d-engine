@@ -39,7 +39,7 @@ public:
 
 	~MeshBinaryLoader() = default;
 
-	Error load(const ResourceFilename& filename);
+	Error load(CString filepath);
 
 	Error storeIndexBuffer(U32 lod, void* ptr, PtrSize size);
 

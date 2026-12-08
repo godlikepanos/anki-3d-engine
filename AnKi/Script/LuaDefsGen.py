@@ -12,7 +12,7 @@
 # hints. Re-run it whenever the *.xml binding specs change.
 #
 # Usage:
-#   LuaDefsGen.py -i Scene.xml:Math.xml:Renderer.xml:Logger.xml -o AnKiScriptApi.lua
+#   LuaDefsGen.py -i Scene.xml:Math.xml:Renderer.xml:Logger.xml:Misc.xml -o AnKiScriptApi.lua
 
 import os
 import optparse
@@ -72,7 +72,7 @@ def wlua(txt):
     g_out_file.write("%s\n" % txt)
 
 
-def parse_type_decl(arg_txt):
+def parse_type_decl(type_decl):
     """ Parse a type text and strip cv/ref/ptr qualifiers. A full expression that can be parsed is: WeakArray<const type&>. Keep this in sync with
     LuaGlueGen.py's parse_type_decl() """
 
@@ -84,9 +84,9 @@ def parse_type_decl(arg_txt):
         r"(?(array)>)$"                       # closing > required iff WeakArray< matched
     )
 
-    m = regex.match(arg_txt.strip())
+    m = regex.match(type_decl.strip())
     if not m:
-        raise RuntimeError("Cannot parse type declaration: %s" % arg_txt)
+        raise RuntimeError("Cannot parse type declaration: %s" % type_decl)
 
     qual = m.group("qual")
 
@@ -134,58 +134,41 @@ def lua_type(anki_type):
     return (lua + "[]") if is_weak_array else lua
 
 
-def to_camel(s):
-    """ FooBar -> fooBar """
-    return s[0].lower() + s[1:] if s else s
+def wdesc(comment):
+    """ Write a description comment as "--- " lines. They must sit right above the annotation they describe """
+    if comment:
+        for line in comment.split("\n"):
+            wlua(("--- %s" % line).rstrip())
 
 
-def param_base_name(anki_type):
-    """ Pick a readable parameter name based on the type """
-
-    (type, is_ref, is_ptr, is_const, is_weak_array) = parse_type_decl(anki_type)
-
-    if type_is_bool(type):
-        name = "b"
-    elif type_is_number(type):
-        name = "num"
-    elif type == "char" or type == "CString":
-        name = "str"
-    else:
-        name = to_camel(type)
-
-    return (name + "s") if is_weak_array else name
+def trailing_comment(el):
+    """ An element's comment as the trailing text of a ---@field/---@param/---@return line. Annotations are single line so join the lines """
+    if el is None or not el.get("comment"):
+        return ""
+    return " " + " ".join(el.get("comment").split("\n"))
 
 
 def build_params(args_el):
-    """ Return a list of (name, luaType) tuples for an <args> element """
+    """ Return a list of (name, luaType, trailingComment) tuples for an <args> element """
 
     params = []
     if args_el is None:
         return params
 
-    used = {}
     for arg_el in args_el.iter("arg"):
-        lt = lua_type(arg_el.text) or "any"
-        base = param_base_name(arg_el.text)
-        if base in used:
-            used[base] += 1
-            name = "%s%d" % (base, used[base])
-        else:
-            used[base] = 1
-            name = base
-        params.append((name, lt))
+        params.append((arg_el.get("name"), lua_type(arg_el.get("type")) or "any", trailing_comment(arg_el)))
 
     return params
 
 
 def params_to_sig(params):
     """ params -> "a, b, c" """
-    return ", ".join(name for (name, _) in params)
+    return ", ".join(name for (name, _, _) in params)
 
 
 def params_to_fun(params, ret_lua):
     """ params -> "fun(a: T, b: T): R" for use in ---@overload """
-    inner = ", ".join("%s: %s" % (name, lt) for (name, lt) in params)
+    inner = ", ".join("%s: %s" % (name, lt) for (name, lt, _) in params)
     if ret_lua:
         return "fun(%s): %s" % (inner, ret_lua)
     return "fun(%s)" % inner
@@ -196,35 +179,46 @@ def get_return_lua(el):
     ret_el = el.find("return")
     if ret_el is None:
         return None
-    return lua_type(ret_el.text)
+    return lua_type(ret_el.get("type"))
 
 
 def emit_overloaded(decl, els, ret_override=None):
     """ Emit a single declaration for a group of same-named overloads. The signature with the most args becomes the primary one so the richest hint
     shows up and the rest become ---@overload lines. Emitting one declaration per overload instead would make the language server report a duplicate
-    definition. """
+    definition. An ---@overload can't carry docs, so the description is the distinct comments of all the overloads while the param and return
+    comments come from the primary signature only. """
 
-    sigs = [(build_params(el.find("args")), ret_override or get_return_lua(el)) for el in els]
+    descs = []
+    for el in els:
+        if el.get("comment") and el.get("comment") not in descs:
+            descs.append(el.get("comment"))
+
+    sigs = [(build_params(el.find("args")), ret_override or get_return_lua(el), trailing_comment(el.find("return"))) for el in els]
     sigs.sort(key=lambda sig: len(sig[0]), reverse=True)
-    overloads = [params_to_fun(params, ret_lua) for (params, ret_lua) in sigs[1:]]
-    emit_callable(decl, sigs[0][0], sigs[0][1], overloads)
+    overloads = [params_to_fun(params, ret_lua) for (params, ret_lua, _) in sigs[1:]]
+    emit_callable(decl, sigs[0][0], sigs[0][1], sigs[0][2], overloads, descs)
 
 
-def emit_callable(decl, params, ret_lua, overloads=None):
+def emit_callable(decl, params, ret_lua, ret_comment, overloads, descs):
     """ Emit the annotation block + the function stub.
 
-    decl      : the "function X:y" or "function x" line without the trailing "()"
-    params    : list of (name, luaType)
-    ret_lua   : the Lua return type or None
-    overloads : optional list of "fun(...)" strings to add as ---@overload
+    decl        : the "function X:y" or "function x" line without the trailing "()"
+    params      : list of (name, luaType, trailingComment)
+    ret_lua     : the Lua return type or None
+    ret_comment : the trailing comment of the ---@return line
+    overloads   : list of "fun(...)" strings to add as ---@overload
+    descs       : list of description comments
     """
 
-    for ov in (overloads or []):
+    for desc in descs:
+        wdesc(desc)
+    for ov in overloads:
         wlua("---@overload %s" % ov)
-    for (name, lt) in params:
-        wlua("---@param %s %s" % (name, lt))
+    for (name, lt, cmt) in params:
+        wlua("---@param %s %s%s" % (name, lt, cmt))
     if ret_lua:
-        wlua("---@return %s" % ret_lua)
+        # The 1st word after the type is the return's name, a comment needs the # to not be mistaken for one
+        wlua("---@return %s%s" % (ret_lua, (" #" + ret_comment) if ret_comment else ""))
     wlua("%s(%s) end" % (decl, params_to_sig(params)))
     wlua("")
 
@@ -233,9 +227,10 @@ def emit_enum(enum_el):
     """ Emit an enum as a class-like global table so EnumName.<value> completes """
 
     enum_name = enum_el.get("name")
+    wdesc(enum_el.get("comment"))
     wlua("---@class %s" % enum_name)
     for enumerant_el in enum_el.iter("enumerant"):
-        wlua("---@field %s integer" % enumerant_el.get("name"))
+        wlua("---@field %s integer%s" % (enumerant_el.get("name"), trailing_comment(enumerant_el)))
     wlua("%s = {}" % enum_name)
     wlua("")
 
@@ -250,7 +245,7 @@ def emit_class(class_el):
     vars_el = class_el.find("vars")
     if vars_el is not None:
         for var_el in vars_el.iter("var"):
-            fields.append((var_el.get("name"), lua_type(var_el.text) or "any"))
+            fields.append((var_el.get("name"), lua_type(var_el.get("type")) or "any", trailing_comment(var_el)))
 
     # Collect arithmetic operators -> @operator
     operators = []
@@ -266,9 +261,10 @@ def emit_class(class_el):
             operators.append("---@operator %s(%s): %s" % (op, rhs, ret_lua))
 
     # Class header
+    wdesc(class_el.get("comment"))
     wlua("---@class %s" % class_name)
-    for (name, lt) in fields:
-        wlua("---@field %s %s" % (name, lt))
+    for (name, lt, cmt) in fields:
+        wlua("---@field %s %s%s" % (name, lt, cmt))
     for op in operators:
         wlua(op)
     wlua("%s = {}" % class_name)

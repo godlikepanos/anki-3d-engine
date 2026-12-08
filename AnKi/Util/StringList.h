@@ -8,24 +8,20 @@
 #include <AnKi/Util/String.h>
 #include <AnKi/Util/List.h>
 #include <algorithm>
-#include <cstdarg>
 
 namespace anki {
 
-/// @addtogroup util_containers
-/// @{
-
-/// A simple convenience class for string lists
+// A simple convenience class for string lists
 template<typename TMemoryPool>
 class BaseStringList : public List<BaseString<TMemoryPool>, TMemoryPool>
 {
 public:
-	using Char = char; ///< Char type
+	using Char = char; // Char type
 	using StringType = BaseString<TMemoryPool>;
-	using Base = List<StringType, TMemoryPool>; ///< Base
+	using Base = List<StringType, TMemoryPool>; // Base
 	using MemoryPool = TMemoryPool;
 
-	/// Sort method for sortAll().
+	// Sort method for sortAll().
 	enum class Sort
 	{
 		kAscending,
@@ -64,43 +60,41 @@ public:
 		return !Base::isEmpty();
 	}
 
-	/// Join all the elements into a single big string using a the seperator @a separator
+	// Join all the elements into a single big string using a separator
 	template<typename TStringMemoryPool>
 	void join(const CString& separator, BaseString<TStringMemoryPool>& out) const;
 
-	/// Returns the index position of the last occurrence of @a value in the list.
-	/// @return -1 of not found
+	// Returns the index position of the first occurrence of value in the list or -1 if not found
 	I getIndexOf(const CString& value) const;
 
-	/// Sort the string list
+	// Sort the string list
 	void sortAll(const Sort method = Sort::kAscending);
 
-	/// Push at the end of the list a formated string.
-	ANKI_CHECK_FORMAT(1, 2)
-	void pushBackSprintf(const Char* fmt, ...);
+	// Push at the end of the list a string formatted with std::format syntax.
+	template<typename... TArgs>
+	void pushBackFormat(std::format_string<TArgs...> fmt, TArgs&&... args);
 
-	/// Push at the beginning of the list a formated string.
-	ANKI_CHECK_FORMAT(1, 2)
-	void pushFrontSprintf(const Char* fmt, ...);
+	// Push at the beginning of the list a string formatted with std::format syntax.
+	template<typename... TArgs>
+	void pushFrontFormat(std::format_string<TArgs...> fmt, TArgs&&... args);
 
-	/// Push back plain CString.
+	// Push back plain CString.
 	typename Base::Iterator pushBack(CString cstr)
 	{
 		return Base::emplaceBack(cstr, Base::getMemoryPool());
 	}
 
-	/// Push front plain CString
+	// Push front plain CString
 	typename Base::Iterator pushFront(CString cstr)
 	{
 		return Base::emplaceFront(cstr, Base::getMemoryPool());
 	}
 
-	/// Split a string using a separator (@a separator) and return these strings in a string list.
+	// Split a string using a separator and store the pieces in this list. The list should be empty
 	void splitString(const CString& s, const Char separator, Bool keepEmpty = false);
 };
 
 using StringList = BaseStringList<SingletonMemoryPoolWrapper<DefaultMemoryPool>>;
-/// @}
 
 } // end namespace anki
 

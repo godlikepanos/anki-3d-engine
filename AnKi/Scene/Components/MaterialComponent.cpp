@@ -11,7 +11,6 @@
 #include <AnKi/Resource/MeshResource.h>
 #include <AnKi/Resource/MaterialResource.h>
 #include <AnKi/Resource/ResourceManager.h>
-#include <AnKi/Core/App.h>
 #include <AnKi/Shaders/GpuScene.h>
 
 namespace anki {
@@ -27,12 +26,12 @@ MaterialComponent::~MaterialComponent()
 	m_gpuSceneRenderable.free();
 }
 
-MaterialComponent& MaterialComponent::setMaterialFilename(CString fname)
+MaterialComponent& MaterialComponent::setMaterialFilepath(CString filepath)
 {
 	MaterialResourcePtr newRsrc;
-	if(ResourceManager::getSingleton().loadResource(fname, newRsrc))
+	if(ResourceManager::getSingleton().loadResource(filepath, newRsrc))
 	{
-		ANKI_SCENE_LOGE("Failed to load resource: %s", fname.cstr());
+		ANKI_SCENE_LOGE("Failed to load resource: {}", filepath);
 	}
 	else
 	{
@@ -43,11 +42,11 @@ MaterialComponent& MaterialComponent::setMaterialFilename(CString fname)
 	return *this;
 }
 
-CString MaterialComponent::getMaterialFilename() const
+CString MaterialComponent::getMaterialFilepath() const
 {
 	if(m_resource)
 	{
-		return m_resource->getFilename();
+		return m_resource->getFilepath();
 	}
 	else
 	{
@@ -122,11 +121,15 @@ Aabb MaterialComponent::computeAabb(const SceneNode& node) const
 	}
 	else
 	{
-		Aabb aabbLocal = m_meshComponent->getLocalAabb();
+		Aabb aabbLocal;
 
 		if(m_skinComponent && m_skinComponent->isValid())
 		{
-			aabbLocal = m_skinComponent->getBoneBoundingVolumeLocalSpace().getCompoundShape(aabbLocal);
+			aabbLocal = m_skinComponent->getBoneBoundingVolumeLocalSpace();
+		}
+		else
+		{
+			aabbLocal = m_meshComponent->getLocalAabb();
 		}
 
 		aabbWorld = aabbLocal.getTransformed(node.getWorldTransform());
@@ -162,11 +165,11 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 	if(info.m_checkForResourceUpdates && m_resource->isObsolete()) [[unlikely]]
 	{
 		ANKI_SCENE_LOGV("Material resource is obsolete. Will reload it");
-		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> fname(info.m_framePool);
-		fname = m_resource->getFilename();
+		BaseString<MemoryPoolPtrWrapper<StackMemoryPool>> filepath(info.m_framePool);
+		filepath = m_resource->getFilepath();
 		MaterialResourcePtr oldVersion = m_resource;
 		m_resource.reset(nullptr);
-		if(ResourceManager::getSingleton().loadResource(fname, m_resource))
+		if(ResourceManager::getSingleton().loadResource(filepath, m_resource))
 		{
 			ANKI_SCENE_LOGE("Can't update the material resource. Ignoring the load");
 			m_resource = oldVersion;
@@ -196,8 +199,14 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 
 	if(m_meshComponent)
 	{
-		dirty = dirty || m_meshComponent->gpuSceneReallocationsThisFrame();
+		dirty = dirty || m_meshComponent->wasDirtyThisFrame();
 	}
+
+	// This function is the ultimate judge if the renderable will use mesh shaders or not
+	auto usesMeshShaders = [&](RenderingTechnique t) {
+		return (!prioritizeEmitter && GrManager::getSingleton().getDeviceCapabilities().m_meshShaders && m_meshComponent
+				&& m_meshComponent->getMeshComponentType() == MeshComponentType::kMeshResource && mtl.hasMeshShaders(t));
+	};
 
 	if(!dirty) [[likely]]
 	{
@@ -214,8 +223,9 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			const Aabb aabbWorld = computeAabb(*info.m_node);
 			for(RenderingTechnique t : EnumBitsIterable<RenderingTechnique, RenderingTechniqueBit>(mtl.getRenderingTechniques()))
 			{
-				const GpuSceneRenderableBoundingVolume gpuVolume = initGpuSceneRenderableBoundingVolume(
-					aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), m_renderStateBucketIndices[t].get());
+				const GpuSceneRenderableBoundingVolume gpuVolume =
+					initGpuSceneRenderableBoundingVolume(aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(),
+														 m_renderStateBucketIndices[t].get(), usesMeshShaders(t));
 
 				switch(t)
 				{
@@ -296,7 +306,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			}
 			else
 			{
-				ANKI_SCENE_LOGW("Couldn't extract a diffuse value for material: %s", mtl.getFilename().cstr());
+				ANKI_SCENE_LOGW("Couldn't extract a diffuse value for material: {}", mtl.getFilepath());
 			}
 
 			// Search the material if it's alpha tested
@@ -313,8 +323,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 				key.setRenderingTechnique(t);
 				key.setSkinned(m_skinComponent != nullptr);
 				key.setVelocity(moved);
-				key.setMeshletRendering(!prioritizeEmitter
-										&& (GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering));
+				key.setMeshletRendering(usesMeshShaders(t));
 
 				const MaterialVariant& mvariant = mtl.getOrCreateVariant(key);
 
@@ -391,8 +400,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		key.setRenderingTechnique(t);
 		key.setSkinned(m_skinComponent != nullptr);
 		key.setVelocity(moved);
-		key.setMeshletRendering(!prioritizeEmitter
-								&& (GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering));
+		key.setMeshletRendering(usesMeshShaders(t));
 
 		const MaterialVariant& mvariant = mtl.getOrCreateVariant(key);
 
@@ -400,24 +408,16 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		state.m_primitiveTopology = PrimitiveTopology::kTriangles;
 		state.m_program = mvariant.getShaderProgram();
 
-		Bool wantsMesletCount = false;
 		U32 meshletCount = 0;
-		if(!prioritizeEmitter)
+		if(usesMeshShaders(t))
 		{
-			if(m_meshComponent->getMeshComponentType() == MeshComponentType::kMeshResource)
-			{
-				U32 firstIndex, indexCount, firstMeshlet;
-				Aabb aabb;
-				m_meshComponent->getMeshResource().getSubMeshInfo(0, m_submeshIdx, firstIndex, indexCount, firstMeshlet, meshletCount, aabb);
-				wantsMesletCount = key.getMeshletRendering() && !(RenderingTechniqueBit(1 << t) & RenderingTechniqueBit::kAllRt);
-			}
-			else
-			{
-				wantsMesletCount = false;
-			}
+			U32 firstIndex, indexCount, firstMeshlet;
+			Aabb aabb;
+			m_meshComponent->getMeshResource().getSubMeshInfo(0, m_submeshIdx, firstIndex, indexCount, firstMeshlet, meshletCount, aabb);
+			ANKI_ASSERT(meshletCount > 0);
 		}
 
-		m_renderStateBucketIndices[t] = RenderStateBucketContainer::getSingleton().addUser(state, t, (wantsMesletCount) ? meshletCount : 0);
+		m_renderStateBucketIndices[t] = RenderStateBucketContainer::getSingleton().addUser(state, t, meshletCount);
 	}
 
 	// Upload the AABBs to the GPU scene
@@ -447,8 +447,9 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			}
 			else
 			{
-				const GpuSceneRenderableBoundingVolume gpuVolume = initGpuSceneRenderableBoundingVolume(
-					aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), m_renderStateBucketIndices[t].get());
+				const GpuSceneRenderableBoundingVolume gpuVolume =
+					initGpuSceneRenderableBoundingVolume(aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(),
+														 m_renderStateBucketIndices[t].get(), usesMeshShaders(t));
 
 				switch(t)
 				{
@@ -488,8 +489,9 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			}
 
 			const U32 bucketIdx = 0;
-			const GpuSceneRenderableBoundingVolume gpuVolume =
-				initGpuSceneRenderableBoundingVolume(aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), bucketIdx);
+			const Bool bMeshShaders = false; // N/A
+			const GpuSceneRenderableBoundingVolume gpuVolume = initGpuSceneRenderableBoundingVolume(
+				aabbWorld.getMin().xyz, aabbWorld.getMax().xyz, m_gpuSceneRenderable.getIndex(), bucketIdx, bMeshShaders);
 
 			m_gpuSceneRenderableAabbRt.uploadToGpuScene(gpuVolume);
 		}

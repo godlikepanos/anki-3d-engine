@@ -89,7 +89,7 @@ def gen_class(root_el):
 
     name = root_el.get("name")
 
-    # Write doxygen
+    # Write the class comment
     if not root_el.get("comment"):
         writeln("// %s class." % name)
     else:

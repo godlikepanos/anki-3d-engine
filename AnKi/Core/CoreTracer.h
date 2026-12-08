@@ -45,8 +45,8 @@ private:
 	IntrusiveList<PerFrameCounters> m_frameCounters;
 
 	IntrusiveList<ThreadWorkItem> m_workItems; // Items for the thread to process.
-	CoreString m_traceJsonFilename;
-	CoreString m_countersCsvFilename;
+	CoreString m_traceJsonFilepath;
+	CoreString m_countersCsvFilepath;
 	File m_traceJsonFile;
 	Bool m_quit = false;
 

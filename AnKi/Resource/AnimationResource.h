@@ -55,14 +55,14 @@ public:
 class AnimationResource : public ResourceObject
 {
 public:
-	AnimationResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kAnimationResource)
+	AnimationResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kAnimationResource)
 	{
 	}
 
 	~AnimationResource() = default;
 
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	// Get a vector of all animation channels
 	ConstWeakArray<AnimationChannel> getChannels() const

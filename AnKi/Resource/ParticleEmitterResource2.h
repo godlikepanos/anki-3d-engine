@@ -95,15 +95,15 @@ public:
 class ParticleEmitterResource2 : public ResourceObject
 {
 public:
-	ParticleEmitterResource2(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kParticleEmitterResource2)
+	ParticleEmitterResource2(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kParticleEmitterResource2)
 	{
 	}
 
 	~ParticleEmitterResource2() = default;
 
 	/// Load it
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	const ParticleEmitterResourceCommonProperties& getCommonProperties() const
 	{

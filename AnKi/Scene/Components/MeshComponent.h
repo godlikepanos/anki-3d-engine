@@ -65,10 +65,10 @@ public:
 
 	MeshComponent& setMeshComponentPrimitiveType(MeshComponentPrimitiveType type)
 	{
-		if(ANKI_EXPECT(m_primitiveType < MeshComponentPrimitiveType::kCount) && m_primitiveType != type)
+		if(ANKI_EXPECT(type < MeshComponentPrimitiveType::kCount) && m_primitiveType != type)
 		{
 			m_primitiveType = type;
-			m_dirty = m_type == MeshComponentType::kPrimitive;
+			m_dirty = m_dirty || m_type == MeshComponentType::kPrimitive;
 		}
 		return *this;
 	}
@@ -88,7 +88,7 @@ public:
 		if(m_sphereSubdivision != subdivision)
 		{
 			m_sphereSubdivision = subdivision;
-			m_dirty = m_type == MeshComponentType::kPrimitive && m_primitiveType == MeshComponentPrimitiveType::kSphere;
+			m_dirty = m_dirty || (m_type == MeshComponentType::kPrimitive && m_primitiveType == MeshComponentPrimitiveType::kSphere);
 		}
 		return *this;
 	}
@@ -98,14 +98,14 @@ public:
 		return m_sphereSubdivision;
 	}
 
-	MeshComponent& setMeshFilename(CString fname);
+	MeshComponent& setMeshFilepath(CString filepath);
 
 	Bool hasMeshResource() const
 	{
 		return !!m_resource;
 	}
 
-	CString getMeshFilename() const;
+	CString getMeshFilepath() const;
 
 	Bool isValid() const;
 
@@ -133,10 +133,10 @@ public:
 		return m_gpuSceneMeshLods[submeshIdx].getIndex() * kMaxLodCount;
 	}
 
-	ANKI_INTERNAL Bool gpuSceneReallocationsThisFrame() const
+	ANKI_INTERNAL Bool wasDirtyThisFrame() const
 	{
 		ANKI_ASSERT(isValid());
-		return m_gpuSceneMeshLodsReallocatedThisFrame;
+		return m_dirtyThisFrame;
 	}
 
 	ANKI_INTERNAL PhysicsCollisionShape* getPrimitiveCollisionShape() const;
@@ -151,7 +151,7 @@ private:
 	MeshComponentType m_type = MeshComponentType::kMeshResource;
 	MeshComponentPrimitiveType m_primitiveType = MeshComponentPrimitiveType::kBox;
 	Bool m_dirty = true;
-	Bool m_gpuSceneMeshLodsReallocatedThisFrame = false;
+	Bool m_dirtyThisFrame = false;
 
 	void* m_primitiveGometry = nullptr;
 	U32 m_sphereSubdivision = 1;

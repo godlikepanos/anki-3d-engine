@@ -8,7 +8,8 @@
 #include <AnKi/Editor/EditorCommon.h>
 #include <AnKi/Editor/ParticleEditorUi.h>
 #include <AnKi/Editor/MaterialEditorUi.h>
-#include <AnKi/Editor/ImageViewerUi.h>
+#include <AnKi/Editor/TextureViewerUi.h>
+#include <AnKi/Editor/SkeletonEditorUi.h>
 
 namespace anki {
 
@@ -42,7 +43,7 @@ private:
 	String m_rightClickSelectedFilepath;
 	Bool m_showRightClickMenuDialog = false;
 
-	String m_selectedScriptFilepath;
+	String m_selectedScriptDiskFilepath;
 	String m_selectedScriptSource;
 
 	// "Locate a resource" state: when a properties panel requests it (m_resourceToLocate), switch to that file's directory, scroll to it once and
@@ -63,7 +64,8 @@ private:
 
 	ParticleEditorUi m_particleEditorWindow;
 	MaterialEditorUi m_materialEditorWindow;
-	ImageViewerUi m_imageViewerWindow;
+	TextureViewerUi m_texViewerWindow;
+	SkeletonEditorUi m_skeletonEditorWindow;
 
 	class
 	{
@@ -74,7 +76,7 @@ private:
 		const AssetFile* m_selectedScript = nullptr;
 	} m_runCtx;
 
-	void loadImageToCache(CString fname, ImageResourcePtr& img);
+	void loadImageToCache(CString filepath, ImageResourcePtr& img);
 
 	void drawMenu();
 	void drawToolbox();

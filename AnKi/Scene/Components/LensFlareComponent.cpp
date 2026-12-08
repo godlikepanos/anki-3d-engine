@@ -19,10 +19,10 @@ LensFlareComponent::~LensFlareComponent()
 {
 }
 
-void LensFlareComponent::loadImageResource(CString filename)
+void LensFlareComponent::loadImageResource(CString filepath)
 {
 	ImageResourcePtr image;
-	const Error err = ResourceManager::getSingleton().loadResource(filename, image);
+	const Error err = ResourceManager::getSingleton().loadResource(filepath, image);
 	if(err)
 	{
 		ANKI_SCENE_LOGE("Failed to load lens flare image");

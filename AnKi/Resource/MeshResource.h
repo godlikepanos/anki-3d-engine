@@ -23,15 +23,15 @@ class MeshResource : public ResourceObject
 {
 public:
 	// Default constructor
-	MeshResource(CString fname, U32 uuid)
-		: ResourceObject(fname, uuid, ResourceType::kMeshResource)
+	MeshResource(CString filepath, U32 uuid)
+		: ResourceObject(filepath, uuid, ResourceType::kMeshResource)
 	{
 	}
 
 	~MeshResource();
 
 	// Load from a mesh file
-	Error load(const ResourceFilename& filename, Bool async);
+	Error load(CString filepath, Bool async);
 
 	// Get the complete bounding box.
 	const Aabb& getBoundingShape() const

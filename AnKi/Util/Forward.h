@@ -3,7 +3,7 @@
 // Code licensed under the BSD License.
 // http://www.anki3d.org/LICENSE
 
-/// @file It contains forward declarations of util classes.
+// This file contains forward declarations of util classes.
 
 #pragma once
 
@@ -75,8 +75,8 @@ class F16;
 template<typename TMemoryPool>
 class XmlDocument;
 
-/// This macro defines typedefs for all the common containers that take a memory pool using a singleton memory pool
-/// memory pool.
+// This macro defines typedefs for all the common containers that take a memory pool using a singleton memory pool
+// memory pool.
 #define ANKI_DEFINE_SUBMODULE_UTIL_CONTAINERS(submoduleName, singletonMemoryPool) \
 	using submoduleName##MemPoolWrapper = SingletonMemoryPoolWrapper<singletonMemoryPool>; \
 	using submoduleName##String = BaseString<submoduleName##MemPoolWrapper>; \

@@ -27,6 +27,16 @@ enum class LightComponentType : U8
 
 inline constexpr Array<const Char*, U32(LightComponentType::kCount)> kLightComponentTypeNames = {"Point", "Spot", "Directional"};
 
+class CascadeFrustum
+{
+public:
+	Mat4 m_projectionMatrix;
+	Mat3x4 m_viewMatrix;
+	Mat3x4 m_transform;
+	Vec3 m_eye; // In world space
+	Array<F32, U32(FrustumPlaneType::kCount)> m_planes; // In local space
+};
+
 // Light component. Contains all the info of lights.
 class LightComponent : public SceneComponent
 {
@@ -71,12 +81,12 @@ public:
 		return m_color;
 	}
 
-	LightComponent& setColor(Vec3 x)
+	LightComponent& setColor(Vec3 color)
 	{
-		x = (ANKI_EXPECT(x >= Vec3(0.0f))) ? x : x.max(Vec3(0.0f));
-		if(m_color != x)
+		color = (ANKI_EXPECT(color >= Vec3(0.0f))) ? color : color.max(Vec3(0.0f));
+		if(m_color != color)
 		{
-			m_color = x;
+			m_color = color;
 			m_otherDirty = true;
 		}
 		return *this;
@@ -122,12 +132,12 @@ public:
 		return (ANKI_EXPECT(m_type == LightComponentType::kPoint || m_type == LightComponentType::kSpot)) ? m_pointAndSpot.m_sourceRadius : 0.0f;
 	}
 
-	LightComponent& setSourceRadius(F32 x)
+	LightComponent& setSourceRadius(F32 radius)
 	{
-		x = (ANKI_EXPECT(x >= kMinSourceRadius && x <= kMaxSourceRadius)) ? x : clamp(x, kMinSourceRadius, kMaxSourceRadius);
-		if(ANKI_EXPECT(m_type == LightComponentType::kPoint || m_type == LightComponentType::kSpot) && m_pointAndSpot.m_sourceRadius != x)
+		radius = (ANKI_EXPECT(radius >= kMinSourceRadius && radius <= kMaxSourceRadius)) ? radius : clamp(radius, kMinSourceRadius, kMaxSourceRadius);
+		if(ANKI_EXPECT(m_type == LightComponentType::kPoint || m_type == LightComponentType::kSpot) && m_pointAndSpot.m_sourceRadius != radius)
 		{
-			m_pointAndSpot.m_sourceRadius = x;
+			m_pointAndSpot.m_sourceRadius = radius;
 			m_otherDirty = true;
 		}
 		return *this;
@@ -139,12 +149,13 @@ public:
 		return (ANKI_EXPECT(m_type == LightComponentType::kPoint)) ? m_pointAndSpot.m_influenceRadius : 0.0f;
 	}
 
-	LightComponent& setInfluenceRadius(F32 x)
+	LightComponent& setInfluenceRadius(F32 radius)
 	{
-		x = (ANKI_EXPECT(x >= kMinSourceRadius && x <= kMaxInfluenceRadius)) ? x : clamp(x, kMinSourceRadius, kMaxInfluenceRadius);
-		if(ANKI_EXPECT(m_type == LightComponentType::kPoint) && m_pointAndSpot.m_influenceRadius != x)
+		radius = (ANKI_EXPECT(radius >= kMinSourceRadius && radius <= kMaxInfluenceRadius)) ? radius
+																							: clamp(radius, kMinSourceRadius, kMaxInfluenceRadius);
+		if(ANKI_EXPECT(m_type == LightComponentType::kPoint) && m_pointAndSpot.m_influenceRadius != radius)
 		{
-			m_pointAndSpot.m_influenceRadius = x;
+			m_pointAndSpot.m_influenceRadius = radius;
 			m_shapeDirty = true;
 		}
 		return *this;
@@ -168,12 +179,14 @@ public:
 		return (ANKI_EXPECT(m_type == LightComponentType::kSpot)) ? m_pointAndSpot.m_influenceRadius : 0.0f;
 	}
 
-	LightComponent& setInfluenceDistance(F32 x)
+	LightComponent& setInfluenceDistance(F32 distance)
 	{
-		x = (ANKI_EXPECT(x >= kMinSourceRadius && x <= kMaxInfluenceDistance)) ? x : clamp(x, kMinSourceRadius, kMaxInfluenceDistance);
-		if(ANKI_EXPECT(m_type == LightComponentType::kSpot) && m_pointAndSpot.m_influenceRadius != x)
+		distance = (ANKI_EXPECT(distance >= kMinSourceRadius && distance <= kMaxInfluenceDistance))
+					   ? distance
+					   : clamp(distance, kMinSourceRadius, kMaxInfluenceDistance);
+		if(ANKI_EXPECT(m_type == LightComponentType::kSpot) && m_pointAndSpot.m_influenceRadius != distance)
 		{
-			m_pointAndSpot.m_influenceRadius = x;
+			m_pointAndSpot.m_influenceRadius = distance;
 			m_shapeDirty = true;
 		}
 		return *this;
@@ -196,12 +209,12 @@ public:
 		return (ANKI_EXPECT(m_type == LightComponentType::kSpot)) ? m_spot.m_innerAngle : 0.0f;
 	}
 
-	LightComponent& setInnerAngle(F32 ang)
+	LightComponent& setInnerAngle(F32 angle)
 	{
-		ang = (ANKI_EXPECT(ang >= 0.0f)) ? ang : 0.0f;
-		if(ANKI_EXPECT(m_type == LightComponentType::kSpot) && m_spot.m_innerAngle != ang)
+		angle = (ANKI_EXPECT(angle >= 0.0f)) ? angle : 0.0f;
+		if(ANKI_EXPECT(m_type == LightComponentType::kSpot) && m_spot.m_innerAngle != angle)
 		{
-			m_spot.m_innerAngle = ang;
+			m_spot.m_innerAngle = angle;
 			m_shapeDirty = true;
 		}
 		return *this;
@@ -212,12 +225,12 @@ public:
 		return (ANKI_EXPECT(m_type == LightComponentType::kSpot)) ? m_spot.m_outerAngle : 0.0f;
 	}
 
-	LightComponent& setOuterAngle(F32 ang)
+	LightComponent& setOuterAngle(F32 angle)
 	{
-		ang = (ANKI_EXPECT(ang >= 0.0f)) ? ang : 0.0f;
-		if(ANKI_EXPECT(m_type == LightComponentType::kSpot) && m_spot.m_outerAngle != ang)
+		angle = (ANKI_EXPECT(angle >= 0.0f)) ? angle : 0.0f;
+		if(ANKI_EXPECT(m_type == LightComponentType::kSpot) && m_spot.m_outerAngle != angle)
 		{
-			m_spot.m_outerAngle = ang;
+			m_spot.m_outerAngle = angle;
 			m_shapeDirty = true;
 		}
 		return *this;
@@ -228,11 +241,11 @@ public:
 		return m_shadow;
 	}
 
-	LightComponent& setShadowEnabled(Bool x)
+	LightComponent& setShadowEnabled(Bool enabled)
 	{
-		if(x != m_shadow)
+		if(enabled != m_shadow)
 		{
-			m_shadow = x;
+			m_shadow = enabled;
 			m_shapeDirty = m_otherDirty = true;
 		}
 		return *this;
@@ -293,13 +306,11 @@ public:
 	}
 
 	// Calculate some matrices for each cascade. For dir lights.
-	// cameraFrustum Who is looking at the light.
-	// cascadeDistances The distances of the cascades.
-	// cascadeProjMats View projection matrices for each cascade.
-	// cascadeViewMats View matrices for each cascade. Optional.
-	ANKI_INTERNAL void computeCascadeFrustums(const Frustum& cameraFrustum, ConstWeakArray<F32> cascadeDistances, WeakArray<Mat4> cascadeProjMats,
-											  WeakArray<Mat3x4> cascadeViewMats = {},
-											  WeakArray<Array<F32, U32(FrustumPlaneType::kCount)>> cascadePlanes = {}) const;
+	// cameraFrustum: Who is looking at the light.
+	// cascadeDistances: The distances of the cascades.
+	// cascadeFrustums: The output
+	ANKI_INTERNAL void computeCascadeFrustums(const Frustum& cameraFrustum, ConstWeakArray<F32> cascadeDistances,
+											  WeakArray<CascadeFrustum> cascadeFrustums) const;
 
 	ANKI_INTERNAL void setShadowAtlasUvViewports(ConstWeakArray<Vec4> viewports);
 

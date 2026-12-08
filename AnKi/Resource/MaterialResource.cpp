@@ -6,7 +6,6 @@
 #include <AnKi/Resource/MaterialResource.h>
 #include <AnKi/Resource/ResourceManager.h>
 #include <AnKi/Resource/ImageResource.h>
-#include <AnKi/Core/App.h>
 #include <AnKi/Util/Xml.h>
 
 namespace anki {
@@ -53,11 +52,11 @@ const MaterialVariable* MaterialResource::tryFindVariableInternal(CString name) 
 	return nullptr;
 }
 
-Error MaterialResource::load(const ResourceFilename& filename, Bool async)
+Error MaterialResource::load(CString filepath, Bool async)
 {
 	ResourceXmlDocument doc;
 	XmlElement el;
-	ANKI_CHECK(openFileParseXml(filename, doc));
+	ANKI_CHECK(openFileParseXml(filepath, doc));
 
 	// <material>
 	XmlElement rootEl;
@@ -84,9 +83,9 @@ Error MaterialResource::load(const ResourceFilename& filename, Bool async)
 		} while(inputEl);
 	}
 
-	if(varsSet.getSetBitCount() != m_vars.getSize())
+	if(varsSet.countSetBits() != m_vars.getSize())
 	{
-		ANKI_RESOURCE_LOGV("Material doesn't contain default value for %u input variables", U32(m_vars.getSize() - varsSet.getSetBitCount()));
+		ANKI_RESOURCE_LOGV("Material doesn't contain default value for {} input variables", U32(m_vars.getSize() - varsSet.countSetBits()));
 
 		// Remove unreferenced variables
 		ResourceDynamicArray<MaterialVariable> newVars;
@@ -112,10 +111,10 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 	CString shaderName;
 	ANKI_CHECK(shaderProgramEl.getAttributeText("name", shaderName));
 
-	ResourceString fname;
-	fname.sprintf("ShaderBinaries/%s.ankiprogbin", shaderName.cstr());
+	ResourceString filepath;
+	filepath.format("ShaderBinaries/{}.ankiprogbin", shaderName);
 
-	ANKI_CHECK(ResourceManager::getSingleton().loadResource(fname, m_prog, async));
+	ANKI_CHECK(ResourceManager::getSingleton().loadResource(filepath, m_prog, async));
 
 	// Find present techniques
 	for(const ShaderBinaryTechnique& t : m_prog->getBinary().m_techniques)
@@ -123,47 +122,32 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 		if(t.m_name.getBegin() == CString("GBufferLegacy"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques |= ShaderTechniqueBit::kLegacy;
+			m_shaderTechniques[RenderingTechnique::kGBuffer] |= ShaderTechniqueBit::kLegacy;
 		}
 		else if(t.m_name.getBegin() == CString("GBufferMeshShaders"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques |= ShaderTechniqueBit::kMeshSaders;
-		}
-		else if(t.m_name.getBegin() == CString("GBufferSwMeshletRendering"))
-		{
-			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques |= ShaderTechniqueBit::kSwMeshletRendering;
+			m_shaderTechniques[RenderingTechnique::kGBuffer] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ShadowsLegacy"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kDepth;
-			m_shaderTechniques |= ShaderTechniqueBit::kLegacy;
+			m_shaderTechniques[RenderingTechnique::kDepth] |= ShaderTechniqueBit::kLegacy;
 		}
 		else if(t.m_name.getBegin() == CString("ShadowsMeshShaders"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kDepth;
-			m_shaderTechniques |= ShaderTechniqueBit::kMeshSaders;
-		}
-		else if(t.m_name.getBegin() == CString("ShadowsSwMeshletRendering"))
-		{
-			m_techniquesMask |= RenderingTechniqueBit::kDepth;
-			m_shaderTechniques |= ShaderTechniqueBit::kSwMeshletRendering;
-		}
-		else if(t.m_name.getBegin() == CString("ForwardSwMeshletRendering"))
-		{
-			m_techniquesMask |= RenderingTechniqueBit::kForward;
-			m_shaderTechniques |= ShaderTechniqueBit::kSwMeshletRendering;
+			m_shaderTechniques[RenderingTechnique::kDepth] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ForwardMeshShaders"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kForward;
-			m_shaderTechniques |= ShaderTechniqueBit::kMeshSaders;
+			m_shaderTechniques[RenderingTechnique::kForward] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ForwardLegacy"))
 		{
 			m_techniquesMask |= RenderingTechniqueBit::kForward;
-			m_shaderTechniques |= ShaderTechniqueBit::kLegacy;
+			m_shaderTechniques[RenderingTechnique::kForward] |= ShaderTechniqueBit::kLegacy;
 		}
 		else if(t.m_name.getBegin() == CString("RtMaterialFetch"))
 		{
@@ -174,7 +158,7 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 		}
 		else
 		{
-			ANKI_RESOURCE_LOGE("Found unneeded technique in the shader: %s", t.m_name.getBegin());
+			ANKI_RESOURCE_LOGE("Found unneeded technique in the shader: {}", t.m_name.getBegin());
 			return Error::kUserData;
 		}
 	}
@@ -230,14 +214,14 @@ Error MaterialResource::parseMutators(XmlElement mutatorsEl)
 
 			if(mutatorName == kBuiltinMutatorNames[id])
 			{
-				ANKI_RESOURCE_LOGE("Materials shouldn't list builtin mutators: %s", mutatorName.cstr());
+				ANKI_RESOURCE_LOGE("Materials shouldn't list builtin mutators: {}", mutatorName);
 				return Error::kUserData;
 			}
 		}
 
 		if(mutatorName.find("ANKI_") == 0)
 		{
-			ANKI_RESOURCE_LOGE("Mutators can't start with ANKI_: %s", mutatorName.cstr());
+			ANKI_RESOURCE_LOGE("Mutators can't start with ANKI_: {}", mutatorName);
 			return Error::kUserData;
 		}
 
@@ -249,13 +233,13 @@ Error MaterialResource::parseMutators(XmlElement mutatorsEl)
 
 		if(!pmutation.m_mutator)
 		{
-			ANKI_RESOURCE_LOGE("Mutator not found in program %s", &mutatorName[0]);
+			ANKI_RESOURCE_LOGE("Mutator not found in program {}", mutatorName);
 			return Error::kUserData;
 		}
 
 		if(!mutatorValueExists(*pmutation.m_mutator, pmutation.m_value))
 		{
-			ANKI_RESOURCE_LOGE("Value %d is not part of the mutator %s", pmutation.m_value, mutatorName.cstr());
+			ANKI_RESOURCE_LOGE("Value {} is not part of the mutator {}", pmutation.m_value, mutatorName);
 			return Error::kUserData;
 		}
 
@@ -280,7 +264,7 @@ Error MaterialResource::findBuiltinMutators()
 	{
 		if(bonesMutator->m_values.getSize() != 2)
 		{
-			ANKI_RESOURCE_LOGE("Mutator %s should have 2 values in the program", bonesMutatorName.cstr());
+			ANKI_RESOURCE_LOGE("Mutator {} should have 2 values in the program", bonesMutatorName);
 			return Error::kUserData;
 		}
 
@@ -288,7 +272,7 @@ Error MaterialResource::findBuiltinMutators()
 		{
 			if(bonesMutator->m_values[i] != MutatorValue(i))
 			{
-				ANKI_RESOURCE_LOGE("Values of the %s mutator in the program are not the expected", bonesMutatorName.cstr());
+				ANKI_RESOURCE_LOGE("Values of the {} mutator in the program are not the expected", bonesMutatorName);
 				return Error::kUserData;
 			}
 		}
@@ -306,7 +290,7 @@ Error MaterialResource::findBuiltinMutators()
 	{
 		if(velocityMutator->m_values.getSize() != 2)
 		{
-			ANKI_RESOURCE_LOGE("Mutator %s should have 2 values in the program", velocityMutatorName.cstr());
+			ANKI_RESOURCE_LOGE("Mutator {} should have 2 values in the program", velocityMutatorName);
 			return Error::kUserData;
 		}
 
@@ -314,7 +298,7 @@ Error MaterialResource::findBuiltinMutators()
 		{
 			if(velocityMutator->m_values[i] != MutatorValue(i))
 			{
-				ANKI_RESOURCE_LOGE("Values of the %s mutator in the program are not the expected", velocityMutatorName.cstr());
+				ANKI_RESOURCE_LOGE("Values of the {} mutator in the program are not the expected", velocityMutatorName);
 				return Error::kUserData;
 			}
 		}
@@ -375,7 +359,7 @@ Error MaterialResource::parseInput(XmlElement inputEl, Bool async, BitSet<128>& 
 	MaterialVariable* foundVar = tryFindVariable(varName);
 	if(!foundVar)
 	{
-		ANKI_RESOURCE_LOGE("Input name is wrong, variable not found: %s", varName.cstr());
+		ANKI_RESOURCE_LOGE("Input name is wrong, variable not found: {}", varName);
 		return Error::kUserData;
 	}
 
@@ -383,7 +367,7 @@ Error MaterialResource::parseInput(XmlElement inputEl, Bool async, BitSet<128>& 
 	const U32 idx = U32(foundVar - m_vars.getBegin());
 	if(varsSet.get(idx))
 	{
-		ANKI_RESOURCE_LOGE("Input already has a value: %s", varName.cstr());
+		ANKI_RESOURCE_LOGE("Input already has a value: {}", varName);
 		return Error::kUserData;
 	}
 	varsSet.set(idx);
@@ -397,7 +381,7 @@ Error MaterialResource::parseInput(XmlElement inputEl, Bool async, BitSet<128>& 
 		ANKI_CHECK(inputEl.getAttributeText("value", value));
 
 		ANKI_CHECK(ResourceManager::getSingleton().loadResource(value, foundVar->m_image, async));
-		foundVar->m_U32 = foundVar->m_image->getTexture().getOrCreateBindlessTextureIndex(TextureSubresourceDesc::all());
+		foundVar->m_U32 = foundVar->m_image->getImageDescriptorIndex();
 	}
 	else
 	{
@@ -493,13 +477,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		key.setVelocity(false);
 	}
 
-	const Bool meshShadersSupported = GrManager::getSingleton().getDeviceCapabilities().m_meshShaders;
-	ANKI_ASSERT(!(key.getMeshletRendering() && (!meshShadersSupported && !g_cvarCoreMeshletRendering))
-				&& "Can't be asking for meshlet rendering if mesh shaders or SW meshlet rendering are not supported/enabled");
-	if(key.getMeshletRendering() && !(m_shaderTechniques & (ShaderTechniqueBit::kMeshSaders | ShaderTechniqueBit::kSwMeshletRendering)))
-	{
-		key.setMeshletRendering(false);
-	}
+	ANKI_ASSERT(!(key.getMeshletRendering() && !GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
+				&& "Can't be asking for meshlet rendering if mesh shaders are not supported");
+	ANKI_ASSERT(!key.getMeshletRendering() || !!(m_shaderTechniques[key.getRenderingTechnique()] & ShaderTechniqueBit::kMeshShaders));
 
 	ANKI_ASSERT(!key.getSkinned() || !!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kBones)));
 	ANKI_ASSERT(!key.getVelocity() || !!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kVelocity)));
@@ -544,13 +524,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 	switch(key.getRenderingTechnique())
 	{
 	case RenderingTechnique::kGBuffer:
-		if(key.getMeshletRendering() && meshShadersSupported)
+		if(key.getMeshletRendering())
 		{
 			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "GBufferMeshShaders");
-		}
-		else if(key.getMeshletRendering())
-		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "GBufferSwMeshletRendering");
 		}
 		else
 		{
@@ -558,13 +534,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		}
 		break;
 	case RenderingTechnique::kDepth:
-		if(key.getMeshletRendering() && meshShadersSupported)
+		if(key.getMeshletRendering())
 		{
 			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "ShadowsMeshShaders");
-		}
-		else if(key.getMeshletRendering())
-		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "ShadowsSwMeshletRendering");
 		}
 		else
 		{
@@ -572,13 +544,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		}
 		break;
 	case RenderingTechnique::kForward:
-		if(key.getMeshletRendering() && meshShadersSupported)
+		if(key.getMeshletRendering())
 		{
 			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "ForwardMeshShaders");
-		}
-		else if(key.getMeshletRendering())
-		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "ForwardSwMeshletRendering");
 		}
 		else
 		{
@@ -597,7 +565,7 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 
 	if(!progVariant)
 	{
-		ANKI_RESOURCE_LOGF("Fetched skipped mutation on program %s", getFilename().cstr());
+		ANKI_RESOURCE_LOGF("Fetched skipped mutation on program {}", getFilepath());
 	}
 
 	variant.m_prog.reset(&progVariant->getProgram());

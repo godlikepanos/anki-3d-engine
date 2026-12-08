@@ -9,7 +9,6 @@
 #include <AnKi/GpuMemory/CopyEngine.h>
 #include <AnKi/Physics/PhysicsCollisionShape.h>
 #include <AnKi/Physics/PhysicsWorld.h>
-#include <AnKi/Core/App.h>
 
 namespace anki {
 
@@ -368,7 +367,8 @@ public:
 
 			// Set the barriers
 			const BufferUsageBit unifiedGeometryBufferNonTransferUsage =
-				UnifiedGeometryBuffer::getSingleton().getBuffer().getBufferUsage() ^ BufferUsageBit::kCopyDestination;
+				(UnifiedGeometryBuffer::getSingleton().getBuffer().getBufferUsage() ^ BufferUsageBit::kCopyDestination)
+				& BufferUsageBit::kAllAsyncCompute;
 
 			BufferBarrierInfo bufferBarrier;
 			bufferBarrier.m_bufferView = UnifiedGeometryBuffer::getSingleton().getBufferView();
@@ -415,13 +415,13 @@ MeshComponent::~MeshComponent()
 	PrimitivesGeometryCache::getSingleton().removeUser(geometry);
 }
 
-MeshComponent& MeshComponent::setMeshFilename(CString fname)
+MeshComponent& MeshComponent::setMeshFilepath(CString filepath)
 {
 	MeshResourcePtr newRsrc;
-	const Error err = ResourceManager::getSingleton().loadResource(fname, newRsrc);
+	const Error err = ResourceManager::getSingleton().loadResource(filepath, newRsrc);
 	if(err)
 	{
-		ANKI_SCENE_LOGE("Failed to load resource: %s", fname.cstr());
+		ANKI_SCENE_LOGE("Failed to load resource: {}", filepath);
 	}
 	else
 	{
@@ -432,9 +432,9 @@ MeshComponent& MeshComponent::setMeshFilename(CString fname)
 	return *this;
 }
 
-CString MeshComponent::getMeshFilename() const
+CString MeshComponent::getMeshFilepath() const
 {
-	return (m_resource) ? m_resource->getFilename() : "*Error*";
+	return (m_resource) ? m_resource->getFilepath() : "*Error*";
 }
 
 Bool MeshComponent::isValid() const
@@ -454,7 +454,7 @@ void MeshComponent::update([[maybe_unused]] SceneComponentUpdateInfo& info, Bool
 		return;
 	}
 
-	m_gpuSceneMeshLodsReallocatedThisFrame = false;
+	m_dirtyThisFrame = m_dirty;
 	if(!m_dirty) [[likely]]
 	{
 		return;
@@ -487,7 +487,6 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 		for(GpuSceneArrays::MeshLod::Allocation& a : m_gpuSceneMeshLods)
 		{
 			a.allocate();
-			m_gpuSceneMeshLodsReallocatedThisFrame = true;
 		}
 	}
 
@@ -533,7 +532,7 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 			ANKI_ASSERT(indexUgbOffset % getIndexSize(indexType) == 0);
 			meshLod.m_firstIndex = U32(indexUgbOffset / getIndexSize(indexType)) + firstIndex;
 
-			if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders || g_cvarCoreMeshletRendering)
+			if(GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
 			{
 				U32 dummy;
 				PtrSize meshletBoundingVolumesUgbOffset, meshletGometryDescriptorsUgbOffset;
@@ -591,7 +590,6 @@ void MeshComponent::updateTypePrimitive(SceneComponentUpdateInfo& info)
 		m_gpuSceneMeshLods.resize(submeshCount);
 
 		m_gpuSceneMeshLods[0].allocate();
-		m_gpuSceneMeshLodsReallocatedThisFrame = true;
 	}
 
 	// Fill the mesh lods

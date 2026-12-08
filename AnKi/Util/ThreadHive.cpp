@@ -23,11 +23,11 @@ Atomic<U32> ThreadHive::m_uuid = {0};
 class ThreadHive::Thread
 {
 public:
-	U32 m_id; ///< An ID
-	anki::Thread m_thread; ///< Runs the workingFunc
+	U32 m_id; // An ID
+	anki::Thread m_thread; // Runs the workingFunc
 	ThreadHive* m_hive;
 
-	/// Constructor
+	// Constructor
 	Thread(U32 id, ThreadHive* hive, Bool pinToCore, CString threadName)
 		: m_id(id)
 		, m_thread(threadName.cstr())
@@ -38,7 +38,7 @@ public:
 	}
 
 private:
-	/// Thread callaback
+	// Thread callaback
 	static Error threadCallback(anki::ThreadCallbackInfo& info)
 	{
 		Thread& self = *static_cast<Thread*>(info.m_userData);
@@ -51,10 +51,10 @@ private:
 class ThreadHive::Task
 {
 public:
-	Task* m_next; ///< Next in the list.
+	Task* m_next; // Next in the list.
 
-	ThreadHiveTaskCallback m_cb; ///< Callback that defines the task.
-	void* m_arg; ///< Args for the callback.
+	ThreadHiveTaskCallback m_cb; // Callback that defines the task.
+	void* m_arg; // Args for the callback.
 
 	ThreadHiveSemaphore* m_waitSemaphore;
 	ThreadHiveSemaphore* m_signalSemaphore;

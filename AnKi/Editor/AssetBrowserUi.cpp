@@ -7,7 +7,7 @@
 #include <AnKi/Resource/ImageResource.h>
 #include <AnKi/Resource/ScriptResource.h>
 #include <AnKi/Util/Filesystem.h>
-#include <AnKi/Script/ScriptEnvironment.h>
+#include <AnKi/Script/ScriptManager.h>
 
 namespace anki {
 
@@ -78,6 +78,7 @@ enum class AssetFileType : U32
 	kParticleEmitter,
 	kScene,
 	kAnimation,
+	kSkeleton,
 };
 
 class AssetBrowserUi::AssetFile
@@ -92,9 +93,13 @@ public:
 	// engine's resource cache instead of loading the asset a second time.
 	String m_resourceFilepath;
 
+	String m_resourceFilepathWithShadowLevel;
+
 	AssetDir* m_parentDir = nullptr;
 
 	AssetFileType m_type = AssetFileType::kNone;
+
+	U32 m_shadowLevel = 0;
 
 	AssetFile() = default;
 
@@ -112,9 +117,12 @@ public:
 		m_filename = std::move(b.m_filename);
 		m_diskFilepath = std::move(b.m_diskFilepath);
 		m_resourceFilepath = std::move(b.m_resourceFilepath);
+		m_resourceFilepathWithShadowLevel = std::move(b.m_resourceFilepathWithShadowLevel);
 		m_type = b.m_type;
 		b.m_type = AssetFileType::kNone;
 		m_parentDir = std::move(b.m_parentDir);
+		m_shadowLevel = b.m_shadowLevel;
+		b.m_shadowLevel = 0;
 		return *this;
 	}
 };
@@ -187,7 +195,7 @@ void AssetBrowserUi::buildAssetStructure(DynamicArray<AssetDir>& dirs)
 		dir.m_diskFilepath = dataPath;
 		dir.m_id = id++;
 
-		ResourceFilesystem::getSingleton().iterateFilenamesInDataPath(dataPath, [&](CString filepath) {
+		ResourceFilesystem::getSingleton().iterateFilepathsInDataPath(dataPath, [&](CString filepath, U32 shadowLevel) {
 			StringList dirNames;
 			dirNames.splitString(filepath, '/');
 
@@ -253,6 +261,10 @@ void AssetBrowserUi::buildAssetStructure(DynamicArray<AssetDir>& dirs)
 			{
 				filetype = AssetFileType::kAnimation;
 			}
+			else if(extension == "ankiskel")
+			{
+				filetype = AssetFileType::kSkeleton;
+			}
 
 			if(filetype != AssetFileType::kNone)
 			{
@@ -264,7 +276,17 @@ void AssetBrowserUi::buildAssetStructure(DynamicArray<AssetDir>& dirs)
 				file->m_diskFilepath = String(dataPath) + "/" + filepath;
 				file->m_filename = filename;
 				file->m_resourceFilepath = filepath;
+				if(shadowLevel > 0)
+				{
+					// Prepend the special prefix that will load the shadowed file. See ResourceFilesystem
+					file->m_resourceFilepathWithShadowLevel.format("{}*{}", shadowLevel, filepath);
+				}
+				else
+				{
+					file->m_resourceFilepathWithShadowLevel = filepath;
+				}
 				file->m_type = filetype;
+				file->m_shadowLevel = shadowLevel;
 			}
 
 			return FunctorContinue::kContinue;
@@ -315,10 +337,10 @@ void AssetBrowserUi::assignParentDirRecursively(AssetDir& root)
 	}
 }
 
-void AssetBrowserUi::loadImageToCache(CString fname, ImageResourcePtr& img)
+void AssetBrowserUi::loadImageToCache(CString filepath, ImageResourcePtr& img)
 {
 	// Try to load first
-	ANKI_CHECKF(ResourceManager::getSingleton().loadResource(fname, img));
+	ANKI_CHECKF(ResourceManager::getSingleton().loadResource(filepath, img));
 
 	// Update the cache
 	const U32 crntFrame = ImGui::GetFrameCount();
@@ -374,7 +396,15 @@ void AssetBrowserUi::drawWindow(Vec2 initialPosition, Vec2 initialSize, CString 
 		const Vec2 initialSize = Vec2(viewportSize.y * 0.75f);
 		const Vec2 initialPos = (viewportSize - initialSize) / 2.0f;
 
-		m_imageViewerWindow.drawWindow(initialPos, initialSize, 0);
+		m_texViewerWindow.drawWindow(initialPos, initialSize, 0);
+	}
+
+	{
+		const Vec2 viewportSize = ImGui::GetMainViewport()->WorkSize;
+		const Vec2 initialSize = Vec2(viewportSize.y * 0.75f);
+		const Vec2 initialPos = (viewportSize - initialSize) / 2.0f;
+
+		m_skeletonEditorWindow.drawWindow(initialPos, initialSize, 0);
 	}
 
 	{
@@ -442,10 +472,10 @@ void AssetBrowserUi::drawWindow(Vec2 initialPosition, Vec2 initialSize, CString 
 	{
 		const AssetFile& file = *m_runCtx.m_selectedScript;
 		ANKI_ASSERT(file.m_type == AssetFileType::kLua);
-		ANKI_ASSERT(m_selectedScriptFilepath);
+		ANKI_ASSERT(m_selectedScriptDiskFilepath);
 
 		Bool open = true;
-		if(textEditorWindow(file.m_resourceFilepath, &open, nullptr, m_selectedScriptSource))
+		if(textEditorWindow(file.m_resourceFilepathWithShadowLevel, &open, nullptr, m_selectedScriptSource))
 		{
 			File diskFile;
 			Error err = diskFile.open(file.m_diskFilepath, FileOpenFlag::kWrite);
@@ -456,7 +486,7 @@ void AssetBrowserUi::drawWindow(Vec2 initialPosition, Vec2 initialSize, CString 
 
 			if(err)
 			{
-				ANKI_LOGE("Error saving the script file: %s", file.m_diskFilepath.cstr());
+				ANKI_EDITOR_LOGE("Error saving the script file: {}", file.m_diskFilepath);
 			}
 			else
 			{
@@ -466,7 +496,7 @@ void AssetBrowserUi::drawWindow(Vec2 initialPosition, Vec2 initialSize, CString 
 
 		if(!open)
 		{
-			m_selectedScriptFilepath.destroy();
+			m_selectedScriptDiskFilepath.destroy();
 		}
 	}
 }
@@ -511,6 +541,7 @@ void AssetBrowserUi::drawDirPath()
 	if(ImGui::Button(ICON_MDI_FOLDER " /"))
 	{
 		m_rightClickSelectedFilepath.destroy();
+		m_selectedDirPath.destroy();
 	}
 
 	// Draw the buttons
@@ -518,7 +549,7 @@ void AssetBrowserUi::drawDirPath()
 	{
 		ImGui::SameLine();
 
-		if(ImGui::Button(String().sprintf("%s/", dir->m_dirname.cstr()).cstr()))
+		if(ImGui::Button(String().format("{}/", dir->m_dirname).cstr()))
 		{
 			m_selectedDirPath = dir->m_diskFilepath;
 		}
@@ -528,6 +559,13 @@ void AssetBrowserUi::drawDirPath()
 void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 {
 	auto dragDropSource = [](auto& file, const Char* identifier) {
+		const Bool isShadowed = file.m_shadowLevel > 0;
+		if(isShadowed)
+		{
+			// We can't drag and drop shadowed files
+			return;
+		}
+
 		if(ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
 		{
 			// Copy the resource path incl. the null terminator; ImGui owns the copy for the drag's duration.
@@ -542,8 +580,7 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 	const F32 cellWidth = F32(m_cellSize) * 16;
 	const U32 columnCount = U32(ImGui::GetContentRegionAvail().x / cellWidth);
 	ImGui::SetNextItemWidth(-1.0f);
-	const ImGuiTableFlags flags = ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersOuter
-								  | ImGuiTableFlags_BordersV | ImGuiTableFlags_ContextMenuInBody;
+	const ImGuiTableFlags flags = ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_ContextMenuInBody;
 
 	if(filteredItems.getSize() && columnCount && ImGui::BeginTable("Grid", columnCount, flags))
 	{
@@ -578,7 +615,7 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 					if(isDir)
 					{
 						pushFontSize();
-						if(ImGui::Button(ICON_MDI_FOLDER, calcIconButtonSize()))
+						if(ImGui::Button(ICON_MDI_FOLDER))
 						{
 							m_selectedDirPath = dir.m_diskFilepath;
 						}
@@ -591,7 +628,7 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 						if(ImGui::ImageButton("##", id, calcIconButtonSize()))
 						{
 							MaterialResourcePtr rsrc;
-							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepath, rsrc));
+							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepathWithShadowLevel, rsrc));
 							m_materialEditorWindow.open(*rsrc);
 						}
 
@@ -608,14 +645,13 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 					else if(file.m_type == AssetFileType::kTexture)
 					{
 						ImageResourcePtr img;
-						loadImageToCache(file.m_resourceFilepath, img);
+						loadImageToCache(file.m_resourceFilepathWithShadowLevel, img);
 						ImTextureID id;
 						id.m_texture = &img->getTexture();
 						id.m_textureSubresource = TextureSubresourceDesc::all();
 						if(ImGui::ImageButton("##", id, calcIconButtonSize()))
 						{
-							m_imageViewerWindow.m_image = img;
-							m_imageViewerWindow.m_open = true;
+							m_texViewerWindow.open(img.get());
 						}
 
 						dragDropSource(file, kTextureAssetDragDropPayload);
@@ -623,10 +659,10 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 					else if(file.m_type == AssetFileType::kParticleEmitter)
 					{
 						pushFontSize();
-						if(ImGui::Button(ICON_MDI_CREATION, calcIconButtonSize()))
+						if(ImGui::Button(ICON_MDI_CREATION))
 						{
 							ParticleEmitterResource2Ptr rsrc;
-							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepath, rsrc));
+							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepathWithShadowLevel, rsrc));
 							m_particleEditorWindow.open(*rsrc);
 						}
 
@@ -636,12 +672,12 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 					else if(file.m_type == AssetFileType::kScene)
 					{
 						pushFontSize();
-						if(ImGui::Button(ICON_MDI_CURTAINS, calcIconButtonSize()))
+						if(ImGui::Button(ICON_MDI_CURTAINS))
 						{
 							Scene* scene = nullptr;
-							if(SceneGraph::getSingleton().loadScene(file.m_resourceFilepath, scene))
+							if(SceneGraph::getSingleton().loadScene(file.m_resourceFilepathWithShadowLevel, scene))
 							{
-								ANKI_LOGE("Failed to load scene: %s", file.m_resourceFilepath.cstr());
+								ANKI_EDITOR_LOGE("Failed to load scene: {}", file.m_resourceFilepathWithShadowLevel);
 							}
 							else
 							{
@@ -653,13 +689,13 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 					else if(file.m_type == AssetFileType::kLua)
 					{
 						pushFontSize();
-						if(ImGui::Button(ICON_MDI_LANGUAGE_LUA, calcIconButtonSize()))
+						if(ImGui::Button(ICON_MDI_LANGUAGE_LUA))
 						{
 							ScriptResourcePtr rsrc;
-							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepath, rsrc));
+							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepathWithShadowLevel, rsrc));
 							m_selectedScriptSource = rsrc->getSource();
 
-							m_selectedScriptFilepath = file.m_resourceFilepath;
+							m_selectedScriptDiskFilepath = file.m_diskFilepath;
 						}
 
 						ImGui::PopFont();
@@ -668,13 +704,25 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 					else if(file.m_type == AssetFileType::kAnimation)
 					{
 						pushFontSize();
-						if(ImGui::Button(ICON_MDI_ANIMATION, calcIconButtonSize()))
+						if(ImGui::Button(ICON_MDI_ANIMATION))
 						{
-							ANKI_LOGE("TODO");
+							ANKI_EDITOR_LOGE("TODO");
 						}
 
 						ImGui::PopFont();
 						dragDropSource(file, kAnimationAssetDragDropPayload);
+					}
+					else if(file.m_type == AssetFileType::kSkeleton)
+					{
+						pushFontSize();
+						if(ImGui::Button(ICON_MDI_BONE))
+						{
+							SkeletonResourcePtr rsrc;
+							ANKI_CHECKF(ResourceManager::getSingleton().loadResource(file.m_resourceFilepathWithShadowLevel, rsrc));
+							m_skeletonEditorWindow.open(*rsrc);
+						}
+						ImGui::PopFont();
+						dragDropSource(file, kSkeletonAssetDragDropPayload);
 					}
 
 					ImGui::PopID();
@@ -684,7 +732,7 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 						// Right click
 						if(ImGui::IsMouseReleased(ImGuiMouseButton_Right) && ImGui::IsItemHovered())
 						{
-							m_rightClickSelectedFilepath = file.m_resourceFilepath;
+							m_rightClickSelectedFilepath = file.m_resourceFilepathWithShadowLevel;
 							m_showRightClickMenuDialog = true;
 						}
 
@@ -709,7 +757,14 @@ void AssetBrowserUi::drawIcons(ConstWeakArray<AssetDirOrFile> filteredItems)
 							ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(col));
 						}
 
-						ImGui::TextWrapped("%s", file.m_filename.cstr());
+						if(file.m_shadowLevel > 0)
+						{
+							ImGui::TextWrapped("%s (shadowed %u)", file.m_filename.cstr(), file.m_shadowLevel);
+						}
+						else
+						{
+							ImGui::TextWrapped("%s", file.m_filename.cstr());
+						}
 
 						ImGui::SetItemTooltip("%s", file.m_diskFilepath.cstr());
 					}
@@ -751,7 +806,7 @@ void AssetBrowserUi::rightClickMenuDialog()
 		{
 			if(removeFile(selectedFile->m_diskFilepath))
 			{
-				ANKI_LOGE("Failed to remove file: %s", selectedFile->m_diskFilepath.cstr());
+				ANKI_EDITOR_LOGE("Failed to remove file: {}", selectedFile->m_diskFilepath);
 			}
 
 			m_refreshAssetsPathsNextTime = true;
@@ -771,10 +826,10 @@ void AssetBrowserUi::rightClickMenuDialog()
 				newFilepath += "/";
 				newFilepath += newName;
 
-				ANKI_LOGV("Will rename %s to %s", selectedFile->m_diskFilepath.cstr(), newFilepath.cstr());
+				ANKI_EDITOR_LOGV("Will rename {} to {}", selectedFile->m_diskFilepath, newFilepath);
 				if(renameFile(selectedFile->m_diskFilepath, newFilepath))
 				{
-					ANKI_LOGE("Renaming failed");
+					ANKI_EDITOR_LOGE("Renaming failed");
 				}
 				else
 				{
@@ -795,8 +850,8 @@ void AssetBrowserUi::rightClickMenuDialog()
 					String text;
 					if(!file.readAllText(text))
 					{
-						ScriptEnvironment env;
-						[[maybe_unused]] const Error err = env.evalString(text);
+						ScriptEnvironmentPtr env = ScriptManager::getSingleton().newScriptEnvironment();
+						[[maybe_unused]] const Error err = env->evalString(text);
 					}
 				}
 			}
@@ -821,7 +876,7 @@ void AssetBrowserUi::drawMenu()
 		while(index < 10)
 		{
 			String filename;
-			filename.sprintf("%04u.%s", index, suffix.cstr());
+			filename.format("{:04}.{}", index, suffix);
 			String diskFilepath = m_runCtx.m_selectedDir->m_diskFilepath + "/" + filename;
 
 			if(!fileExists(diskFilepath))
@@ -835,13 +890,13 @@ void AssetBrowserUi::drawMenu()
 
 				if(err)
 				{
-					ANKI_LOGE("Failed to create new file: %s", diskFilepath.cstr());
+					ANKI_EDITOR_LOGE("Failed to create new file: {}", diskFilepath);
 				}
 				else
 				{
 					outFilepath =
 						(m_runCtx.m_selectedDir->m_resourceFilepath) ? m_runCtx.m_selectedDir->m_resourceFilepath + "/" + filename : filename;
-					ANKI_LOGI("File created: %s", diskFilepath.cstr());
+					ANKI_EDITOR_LOGI("File created: {}", diskFilepath);
 				}
 
 				break;
@@ -852,7 +907,7 @@ void AssetBrowserUi::drawMenu()
 
 		if(index == 10)
 		{
-			ANKI_LOGE("Failed to create file: %s", suffix.cstr());
+			ANKI_EDITOR_LOGE("Failed to create file: {}", suffix);
 		}
 
 		return outFilepath;
@@ -900,31 +955,31 @@ void AssetBrowserUi::drawMenu()
 				while(index < 10)
 				{
 					String filename;
-					filename.sprintf("%04u.NewScene.ankiscene", index);
+					filename.format("{:04}.NewScene.ankiscene", index);
 					const String diskFilepath = m_runCtx.m_selectedDir->m_diskFilepath + "/" + filename;
 
 					if(!fileExists(diskFilepath))
 					{
 						String randomSceneName;
-						randomSceneName.sprintf("%u", U32(getRandom() % kMaxU32));
+						randomSceneName.format("{}", U32(getRandom() % kMaxU32));
 						Scene* tempScene;
 						if(SceneGraph::getSingleton().newEmptyScene(randomSceneName, tempScene))
 						{
-							ANKI_LOGE("Failed to create new scene: %s", diskFilepath.cstr());
+							ANKI_EDITOR_LOGE("Failed to create new scene: {}", diskFilepath);
 						}
 
 						tempScene->setCanBeSaved(true);
 
-						if(SceneGraph::getSingleton().saveScene(diskFilepath, *tempScene))
+						if(SceneGraph::getSingleton().saveScene(*tempScene, diskFilepath))
 						{
-							ANKI_LOGE("Failed to save new scene: %s", diskFilepath.cstr());
+							ANKI_EDITOR_LOGE("Failed to save new scene: {}", diskFilepath);
 						}
 						else
 						{
 							setResourceToLocate((m_runCtx.m_selectedDir->m_resourceFilepath)
 													? m_runCtx.m_selectedDir->m_resourceFilepath + "/" + filename
 													: filename);
-							ANKI_LOGI("File created: %s", diskFilepath.cstr());
+							ANKI_EDITOR_LOGI("File created: {}", diskFilepath);
 						}
 
 						SceneGraph::getSingleton().deleteScene(tempScene);
@@ -936,7 +991,7 @@ void AssetBrowserUi::drawMenu()
 
 				if(index == 10)
 				{
-					ANKI_LOGE("Failed to create scene");
+					ANKI_EDITOR_LOGE("Failed to create scene");
 				}
 
 				m_refreshAssetsPathsNextTime = true;
@@ -1002,17 +1057,17 @@ void AssetBrowserUi::setSelectedPointers()
 				return FunctorContinue::kContinue;
 			},
 			[this](AssetFile& file) {
-				if(file.m_resourceFilepath == m_rightClickSelectedFilepath)
+				if(file.m_resourceFilepathWithShadowLevel == m_rightClickSelectedFilepath)
 				{
 					m_runCtx.m_rightClickSelectedFile = &file;
 				}
 
-				if(file.m_resourceFilepath == m_resourceToLocate)
+				if(file.m_resourceFilepathWithShadowLevel == m_resourceToLocate)
 				{
 					m_runCtx.m_fileToLocate = &file;
 				}
 
-				if(file.m_resourceFilepath == m_selectedScriptFilepath)
+				if(file.m_diskFilepath == m_selectedScriptDiskFilepath)
 				{
 					m_runCtx.m_selectedScript = &file;
 				}
@@ -1054,7 +1109,7 @@ void AssetBrowserUi::setSelectedPointers()
 
 	if(m_runCtx.m_selectedScript == nullptr)
 	{
-		m_selectedScriptFilepath.destroy();
+		m_selectedScriptDiskFilepath.destroy();
 	}
 }
 

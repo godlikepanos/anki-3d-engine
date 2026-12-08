@@ -4,7 +4,8 @@ ProcessorCount(proc_count)
 MATH(EXPR proc_count "${proc_count}-1")
 
 if(ANKI_OVERRIDE_SHADER_COMPILER STREQUAL "")
-	set(shader_compiler_bin "${CMAKE_BINARY_DIR}/Binaries/ShaderCompiler")
+	# When cross-compiling, the emulator (e.g. wine) runs the target's ShaderCompiler. Otherwise it's empty
+	set(shader_compiler_bin ${CMAKE_CROSSCOMPILING_EMULATOR} "${CMAKE_BINARY_DIR}/Binaries/ShaderCompiler${CMAKE_EXECUTABLE_SUFFIX}")
 	set(shader_compiler_dep "ShaderCompiler")
 else()
 	set(shader_compiler_bin ${ANKI_OVERRIDE_SHADER_COMPILER})
@@ -42,7 +43,7 @@ if(DIRECTX)
 	endif()
 endif()
 
-include(FindPythonInterp)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 foreach(prog_fname ${prog_fnames})
 	get_filename_component(filename ${prog_fname} NAME)
@@ -53,7 +54,7 @@ foreach(prog_fname ${prog_fnames})
 
 	# Get deps using a script
 	execute_process(
-		COMMAND ${PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/Shader/ShaderProgramDependencies.py" "-i" "AnKi/Shaders/${filename}"
+		COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/Shader/ShaderProgramDependencies.py" "-i" "AnKi/Shaders/${filename}"
 		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
 		OUTPUT_VARIABLE deps)
 

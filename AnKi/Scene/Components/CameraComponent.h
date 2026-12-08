@@ -74,9 +74,9 @@ public:
 		return m_frustum.getFovY();
 	}
 
-	void setPerspective(F32 near, F32 far, F32 fovx, F32 fovy)
+	void setPerspective(F32 near, F32 far, F32 fovX, F32 fovY)
 	{
-		m_frustum.setPerspective(near, far, fovx, fovy);
+		m_frustum.setPerspective(near, far, fovX, fovY);
 	}
 
 	ANKI_INTERNAL const Frustum& getFrustum() const

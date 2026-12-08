@@ -92,7 +92,7 @@ def type_is_number(type):
     return it_is
 
 
-def parse_type_decl(arg_txt):
+def parse_type_decl(type_decl):
     """ Parse an arg text. A full expression that can be parsed is: WeakArray<const type&> """
 
     regex = re.compile(
@@ -103,9 +103,9 @@ def parse_type_decl(arg_txt):
         r"(?(array)>)$"                       # closing > required iff WeakArray< matched
     )
 
-    m = regex.match(arg_txt.strip())
+    m = regex.match(type_decl.strip())
     if not m:
-        raise RuntimeError("Cannot parse type declaration: %s" % arg_txt)
+        raise RuntimeError("Cannot parse type declaration: %s" % type_decl)
 
     is_weak_array = m.group("array") is not None
     is_const = m.group("const") is not None
@@ -124,8 +124,8 @@ def ret(ret_el):
 
     wglue("// Push return value")
 
-    type_txt = ret_el.text
-    (type, is_ref, is_ptr, is_const, is_weak_array) = parse_type_decl(type_txt)
+    ret_type = ret_el.get("type")
+    (type, is_ref, is_ptr, is_const, is_weak_array) = parse_type_decl(ret_type)
 
     if is_ptr:
         if ret_el.get("canBeNullptr") is not None and ret_el.get("canBeNullptr") == "1":
@@ -186,17 +186,17 @@ def ret(ret_el):
     wglue("return 1;")
 
 
-def arg(arg_txt, stack_index, index):
+def arg(arg_type, stack_index, index):
     """ Write the pop code for a single argument """
 
-    (type, is_ref, is_ptr, is_const, is_weak_array) = parse_type_decl(arg_txt)
+    (type, is_ref, is_ptr, is_const, is_weak_array) = parse_type_decl(arg_type)
 
     if is_weak_array:
         if is_ref:
-            raise RuntimeError("References not supported: %s" % arg_txt)
+            raise RuntimeError("References not supported: %s" % arg_type)
 
         if is_const:
-            raise RuntimeError("const not supported: %s" % arg_txt)
+            raise RuntimeError("const not supported: %s" % arg_type)
 
         wglue("U32 arg%dTableSize;" % index)
         wglue("if(LuaBinder::checkTable(l, ANKI_FILE, __LINE__, ANKI_FUNC, %d, arg%dTableSize)) [[unlikely]]" % (stack_index, index))
@@ -230,7 +230,7 @@ def arg(arg_txt, stack_index, index):
             ident(-1)
             wglue("}")
         elif type == "char" or type == "CString":
-            raise RuntimeError("Strings not supported at the moment: %s" % arg_txt)
+            raise RuntimeError("Strings not supported at the moment: %s" % arg_type)
         elif type_is_enum(type):
             wglue("lua_Number tmp;")
             wglue("if(LuaBinder::checkNumber(l, ANKI_FILE, __LINE__, ANKI_FUNC, -1, tmp)) [[unlikely]]")
@@ -308,9 +308,9 @@ def arg(arg_txt, stack_index, index):
         wglue("%s* iarg%d = ud->getData<%s>();" % (type, index, type))
 
         if is_ptr:
-            wglue("%s arg%d(iarg%d);" % (arg_txt, index, index))
+            wglue("%s arg%d(iarg%d);" % (arg_type, index, index))
         else:
-            wglue("%s arg%d(*iarg%d);" % (arg_txt, index, index))
+            wglue("%s arg%d(*iarg%d);" % (arg_type, index, index))
 
 
 def args(args_el, stack_index):
@@ -326,7 +326,8 @@ def args(args_el, stack_index):
     args_str = ""
     arg_index = 0
     for arg_el in args_el.iter("arg"):
-        arg(arg_el.text, stack_index, arg_index)
+        arg_type = arg_el.get("type")
+        arg(arg_type, stack_index, arg_index)
         args_str += "arg%d, " % arg_index
         wglue("")
         stack_index += 1
@@ -345,7 +346,7 @@ def count_args(args_el):
         return 0
 
     count = 0
-    for arg_el in args_el.iter("arg"):
+    for _ in args_el.iter("arg"):
         count += 1
 
     return count
@@ -367,7 +368,7 @@ def args_signature(args_el, var_name : str, class_name):
 
     if args_el is not None:
         for arg_el in args_el.iter("arg"):
-            (type, is_ref, is_ptr, is_const, is_weak_array) = parse_type_decl(arg_el.text)
+            (type, _, _, _, is_weak_array) = parse_type_decl(arg_el.get("type"))
 
             if not is_first:
                 signature += ", "
@@ -485,10 +486,10 @@ def method(class_name, meth_el, overload_idx):
     args_str = args(args_el, 2)
 
     # Return value
-    ret_txt = None
+    ret_type = None
     ret_el = meth_el.find("return")
     if ret_el is not None:
-        ret_txt = ret_el.text
+        ret_type = ret_el.get("type")
 
     # Method call
     wglue("// Call the method")
@@ -499,7 +500,7 @@ def method(class_name, meth_el, overload_idx):
     if override_call is not None:
         wglue("%s" % override_call)
     else:
-        wglue("%sself->%s(%s);" % ("" if ret_txt is None else ret_txt + " ret = ", meth_name, args_str))
+        wglue("%sself->%s(%s);" % ("" if ret_type is None else ret_type + " ret = ", meth_name, args_str))
 
     wglue("")
     ret(ret_el)
@@ -531,10 +532,10 @@ def static_method(class_name : str, meth_el, overload_idx):
     args_str = args(meth_el.find("args"), 1)
 
     # Return value
-    ret_txt = None
+    ret_type = None
     ret_el = meth_el.find("return")
     if ret_el is not None:
-        ret_txt = ret_el.text
+        ret_type = ret_el.get("type")
 
     # Method call
     wglue("// Call the method")
@@ -545,7 +546,7 @@ def static_method(class_name : str, meth_el, overload_idx):
     if override_call is not None:
         wglue("%s" % override_call)
     else:
-        wglue("%s%s::%s(%s);" % ("" if ret_txt is None else ret_txt + " ret = ", class_name, meth_name, args_str))
+        wglue("%s%s::%s(%s);" % ("" if ret_type is None else ret_type + " ret = ", class_name, meth_name, args_str))
 
     wglue("")
     ret(ret_el)
@@ -555,13 +556,14 @@ def static_method(class_name : str, meth_el, overload_idx):
     wglue("")
 
 
-def constructor(constr_el, class_name, constructor_idx):
+def constructor(constr_el, class_name, constructor_idx, is_overloaded):
     """ Handle constructor """
 
     args_el = constr_el.find("args")
 
     wglue("// Wrap constructor for %s" % (class_name))
-    args_signature(args_el, "k%sCtor%dArgsSignature" % (class_name, constructor_idx), None) # Pass None, it's essentially a static function
+    if is_overloaded:
+        args_signature(args_el, "k%sCtor%dArgsSignature" % (class_name, constructor_idx), None) # Pass None, it's essentially a static function
     wglue("static inline int wrap%sCtor%d(lua_State* l)" % (class_name, constructor_idx))
     wglue("{")
     ident(1)
@@ -594,15 +596,17 @@ def constructor(constr_el, class_name, constructor_idx):
 def constructors(constructors_el, class_name):
     """ Wrap all constructors """
 
-    ctor_count = 0
-
-    # Create the pre-wrap C functions
-    for constructor_el in constructors_el.iter("constructor"):
-        constructor(constructor_el, class_name, ctor_count)
-        ctor_count += 1
-
+    constructor_els = constructors_el.findall("constructor")
+    ctor_count = len(constructor_els)
     if ctor_count == 0:
         raise Exception("Found no <constructor>")
+    is_overloaded = ctor_count > 1
+
+    # Create the pre-wrap C functions
+    ctor_count = 0
+    for constructor_el in constructors_el.iter("constructor"):
+        constructor(constructor_el, class_name, ctor_count, is_overloaded)
+        ctor_count += 1
 
     # Create the landing function. If there are signature collisions the C++ compiler will fail
     wglue("// Wrap constructors for %s." % class_name)
@@ -715,7 +719,7 @@ def do__newindex(vars_el, class_name):
         wglue("{")
         ident(1)
 
-        arg(var_el.text, 3, 0)
+        arg(var_el.get("type"), 3, 0)
         wglue("self->%s = arg0;" % var_el.get("name"))
         wglue("return 0;")
 
@@ -772,7 +776,7 @@ def do__index(vars_el, class_name):
         wglue("{")
         ident(1)
 
-        wglue("%s ret = self->%s;" % (var_el.text, var_el.get("name")))
+        wglue("%s ret = self->%s;" % (var_el.get("type"), var_el.get("name")))
         ret(var_el)
 
         ident(-1)
@@ -1054,10 +1058,10 @@ def function(func_el, overload_idx):
     args_str = args(args_el, 1)
 
     # Return value
-    ret_txt = None
+    ret_type = None
     ret_el = func_el.find("return")
     if ret_el is not None:
-        ret_txt = ret_el.text
+        ret_type = ret_el.get("type")
 
     # Call
     wglue("// Call the function")
@@ -1068,7 +1072,7 @@ def function(func_el, overload_idx):
     if override_call is not None:
         wglue("%s" % override_call)
     else:
-        wglue("%s%s(%s);" % ("" if ret_txt is None else ret_txt + " ret = ", func_name, args_str))
+        wglue("%s%s(%s);" % ("" if ret_type is None else ret_type + " ret = ", func_name, args_str))
 
     wglue("")
     ret(ret_el)
