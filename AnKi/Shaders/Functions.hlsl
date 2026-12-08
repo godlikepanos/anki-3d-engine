@@ -31,7 +31,7 @@ Vec4 linearizeDepthOptimal(Vec4 depths, F32 a, F32 b)
 	return 1.0 / (a + b / depths);
 }
 
-/// Project a vector by knowing only the non zero values of a perspective matrix. Doesn't take into account jitter.
+// Project a vector by knowing only the non zero values of a perspective matrix. Doesn't take into account jitter.
 Vec4 cheapPerspectiveProjection(F32 m00, F32 m11, F32 m22, F32 m23, Vec4 vec)
 {
 	Vec4 o;
@@ -42,13 +42,13 @@ Vec4 cheapPerspectiveProjection(F32 m00, F32 m11, F32 m22, F32 m23, Vec4 vec)
 	return o;
 }
 
-/// Project a vector by knowing only the non zero values of a perspective matrix. Doesn't take into account jitter.
+// Project a vector by knowing only the non zero values of a perspective matrix. Doesn't take into account jitter.
 Vec4 cheapPerspectiveProjection(Vec4 projMat_00_11_22_23, Vec4 vec)
 {
 	return cheapPerspectiveProjection(projMat_00_11_22_23.x, projMat_00_11_22_23.y, projMat_00_11_22_23.z, projMat_00_11_22_23.w, vec);
 }
 
-/// To unproject to view space. Jitter not considered. See Mat4::extractPerspectiveUnprojectionParams in C++.
+// To unproject to view space. Jitter not considered. See Mat4::extractPerspectiveUnprojectionParams in C++.
 Vec3 cheapPerspectiveUnprojection(Vec4 unprojParams, Vec2 ndc, F32 depth)
 {
 	const F32 z = unprojParams.z / (unprojParams.w + depth);
@@ -225,13 +225,13 @@ Vec4 bilateralUpsample(Texture2D depthHigh, Texture2D depthLow, Texture2D colorL
 	return sum / normalize;
 }
 
-/// Compute the UV that can be passed to a cube texture.
-/// (0.5, 0) returns {1, 0, 0}
-/// (0.5, 1) returns {-1, 0, 0}
-/// (0.5, 2) returns {0, 1, 0}
-/// (0.5, 3) returns {0, -1, 0}
-/// (0.5, 4) returns {0, 0, 1}
-/// (0.5, 5) returns {0, 0, -1}
+// Compute the UV that can be passed to a cube texture.
+// (0.5, 0) returns {1, 0, 0}
+// (0.5, 1) returns {-1, 0, 0}
+// (0.5, 2) returns {0, 1, 0}
+// (0.5, 3) returns {0, -1, 0}
+// (0.5, 4) returns {0, 0, 1}
+// (0.5, 5) returns {0, 0, -1}
 Vec3 getCubemapDirection(const Vec2 uv, const U32 faceIdx)
 {
 	const Vec2 norm = uv * 2.0 - 1.0;
@@ -242,9 +242,9 @@ Vec3 getCubemapDirection(const Vec2 uv, const U32 faceIdx)
 	return normalize(norm.x * xDir + norm.y * yDir + zDir);
 }
 
-/// Convert 3D cubemap coordinates to 2D plus face index. vec doesn't need to be normalized. It's the opposite of getCubemapDirection.
-/// This is the exact same thing AMD is doing (v_cubeid and co) with a small difference. AMD for some reason adds 1.5 to the final result instead of
-/// 0.5.
+// Convert 3D cubemap coordinates to 2D plus face index. vec doesn't need to be normalized. It's the opposite of getCubemapDirection.
+// This is the exact same thing AMD is doing (v_cubeid and co) with a small difference. AMD for some reason adds 1.5 to the final result instead of
+// 0.5.
 template<typename T>
 Vec2 convertCubeUvs(const Vec3 vec, out T faceIndex)
 {
@@ -434,7 +434,7 @@ F32 cubeCoordSolidAngle(Vec2 norm, F32 cubeFaceSize)
 	return areaElement(v0.x, v0.y) - areaElement(v0.x, v1.y) - areaElement(v1.x, v0.y) + areaElement(v1.x, v1.y);
 }
 
-/// A convenience function to skip out of bounds invocations on post-process compute shaders.
+// A convenience function to skip out of bounds invocations on post-process compute shaders.
 Bool skipOutOfBoundsInvocations(UVec2 groupSize, UVec2 threadCount, UVec2 svDispatchThreadId)
 {
 	if((threadCount.x % groupSize.x) != 0u || (threadCount.y % groupSize.y) != 0u)
@@ -581,8 +581,8 @@ vector<T, 3> animateBlueNoise(vector<T, 3> inputBlueNoise, U32 frameIdx)
 }
 
 #if ANKI_PIXEL_SHADER
-/// https://bgolus.medium.com/distinctive-derivative-differences-cce38d36797b
-/// normalizedUvs is uv*textureResolution
+// https://bgolus.medium.com/distinctive-derivative-differences-cce38d36797b
+// normalizedUvs is uv*textureResolution
 F32 computeMipLevel(Vec2 normalizedUvs)
 {
 	const Vec2 dx = ddx_coarse(normalizedUvs);
@@ -592,8 +592,8 @@ F32 computeMipLevel(Vec2 normalizedUvs)
 }
 #endif
 
-/// The regular firstbitlow in DXC has some issues since it invokes a builtin that is only supposed to be used with
-/// 32bit input. This is an alternative implementation but it expects that the input is not zero.
+// The regular firstbitlow in DXC has some issues since it invokes a builtin that is only supposed to be used with 32bit input.
+// This is an alternative implementation but it expects that the input is not zero.
 I32 firstbitlow2(U64 v)
 {
 	const I32 lsb1 = firstbitlow((U32)v);
@@ -601,21 +601,20 @@ I32 firstbitlow2(U64 v)
 	return (lsb1 >= 0) ? lsb1 : lsb2 + 32;
 }
 
-/// Define an alternative firstbitlow to go in pair with the 64bit version.
+// Define an alternative firstbitlow to go in pair with the 64bit version.
 I32 firstbitlow2(U32 v)
 {
 	return firstbitlow(v);
 }
 
-/// The regular firstbitlow in DXC has some issues since it invokes a builtin that is only supposed to be used with
-/// 32bit input. This is an alternative implementation but it expects that the input is not zero.
+// The regular countbits in DXC has some issues since it invokes a builtin that is only supposed to be used with 32bit input
 U32 countbits2(U64 v)
 {
 	return countbits(U32(v)) + countbits(U32(v >> 32ul));
 }
 
-/// Encode the shading rate to be stored in an SRI. The rates should be power of two, can't be zero and can't exceed 4.
-/// So the possible values are 1,2,4
+// Encode the shading rate to be stored in an SRI. The rates should be power of two, can't be zero and can't exceed 4.
+// So the possible values are 1,2,4
 U32 encodeVrsRate(UVec2 rateXY)
 {
 	return (rateXY.y >> 1u) | ((rateXY.x << 1u) & 12u);
@@ -649,7 +648,7 @@ Vec3 visualizeVrsRate(UVec2 rate)
 	}
 }
 
-/// Decodes a number produced by encodeVrsRate(). Returns the shading rates.
+// Decodes a number produced by encodeVrsRate(). Returns the shading rates.
 UVec2 decodeVrsRate(U32 texel)
 {
 	UVec2 rateXY;
@@ -658,7 +657,7 @@ UVec2 decodeVrsRate(U32 texel)
 	return rateXY;
 }
 
-/// 3D coordinates to equirectangular 2D coordinates.
+// 3D coordinates to equirectangular 2D coordinates.
 Vec2 equirectangularMapping(Vec3 v)
 {
 	Vec2 uv = Vec2(atan2(v.z, v.x), asin(v.y));
@@ -694,12 +693,12 @@ vector<T, 3> filmGrain(vector<T, 3> color, Vec2 uv, T strength, F32 time)
 }
 
 #if ANKI_COMPUTE_SHADER || ANKI_WORK_GRAPH_SHADER
-/// HLSL doesn't have SubgroupID so compute it. It's a macro because we can't have functions that InterlockedAdd on local variables (the compiler
-/// can't see it's groupshared).
-/// @param svGroupIndex Self explanatory.
-/// @param tmpGroupsharedU32Var A U32 groupshared variable that will help with the calculation.
-/// @param waveIndexInsideThreadgroup The SubgroupID.
-/// @param wavesPerThreadGroup Also calculate that in case some GPUs manage to mess this up.
+// HLSL doesn't have SubgroupID so compute it. It's a macro because we can't have functions that InterlockedAdd on local variables (the compiler
+// can't see it's groupshared).
+// svGroupIndex: Self explanatory.
+// tmpGroupsharedU32Var: A U32 groupshared variable that will help with the calculation.
+// waveIndexInsideThreadgroup: The SubgroupID.
+// wavesPerThreadGroup: Also calculate that in case some GPUs manage to mess this up.
 #	define ANKI_COMPUTE_WAVE_INDEX_INSIDE_THREADGROUP(svGroupIndex, tmpGroupsharedU32Var, waveIndexInsideThreadgroup, wavesPerThreadGroup) \
 		do \
 		{ \
@@ -719,16 +718,17 @@ vector<T, 3> filmGrain(vector<T, 3> color, Vec2 uv, T strength, F32 time)
 		} while(false)
 #endif
 
-/// Perturb normal, see http://www.thetenthplanet.de/archives/1180
-/// Does normal mapping in the fragment shader. It assumes that green is up. viewDir and geometricNormal need to be in the same space.
-/// viewDir is the -(eye - vertexPos)
-Vec3 perturbNormal(Vec3 tangentNormal, Vec3 viewDir, Vec2 uv, Vec3 geometricNormal)
+// Perturb normal, see http://www.thetenthplanet.de/archives/1180
+// Does normal mapping in the fragment shader. It assumes that green is up. position and geometricNormal need to be in the same space.
+// position is the surface position. Original page has -(eye-position) instead of just position but it's the same. There is a comment in the page:
+// "either view vector or world position may be used..."
+Vec3 perturbNormal(Vec3 tangentNormal, Vec3 position, Vec2 uv, Vec3 geometricNormal)
 {
 	tangentNormal.y = -tangentNormal.y; // Green is up
 
 	// Get edge vectors of the pixel triangle
-	const Vec3 dp1 = ddx(viewDir);
-	const Vec3 dp2 = ddy(viewDir);
+	const Vec3 dp1 = ddx(position);
+	const Vec3 dp2 = ddy(position);
 	const Vec2 duv1 = ddx(uv);
 	const Vec2 duv2 = ddy(uv);
 
@@ -746,9 +746,9 @@ Vec3 perturbNormal(Vec3 tangentNormal, Vec3 viewDir, Vec2 uv, Vec3 geometricNorm
 	return normalize(mul(TBN, tangentNormal));
 }
 
-/// Project a sphere into NDC. Sphere in view space. The sphere should be in front of the near plane (-sphereCenter.z > sphereRadius + znear)
-/// @param P00 projection matrix's [0,0]
-/// @param P11 projection matrix's [1,1]
+// Project a sphere into NDC. Sphere in view space. The sphere should be in front of the near plane (-sphereCenter.z > sphereRadius + znear)
+// P00: projection matrix's [0,0]
+// P11: projection matrix's [1,1]
 void projectSphereView(Vec3 sphereCenter, F32 sphereRadius, F32 P00, F32 P11, out Vec2 aabbMin, out Vec2 aabbMax)
 {
 	sphereCenter.z = abs(sphereCenter.z);
@@ -827,8 +827,8 @@ Vec3 octahedronDecode(Vec2 f)
 	return normalize(n);
 }
 
-/// Given the size of the octahedron texture and a texel that belongs to it, return the offsets relative to this texel that belong to the border.
-/// The texSize is without border and the texCoord as well.
+// Given the size of the octahedron texture and a texel that belongs to it, return the offsets relative to this texel that belong to the border.
+// The texSize is without border and the texCoord as well.
 U32 octahedronBorder(IVec2 texSize, IVec2 texCoord, out IVec2 borderTexOffsets[3])
 {
 	U32 borderCount = 0;
@@ -870,7 +870,7 @@ U32 octahedronBorder(IVec2 texSize, IVec2 texCoord, out IVec2 borderTexOffsets[3
 	return borderCount;
 }
 
-/// See octahedronBorder.
+// See octahedronBorder.
 template<typename TStoreFunc>
 void storeOctahedronBorder(IVec2 octSize, IVec2 octCoord, TStoreFunc func)
 {
@@ -910,7 +910,7 @@ void storeOctahedronBorder(IVec2 octSize, IVec2 octCoord, TStoreFunc func)
 	}
 }
 
-/// Manual texture sampling of a 3D texture.
+// Manual texture sampling of a 3D texture.
 template<typename T, U32 kComp>
 vector<T, kComp> linearTextureSampling(Texture3D<Vec4> sam, Vec3 uv)
 {
@@ -944,9 +944,9 @@ vector<T, kComp> linearTextureSampling(Texture3D<Vec4> sam, Vec3 uv)
 	return o;
 }
 
-/// Generate a 4x MSAA pattern. Returns the numbers in
-/// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels
-/// Divide the result by 8.0 to normalize.
+// Generate a 4x MSAA pattern. Returns the numbers in
+// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels
+// Divide the result by 8.0 to normalize.
 IVec2 generateMsaa4x(U32 sample)
 {
 	sample <<= 2u;
@@ -958,9 +958,9 @@ IVec2 generateMsaa4x(U32 sample)
 	return pattern;
 }
 
-/// Generate a 8x MSAA pattern. Returns the numbers in
-/// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels
-/// Divide the result by 8.0 to normalize.
+// Generate a 8x MSAA pattern. Returns the numbers in
+// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels
+// Divide the result by 8.0 to normalize.
 IVec2 generateMsaa8x(U32 sample)
 {
 	sample <<= 2u;
@@ -972,9 +972,9 @@ IVec2 generateMsaa8x(U32 sample)
 	return pattern;
 }
 
-/// Generate a 16x MSAA pattern. Returns the numbers in
-/// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels
-/// Divide the result by 8.0 to normalize.
+// Generate a 16x MSAA pattern. Returns the numbers in
+// https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_standard_multisample_quality_levels
+// Divide the result by 8.0 to normalize.
 IVec2 generateMsaa16x(U32 sample)
 {
 	const IVec2 packed[2] = {IVec2(0xBDA3C579, 0x3BD67A59), IVec2(0x1EF02486, 0xF48C21E)};
@@ -988,8 +988,8 @@ IVec2 generateMsaa16x(U32 sample)
 	return pattern;
 }
 
-/// Given some UVs (can be 2D or 3D) and the texture size, return some improved UVs that are used for linear filtering.
-/// Code taken from https://www.shadertoy.com/view/XsfGDn
+// Given some UVs (can be 2D or 3D) and the texture size, return some improved UVs that are used for linear filtering.
+// Code taken from https://www.shadertoy.com/view/XsfGDn
 template<typename TUv>
 TUv improvedLinearTextureFiltering(TUv uv, TUv texSize)
 {

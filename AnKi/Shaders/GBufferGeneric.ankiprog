@@ -504,8 +504,7 @@ EARLYZ GBufferPixelOut main(
 #		if NORMAL_TEX
 	const HVec3 ntex = SAMPLE_TEX(localConstants.m_normalTex).xyz;
 	const HVec3 nAtTangentspace = normalize((ntex - 0.5) * 2.0);
-	const Vec3 viewDir = -normalize(g_globalConstants.m_cameraTransform.getTranslationPart() - vertInput.m_worldPos);
-	const HVec3 normal = perturbNormal(nAtTangentspace, viewDir, uv, normalize(vertInput.m_normal));
+	const HVec3 normal = perturbNormal(nAtTangentspace, vertInput.m_worldPos, uv, normalize(vertInput.m_normal));
 #		else
 	const HVec3 normal = normalize(vertInput.m_normal);
 #		endif

@@ -357,8 +357,7 @@ EARLYZ GBufferPixelOut main(VertOut vertOut)
 	if(localConstants.m_normalTex)
 	{
 		const Vec3 nAtTangentspace = normalize((SAMPLE_TEX(localConstants.m_normalTex).xyz - 0.5) * 2.0);
-		const Vec3 viewDir = -normalize(g_globalConstants.m_cameraTransform.getTranslationPart() - vertOut.m_worldPos);
-		normal = perturbNormal(nAtTangentspace, viewDir, uv, normal);
+		normal = perturbNormal(nAtTangentspace, vertOut.m_worldPos, uv, normal);
 	}
 
 	// Emissive
