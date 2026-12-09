@@ -26,7 +26,6 @@
 #include "source/opt/module.h"
 #include "source/opt/type_manager.h"
 #include "source/opt/types.h"
-#include "source/util/hex_float.h"
 #include "source/util/make_unique.h"
 
 namespace spvtools {
@@ -50,6 +49,7 @@ class StructConstant;
 class VectorConstant;
 class MatrixConstant;
 class ArrayConstant;
+class TensorConstant;
 class NullConstant;
 class ConstantManager;
 
@@ -73,6 +73,7 @@ class Constant {
   virtual VectorConstant* AsVectorConstant() { return nullptr; }
   virtual MatrixConstant* AsMatrixConstant() { return nullptr; }
   virtual ArrayConstant* AsArrayConstant() { return nullptr; }
+  virtual TensorConstant* AsTensorConstant() { return nullptr; }
   virtual NullConstant* AsNullConstant() { return nullptr; }
 
   virtual const ScalarConstant* AsScalarConstant() const { return nullptr; }
@@ -86,6 +87,7 @@ class Constant {
   virtual const VectorConstant* AsVectorConstant() const { return nullptr; }
   virtual const MatrixConstant* AsMatrixConstant() const { return nullptr; }
   virtual const ArrayConstant* AsArrayConstant() const { return nullptr; }
+  virtual const TensorConstant* AsTensorConstant() const { return nullptr; }
   virtual const NullConstant* AsNullConstant() const { return nullptr; }
 
   // Returns the float representation of the constant. Must be a 32 bit
@@ -242,24 +244,11 @@ class FloatConstant : public ScalarConstant {
 
   // Returns the float value of |this|.  The type of |this| must be |Float| with
   // width of 32.
-  float GetFloatValue() const {
-    assert(type()->AsFloat()->width() == 32 &&
-           "Not a 32-bit floating point value.");
-    utils::FloatProxy<float> a(words()[0]);
-    return a.getAsFloat();
-  }
+  float GetFloatValue() const;
 
   // Returns the double value of |this|.  The type of |this| must be |Float|
   // with width of 64.
-  double GetDoubleValue() const {
-    assert(type()->AsFloat()->width() == 64 &&
-           "Not a 32-bit floating point value.");
-    uint64_t combined_words = words()[1];
-    combined_words = combined_words << 32;
-    combined_words |= words()[0];
-    utils::FloatProxy<double> a(combined_words);
-    return a.getAsFloat();
-  }
+  double GetDoubleValue() const;
 };
 
 // Bool type constant.
@@ -423,6 +412,28 @@ class ArrayConstant : public CompositeConstant {
   }
   std::unique_ptr<Constant> Copy() const override {
     return std::unique_ptr<Constant>(CopyArrayConstant().release());
+  }
+};
+
+// Tensor type constant.
+class TensorConstant : public CompositeConstant {
+ public:
+  TensorConstant(const TensorARM* ty) : CompositeConstant(ty) {}
+  TensorConstant(const TensorARM* ty,
+                 const std::vector<const Constant*>& components)
+      : CompositeConstant(ty, components) {}
+  TensorConstant(const TensorARM* ty, std::vector<const Constant*>&& components)
+      : CompositeConstant(ty, std::move(components)) {}
+
+  TensorConstant* AsTensorConstant() override { return this; }
+  const TensorConstant* AsTensorConstant() const override { return this; }
+
+  // Make a copy of this TensorConstant instance.
+  std::unique_ptr<TensorConstant> CopyTensorConstant() const {
+    return MakeUnique<TensorConstant>(type_->AsTensorARM(), components_);
+  }
+  std::unique_ptr<Constant> Copy() const override {
+    return std::unique_ptr<Constant>(CopyTensorConstant().release());
   }
 };
 

@@ -84,6 +84,34 @@ TEST_F(RedundancyEliminationTest, RemoveRedundantAdd) {
   SinglePassRunAndMatch<RedundancyEliminationPass>(text, false);
 }
 
+// Remove a redundant add with flipped arguments.
+TEST_F(RedundancyEliminationTest, RemoveRedundantAddFlipped) {
+  const std::string text = R"(
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %2 "main"
+               OpExecutionMode %2 OriginUpperLeft
+               OpSource GLSL 430
+          %3 = OpTypeVoid
+          %4 = OpTypeFunction %3
+          %5 = OpTypeFloat 32
+          %6 = OpTypePointer Function %5
+          %2 = OpFunction %3 None %4
+          %7 = OpLabel
+          %8 = OpVariable %6 Function
+          %9 = OpLoad %5 %8
+         %10 = OpFMul %5 %9 %9
+         %11 = OpFAdd %5 %9 %10
+; CHECK: OpFAdd
+; CHECK-NEXT: OpReturn
+         %12 = OpFAdd %5 %10 %9
+               OpReturn
+               OpFunctionEnd
+  )";
+  SinglePassRunAndMatch<RedundancyEliminationPass>(text, false);
+}
+
 // Remove a redundant add going through a multiple basic blocks.
 TEST_F(RedundancyEliminationTest, RemoveRedundantAddDiamond) {
   const std::string text = R"(
@@ -154,6 +182,83 @@ TEST_F(RedundancyEliminationTest, RemoveRedundantAddInSideNode) {
 
   )";
   SinglePassRunAndMatch<RedundancyEliminationPass>(text, false);
+}
+
+// Inherit dominating values in every sibling, keeping branch-local values
+// confined to that branch's descendants.
+TEST_F(RedundancyEliminationTest,
+       PreserveInheritedValuesAcrossSiblingSubtrees) {
+  const std::string text = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main" %input %output
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %input Location 0
+               OpDecorate %output Location 0
+       %void = OpTypeVoid
+       %bool = OpTypeBool
+      %float = OpTypeFloat 32
+         %fn = OpTypeFunction %void
+   %inputptr = OpTypePointer Input %float
+  %outputptr = OpTypePointer Output %float
+      %input = OpVariable %inputptr Input
+     %output = OpVariable %outputptr Output
+       %zero = OpConstant %float 0
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+      %value = OpLoad %float %input
+     %parent = OpFAdd %float %value %value
+; CHECK: [[parent:%\w+]] = OpFAdd
+       %cond = OpFOrdGreaterThan %bool %value %zero
+               OpSelectionMerge %merge None
+               OpBranchConditional %cond %left %right
+; CHECK: OpBranchConditional {{%\w+}} [[left:%\w+]] [[right:%\w+]]
+       %left = OpLabel
+; CHECK-NEXT: [[left]] = OpLabel
+   %left_mul = OpFMul %float %value %value
+; CHECK-NEXT: [[left_mul:%\w+]] = OpFMul
+               OpBranch %left_tail
+; CHECK-NEXT: OpBranch [[left_tail:%\w+]]
+  %left_tail = OpLabel
+; CHECK-NEXT: [[left_tail]] = OpLabel
+   %left_add = OpFAdd %float %value %value
+  %left_copy = OpFMul %float %value %value
+               OpStore %output %left_add
+; CHECK-NEXT: OpStore [[output:%\w+]] [[parent]]
+               OpStore %output %left_copy
+; CHECK-NEXT: OpStore [[output]] [[left_mul]]
+               OpBranch %merge
+; CHECK-NEXT: OpBranch [[merge:%\w+]]
+      %right = OpLabel
+; CHECK-NEXT: [[right]] = OpLabel
+  %right_mul = OpFMul %float %value %value
+; CHECK-NEXT: [[right_mul:%\w+]] = OpFMul
+               OpBranch %right_tail
+; CHECK-NEXT: OpBranch [[right_tail:%\w+]]
+ %right_tail = OpLabel
+; CHECK-NEXT: [[right_tail]] = OpLabel
+  %right_add = OpFAdd %float %value %value
+ %right_copy = OpFMul %float %value %value
+               OpStore %output %right_add
+; CHECK-NEXT: OpStore [[output]] [[parent]]
+               OpStore %output %right_copy
+; CHECK-NEXT: OpStore [[output]] [[right_mul]]
+               OpBranch %merge
+; CHECK-NEXT: OpBranch [[merge]]
+      %merge = OpLabel
+; CHECK-NEXT: [[merge]] = OpLabel
+  %merge_add = OpFAdd %float %value %value
+  %merge_mul = OpFMul %float %value %value
+; CHECK-NEXT: [[merge_mul:%\w+]] = OpFMul
+               OpStore %output %merge_add
+; CHECK-NEXT: OpStore [[output]] [[parent]]
+               OpStore %output %merge_mul
+; CHECK-NEXT: OpStore [[output]] [[merge_mul]]
+               OpReturn
+; CHECK-NEXT: OpReturn
+               OpFunctionEnd
+  )";
+  SinglePassRunAndMatch<RedundancyEliminationPass>(text, true);
 }
 
 // Remove a redundant add whose value is in the result of a phi node.
@@ -357,6 +462,93 @@ OpFunctionEnd
 )";
 
   SinglePassRunAndCheck<RedundancyEliminationPass>(text, text, false);
+}
+
+TEST_F(RedundancyEliminationTest, PreserveLoadYieldingImage) {
+  // This is more strict than needed.
+  // This is sufficient to ensure that the load of an image
+  // occurs in the same basic block as its use.
+  const std::string text = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main"
+               OpExecutionMode %main OriginLowerLeft
+               OpName %main "main"
+               OpName %load_ty "load_ty"
+               OpDecorate %var DescriptorSet 0
+               OpDecorate %var Binding 0
+       %void = OpTypeVoid
+          %6 = OpTypeFunction %void
+      %float = OpTypeFloat 32
+    %load_ty = OpTypeImage %float 2D 0 0 0 2 Rgba32f
+%ptr_load_ty = OpTypePointer UniformConstant %load_ty
+        %var = OpVariable %ptr_load_ty UniformConstant
+       %main = OpFunction %void None %6
+       ; CHECK: OpLoad %load_ty
+       ; CHECK: OpLoad %load_ty
+         %15 = OpLabel
+         %16 = OpLoad %load_ty %var
+         %17 = OpLoad %load_ty %var
+               OpReturn
+               OpFunctionEnd
+  )";
+  SinglePassRunAndMatch<RedundancyEliminationPass>(text, false);
+}
+
+TEST_F(RedundancyEliminationTest, PreserveLoadYieldingSampler) {
+  const std::string text = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main"
+               OpExecutionMode %main OriginLowerLeft
+               OpName %main "main"
+               OpName %load_ty "load_ty"
+               OpDecorate %var DescriptorSet 0
+               OpDecorate %var Binding 0
+       %void = OpTypeVoid
+          %6 = OpTypeFunction %void
+    %load_ty = OpTypeSampler
+%ptr_load_ty = OpTypePointer UniformConstant %load_ty
+        %var = OpVariable %ptr_load_ty UniformConstant
+       %main = OpFunction %void None %6
+       ; CHECK: OpLoad %load_ty
+       ; CHECK: OpLoad %load_ty
+         %15 = OpLabel
+         %16 = OpLoad %load_ty %var
+         %17 = OpLoad %load_ty %var
+               OpReturn
+               OpFunctionEnd
+  )";
+  SinglePassRunAndMatch<RedundancyEliminationPass>(text, false);
+}
+
+TEST_F(RedundancyEliminationTest, PreserveLoadYieldingSampledImage) {
+  const std::string text = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main"
+               OpExecutionMode %main OriginLowerLeft
+               OpName %main "main"
+               OpName %load_ty "load_ty"
+               OpDecorate %var DescriptorSet 0
+               OpDecorate %var Binding 0
+       %void = OpTypeVoid
+          %6 = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %i_ty = OpTypeImage %float 2D 0 0 0 2 Rgba32f
+    %load_ty = OpTypeSampledImage %i_ty
+%ptr_load_ty = OpTypePointer UniformConstant %load_ty
+        %var = OpVariable %ptr_load_ty UniformConstant
+       %main = OpFunction %void None %6
+       ; CHECK: OpLoad %load_ty
+       ; CHECK: OpLoad %load_ty
+         %15 = OpLabel
+         %16 = OpLoad %load_ty %var
+         %17 = OpLoad %load_ty %var
+               OpReturn
+               OpFunctionEnd
+  )";
+  SinglePassRunAndMatch<RedundancyEliminationPass>(text, false);
 }
 
 }  // namespace

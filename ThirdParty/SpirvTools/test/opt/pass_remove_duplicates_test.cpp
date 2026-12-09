@@ -639,6 +639,174 @@ OpFunctionEnd
   EXPECT_EQ(GetErrorMessage(), "");
 }
 
+TEST_F(RemoveDuplicatesTest, DuplicateExtensions) {
+  const std::string spirv = R"(
+OpExtension "SPV_INTEL_function_variants"
+OpExtension "SPV_INTEL_function_variants"
+)";
+  const std::string after = R"(OpExtension "SPV_INTEL_function_variants"
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, DuplicateConditionalExtensions) {
+  const std::string spirv = R"(
+OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+)";
+  const std::string after =
+      R"(OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, MixedConditionalExtensions) {
+  const std::string spirv = R"(
+OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_inline_assembly"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_inline_assembly"
+OpExtension "SPV_INTEL_function_variants"
+)";
+  const std::string after =
+      R"(OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_inline_assembly"
+OpExtension "SPV_INTEL_function_variants"
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, MixedConditionalExtensionsReordered) {
+  const std::string spirv = R"(
+OpConditionalExtensionINTEL %2 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_inline_assembly"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_inline_assembly"
+OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+OpExtension "SPV_INTEL_function_variants"
+%3 = OpTypeBool
+%1 = OpSpecConstantTrue %3
+%2 = OpSpecConstantFalse %3
+)";
+  const std::string after =
+      R"(OpConditionalExtensionINTEL %1 "SPV_INTEL_function_variants"
+OpConditionalExtensionINTEL %1 "SPV_INTEL_inline_assembly"
+OpConditionalExtensionINTEL %2 "SPV_INTEL_function_variants"
+OpExtension "SPV_INTEL_function_variants"
+%3 = OpTypeBool
+%2 = OpSpecConstantTrue %3
+%1 = OpSpecConstantFalse %3
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, DuplicateConditionalCapabilities) {
+  const std::string spirv = R"(
+OpConditionalCapabilityINTEL %1 Kernel
+OpConditionalCapabilityINTEL %1 Kernel
+)";
+  const std::string after = R"(OpConditionalCapabilityINTEL %1 Kernel
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, MixedConditionalCapabilities) {
+  const std::string spirv = R"(
+OpConditionalCapabilityINTEL %1 Kernel
+OpConditionalCapabilityINTEL %2 Kernel
+OpConditionalCapabilityINTEL %2 Linkage
+OpConditionalCapabilityINTEL %2 Linkage
+OpCapability Kernel
+)";
+  const std::string after =
+      R"(OpConditionalCapabilityINTEL %1 Kernel
+OpConditionalCapabilityINTEL %2 Kernel
+OpConditionalCapabilityINTEL %2 Linkage
+OpCapability Kernel
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, MixedConditionalCapabilitiesReordered) {
+  const std::string spirv = R"(
+OpConditionalCapabilityINTEL %2 Kernel
+OpConditionalCapabilityINTEL %2 Linkage
+OpConditionalCapabilityINTEL %2 Linkage
+OpConditionalCapabilityINTEL %1 Kernel
+OpCapability Kernel
+%3 = OpTypeBool
+%1 = OpSpecConstantTrue %3
+%2 = OpSpecConstantFalse %3
+)";
+  const std::string after =
+      R"(OpConditionalCapabilityINTEL %1 Kernel
+OpConditionalCapabilityINTEL %1 Linkage
+OpConditionalCapabilityINTEL %2 Kernel
+OpCapability Kernel
+%3 = OpTypeBool
+%2 = OpSpecConstantTrue %3
+%1 = OpSpecConstantFalse %3
+)";
+
+  EXPECT_EQ(RunPass(spirv), after);
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, SameTypeDifferentMemberDecorateIdEXT) {
+  const std::string spirv = R"(
+OpCapability Shader
+OpCapability Linkage
+OpCapability DescriptorHeapEXT
+OpExtension "SPV_EXT_descriptor_heap"
+OpMemoryModel Logical GLSL450
+OpMemberDecorateIdEXT %1 0 OffsetIdEXT %2
+OpMemberDecorateIdEXT %3 0 OffsetIdEXT %4
+%5 = OpTypeInt 32 0
+%2 = OpSpecConstant %5 0
+%4 = OpSpecConstant %5 16
+%1 = OpTypeStruct %5
+%3 = OpTypeStruct %5
+)";
+
+  const std::string result = RunPass(spirv);
+  EXPECT_NE(result.find("%1 = OpTypeStruct %5"), std::string::npos) << result;
+  EXPECT_NE(result.find("%3 = OpTypeStruct %5"), std::string::npos) << result;
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
+TEST_F(RemoveDuplicatesTest, SameTypeAndMemberDecorateIdEXT) {
+  const std::string spirv = R"(
+OpCapability Shader
+OpCapability Linkage
+OpCapability DescriptorHeapEXT
+OpExtension "SPV_EXT_descriptor_heap"
+OpMemoryModel Logical GLSL450
+OpMemberDecorateIdEXT %1 0 OffsetIdEXT %2
+OpMemberDecorateIdEXT %3 0 OffsetIdEXT %2
+%4 = OpTypeInt 32 0
+%2 = OpSpecConstant %4 0
+%1 = OpTypeStruct %4
+%3 = OpTypeStruct %4
+)";
+
+  const std::string result = RunPass(spirv);
+  EXPECT_NE(result.find("%1 = OpTypeStruct %4"), std::string::npos) << result;
+  EXPECT_EQ(result.find("%3 = OpTypeStruct %4"), std::string::npos) << result;
+  EXPECT_EQ(GetErrorMessage(), "");
+}
+
 }  // namespace
 }  // namespace opt
 }  // namespace spvtools

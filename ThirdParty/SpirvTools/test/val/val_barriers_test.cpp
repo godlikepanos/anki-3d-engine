@@ -45,6 +45,11 @@ OpCapability Shader
   } else if (execution_model == "Geometry") {
     ss << "OpExecutionMode %main InputPoints\n";
     ss << "OpExecutionMode %main OutputPoints\n";
+  } else if (execution_model == "MeshEXT") {
+    ss << "OpExecutionMode %main OutputPoints\n";
+    ss << "OpExecutionMode %main OutputPrimitivesEXT 124\n";
+    ss << "OpExecutionMode %main OutputVertices 5\n";
+    ss << "OpExecutionMode %main LocalSize 1 1 1\n";
   } else if (execution_model == "GLCompute") {
     ss << "OpExecutionMode %main LocalSize 1 1 1\n";
   }
@@ -89,6 +94,11 @@ OpCapability Shader
 %workgroup_memory = OpConstant %u32 256
 %image_memory = OpConstant %u32 2048
 %uniform_image_memory = OpConstant %u32 2112
+%acquire_uniform_memory = OpConstant %u32 66
+%acquire_workgroup_memory = OpConstant %u32 258
+%release_uniform_memory = OpConstant %u32 68
+%release_workgroup_memory = OpConstant %u32 260
+%release_workgroup_memory_volatile = OpConstant %u32 33028
 
 %main = OpFunction %void None %func
 %main_entry = OpLabel
@@ -469,7 +479,7 @@ OpControlBarrier %workgroup %invocation %none
 
 TEST_F(ValidateBarriers, OpControlBarrierVulkanInvocationFailure) {
   const std::string body = R"(
-OpControlBarrier %workgroup %invocation %acquire
+OpControlBarrier %workgroup %invocation %acquire_uniform_workgroup
 )";
 
   CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
@@ -478,8 +488,9 @@ OpControlBarrier %workgroup %invocation %acquire
               AnyVUID("VUID-StandaloneSpirv-None-04641"));
   EXPECT_THAT(
       getDiagnosticString(),
-      HasSubstr("ControlBarrier: Vulkan specification requires Memory "
-                "Semantics to be None if used with Invocation Memory Scope"));
+      HasSubstr(
+          "ControlBarrier: Vulkan specification requires Memory "
+          "Semantics to be Relaxed if used with Invocation Memory Scope"));
 }
 
 TEST_F(ValidateBarriers, OpControlBarrierAcquireAndRelease) {
@@ -490,58 +501,8 @@ OpControlBarrier %device %device %acquire_and_release_uniform
   CompileSuccessfully(GenerateShaderCode(body));
   ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
   EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("ControlBarrier: Memory Semantics can have at most one "
-                        "of the following bits set: Acquire, Release, "
-                        "AcquireRelease or SequentiallyConsistent"));
-}
-
-TEST_F(ValidateBarriers, OpControlBarrierVulkanSubgroupStorageClass) {
-  const std::string body = R"(
-OpControlBarrier %workgroup %device %acquire_release_subgroup
-)";
-
-  CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
-  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_0));
-  EXPECT_THAT(getDiagnosticString(),
-              AnyVUID("VUID-StandaloneSpirv-OpControlBarrier-04650"));
-  EXPECT_THAT(
-      getDiagnosticString(),
-      HasSubstr(
-          "ControlBarrier: expected Memory Semantics to include a "
-          "Vulkan-supported storage class if Memory Semantics is not None"));
-}
-
-TEST_F(ValidateBarriers, OpControlBarrierVulkanAcquireRelease) {
-  const std::string body = R"(
-OpControlBarrier %workgroup %device %acquire_release
-)";
-
-  CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
-  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_0));
-  EXPECT_THAT(getDiagnosticString(),
-              AnyVUID("VUID-StandaloneSpirv-OpControlBarrier-04650"));
-  EXPECT_THAT(
-      getDiagnosticString(),
-      HasSubstr(
-          "ControlBarrier: expected Memory Semantics to include a "
-          "Vulkan-supported storage class if Memory Semantics is not None"));
-}
-
-TEST_F(ValidateBarriers, OpControlBarrierVulkanWorkgroupMemory) {
-  const std::string body = R"(
-OpControlBarrier %workgroup %workgroup %workgroup_memory
-)";
-
-  CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
-  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_0));
-  EXPECT_THAT(getDiagnosticString(),
-              AnyVUID("VUID-StandaloneSpirv-OpControlBarrier-10609"));
-  EXPECT_THAT(
-      getDiagnosticString(),
-      HasSubstr(
-          "ControlBarrier: Vulkan specification requires non-zero "
-          "Memory Semantics to have one of the following bits set: Acquire, "
-          "Release, AcquireRelease or SequentiallyConsistent"));
+              HasSubstr("ControlBarrier: Memory Semantics must have at most "
+                        "one non-relaxed memory order bit set"));
 }
 
 TEST_F(ValidateBarriers, OpControlBarrierSubgroupExecutionFragment1p1) {
@@ -832,53 +793,8 @@ OpMemoryBarrier %device %acquire_and_release_uniform
   CompileSuccessfully(GenerateShaderCode(body));
   ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
   EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("MemoryBarrier: Memory Semantics can have at most one "
-                        "of the following bits set: Acquire, Release, "
-                        "AcquireRelease or SequentiallyConsistent"));
-}
-
-TEST_F(ValidateBarriers, OpMemoryBarrierVulkanMemorySemanticsNone) {
-  const std::string body = R"(
-OpMemoryBarrier %device %none
-)";
-
-  CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
-  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_0));
-  EXPECT_THAT(getDiagnosticString(),
-              AnyVUID("VUID-StandaloneSpirv-OpMemoryBarrier-04732"));
-  EXPECT_THAT(
-      getDiagnosticString(),
-      HasSubstr("MemoryBarrier: Vulkan specification requires Memory Semantics "
-                "to have one of the following bits set: Acquire, Release, "
-                "AcquireRelease or SequentiallyConsistent"));
-}
-
-TEST_F(ValidateBarriers, OpMemoryBarrierVulkanMemorySemanticsAcquire) {
-  const std::string body = R"(
-OpMemoryBarrier %device %acquire
-)";
-
-  CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
-  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_0));
-  EXPECT_THAT(getDiagnosticString(),
-              AnyVUID("VUID-StandaloneSpirv-OpMemoryBarrier-04733"));
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("MemoryBarrier: expected Memory Semantics to include a "
-                        "Vulkan-supported storage class"));
-}
-
-TEST_F(ValidateBarriers, OpMemoryBarrierVulkanSubgroupStorageClass) {
-  const std::string body = R"(
-OpMemoryBarrier %device %acquire_release_subgroup
-)";
-
-  CompileSuccessfully(GenerateShaderCode(body), SPV_ENV_VULKAN_1_0);
-  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_0));
-  EXPECT_THAT(getDiagnosticString(),
-              AnyVUID("VUID-StandaloneSpirv-OpMemoryBarrier-04733"));
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("MemoryBarrier: expected Memory Semantics to include a "
-                        "Vulkan-supported storage class"));
+              HasSubstr("MemoryBarrier: Memory Semantics must have at most one "
+                        "non-relaxed memory order bit set"));
 }
 
 TEST_F(ValidateBarriers, OpNamedBarrierInitializeSuccess) {
@@ -991,9 +907,8 @@ OpMemoryNamedBarrier %barrier %workgroup %acquire_and_release
   ASSERT_EQ(SPV_ERROR_INVALID_DATA,
             ValidateInstructions(SPV_ENV_UNIVERSAL_1_1));
   EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("MemoryNamedBarrier: Memory Semantics can have at most "
-                        "one of the following bits set: Acquire, Release, "
-                        "AcquireRelease or SequentiallyConsistent"));
+              HasSubstr("MemoryNamedBarrier: Memory Semantics must have "
+                        "at most one non-relaxed memory order bit set"));
 }
 
 TEST_F(ValidateBarriers, TypeAsMemoryScope) {
@@ -1005,64 +920,6 @@ OpMemoryBarrier %u32 %u32_0
   EXPECT_EQ(SPV_ERROR_INVALID_ID, ValidateInstructions(SPV_ENV_UNIVERSAL_1_1));
   EXPECT_THAT(getDiagnosticString(), HasSubstr("Operand '5[%uint]' cannot be a "
                                                "type"));
-}
-
-TEST_F(ValidateBarriers,
-       OpControlBarrierVulkanMemoryModelBanSequentiallyConsistent) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-OpEntryPoint Fragment %1 "func"
-OpExecutionMode %1 OriginUpperLeft
-%2 = OpTypeVoid
-%3 = OpTypeInt 32 0
-%4 = OpConstant %3 16
-%5 = OpTypeFunction %2
-%6 = OpConstant %3 5
-%1 = OpFunction %2 None %5
-%7 = OpLabel
-OpControlBarrier %6 %6 %4
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
-            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("SequentiallyConsistent memory semantics cannot be "
-                        "used with the VulkanKHR memory model."));
-}
-
-TEST_F(ValidateBarriers,
-       OpMemoryBarrierVulkanMemoryModelBanSequentiallyConsistent) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-OpEntryPoint Fragment %1 "func"
-OpExecutionMode %1 OriginUpperLeft
-%2 = OpTypeVoid
-%3 = OpTypeInt 32 0
-%4 = OpConstant %3 16
-%5 = OpTypeFunction %2
-%6 = OpConstant %3 5
-%1 = OpFunction %2 None %5
-%7 = OpLabel
-OpMemoryBarrier %6 %4
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
-            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("SequentiallyConsistent memory semantics cannot be "
-                        "used with the VulkanKHR memory model."));
 }
 
 TEST_F(ValidateBarriers, OutputMemoryKHRRequireVulkanMemoryModelKHR) {
@@ -1138,120 +995,6 @@ OpFunctionEnd
   EXPECT_THAT(getDiagnosticString(),
               HasSubstr("ControlBarrier: Memory Semantics MakeVisibleKHR "
                         "requires capability VulkanMemoryModelKHR"));
-}
-
-TEST_F(ValidateBarriers, MakeAvailableKHRRequiresReleaseSemantics) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-OpEntryPoint Fragment %func "func"
-OpExecutionMode %func OriginUpperLeft
-%void = OpTypeVoid
-%int = OpTypeInt 32 0
-%workgroup = OpConstant %int 2
-%semantics = OpConstant %int 8448
-%functy = OpTypeFunction %void
-%func = OpFunction %void None %functy
-%1 = OpLabel
-OpControlBarrier %workgroup %workgroup %semantics
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
-            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-  EXPECT_THAT(
-      getDiagnosticString(),
-      HasSubstr("ControlBarrier: MakeAvailableKHR Memory Semantics also "
-                "requires either Release or AcquireRelease Memory Semantics"));
-}
-
-TEST_F(ValidateBarriers, MakeVisibleKHRRequiresAcquireSemantics) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-OpEntryPoint Fragment %func "func"
-OpExecutionMode %func OriginUpperLeft
-%void = OpTypeVoid
-%int = OpTypeInt 32 0
-%workgroup = OpConstant %int 2
-%semantics = OpConstant %int 16640
-%functy = OpTypeFunction %void
-%func = OpFunction %void None %functy
-%1 = OpLabel
-OpControlBarrier %workgroup %workgroup %semantics
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
-            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-  EXPECT_THAT(
-      getDiagnosticString(),
-      HasSubstr("ControlBarrier: MakeVisibleKHR Memory Semantics also requires "
-                "either Acquire or AcquireRelease Memory Semantics"));
-}
-
-TEST_F(ValidateBarriers, MakeAvailableKHRRequiresStorageSemantics) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-OpEntryPoint Fragment %func "func"
-OpExecutionMode %func OriginUpperLeft
-%void = OpTypeVoid
-%int = OpTypeInt 32 0
-%workgroup = OpConstant %int 2
-%semantics = OpConstant %int 8196
-%functy = OpTypeFunction %void
-%func = OpFunction %void None %functy
-%1 = OpLabel
-OpMemoryBarrier %workgroup %semantics
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
-            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("MemoryBarrier: expected Memory Semantics to include a "
-                        "storage class"));
-}
-
-TEST_F(ValidateBarriers, MakeVisibleKHRRequiresStorageSemantics) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-OpEntryPoint Fragment %func "func"
-OpExecutionMode %func OriginUpperLeft
-%void = OpTypeVoid
-%int = OpTypeInt 32 0
-%workgroup = OpConstant %int 2
-%semantics = OpConstant %int 16386
-%functy = OpTypeFunction %void
-%func = OpFunction %void None %functy
-%1 = OpLabel
-OpMemoryBarrier %workgroup %semantics
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
-            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("MemoryBarrier: expected Memory Semantics to include a "
-                        "storage class"));
 }
 
 TEST_F(ValidateBarriers, SemanticsSpecConstantShader) {
@@ -1365,7 +1108,7 @@ OpExecutionMode %func OriginUpperLeft
 %void = OpTypeVoid
 %int = OpTypeInt 32 0
 %device = OpConstant %int 1
-%semantics = OpConstant %int 0
+%semantics = OpConstant %int 72
 %functy = OpTypeFunction %void
 %func = OpFunction %void None %functy
 %1 = OpLabel
@@ -1395,7 +1138,7 @@ OpExecutionMode %func OriginUpperLeft
 %void = OpTypeVoid
 %int = OpTypeInt 32 0
 %device = OpConstant %int 1
-%semantics = OpConstant %int 0
+%semantics = OpConstant %int 72
 %functy = OpTypeFunction %void
 %func = OpFunction %void None %functy
 %1 = OpLabel
@@ -1406,60 +1149,6 @@ OpFunctionEnd
 
   CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
   EXPECT_EQ(SPV_SUCCESS, ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
-}
-
-TEST_F(ValidateBarriers, VolatileMemoryBarrier) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpCapability VulkanMemoryModelDeviceScopeKHR
-OpCapability Linkage
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-%void = OpTypeVoid
-%int = OpTypeInt 32 0
-%device = OpConstant %int 1
-%semantics = OpConstant %int 32768
-%functy = OpTypeFunction %void
-%func = OpFunction %void None %functy
-%1 = OpLabel
-OpMemoryBarrier %device %semantics
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("Memory Semantics Volatile can only be used with "
-                        "atomic instructions"));
-}
-
-TEST_F(ValidateBarriers, VolatileControlBarrier) {
-  const std::string text = R"(
-OpCapability Shader
-OpCapability VulkanMemoryModelKHR
-OpCapability VulkanMemoryModelDeviceScopeKHR
-OpCapability Linkage
-OpExtension "SPV_KHR_vulkan_memory_model"
-OpMemoryModel Logical VulkanKHR
-%void = OpTypeVoid
-%int = OpTypeInt 32 0
-%device = OpConstant %int 1
-%semantics = OpConstant %int 32768
-%functy = OpTypeFunction %void
-%func = OpFunction %void None %functy
-%1 = OpLabel
-OpControlBarrier %device %device %semantics
-OpReturn
-OpFunctionEnd
-)";
-
-  CompileSuccessfully(text);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
-  EXPECT_THAT(getDiagnosticString(),
-              HasSubstr("Memory Semantics Volatile can only be used with "
-                        "atomic instructions"));
 }
 
 TEST_F(ValidateBarriers, CooperativeMatrixSpecConstantVolatile) {
@@ -1484,8 +1173,8 @@ OpReturn
 OpFunctionEnd
 )";
 
-  CompileSuccessfully(text);
-  EXPECT_EQ(SPV_SUCCESS, ValidateInstructions());
+  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
+  EXPECT_EQ(SPV_SUCCESS, ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
 }
 
 TEST_F(ValidateBarriers, CooperativeMatrixNonConstantSemantics) {
@@ -1510,8 +1199,9 @@ OpReturn
 OpFunctionEnd
 )";
 
-  CompileSuccessfully(text);
-  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
+  CompileSuccessfully(text, SPV_ENV_UNIVERSAL_1_3);
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA,
+            ValidateInstructions(SPV_ENV_UNIVERSAL_1_3));
   EXPECT_THAT(getDiagnosticString(),
               HasSubstr("Memory Semantics must be a constant instruction when "
                         "CooperativeMatrixNV capability is present"));
@@ -1592,6 +1282,209 @@ TEST_F(ValidateBarriers, OpControlBarrierShaderCallRayGenFailure) {
   EXPECT_THAT(getDiagnosticString(),
               HasSubstr("in Vulkan environment Execution Scope is limited to "
                         "Workgroup and Subgroup"));
+}
+
+TEST_F(ValidateBarriers, OpControlBarrierArriveWaitGLComputeSuccess) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %workgroup %workgroup %release_workgroup_memory
+OpControlBarrierWaitEXT %workgroup %workgroup %acquire_workgroup_memory
+)";
+
+  CompileSuccessfully(GenerateShaderCodeImpl(body,
+                                             // capabilities_and_extensions
+                                             R"(
+                                               OpCapability VulkanMemoryModelKHR
+                                               OpCapability SplitBarrierEXT
+                                               OpExtension "SPV_KHR_vulkan_memory_model"
+                                               OpExtension "SPV_EXT_split_barrier"
+                                             )",
+                                             // definitions
+                                             "",
+                                             // execution_model
+                                             "GLCompute",
+                                             // memory_model
+                                             "OpMemoryModel Logical VulkanKHR"),
+                      SPV_ENV_VULKAN_1_1);
+  ASSERT_EQ(SPV_SUCCESS, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+}
+
+TEST_F(ValidateBarriers, OpControlBarrierArriveWaitInvalidVolatile) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %workgroup %workgroup %release_workgroup_memory_volatile
+OpControlBarrierWaitEXT %workgroup %workgroup %acquire_workgroup_memory
+)";
+
+  CompileSuccessfully(GenerateShaderCodeImpl(body,
+                                             // capabilities_and_extensions
+                                             R"(
+                                               OpCapability VulkanMemoryModelKHR
+                                               OpCapability SplitBarrierEXT
+                                               OpExtension "SPV_KHR_vulkan_memory_model"
+                                               OpExtension "SPV_EXT_split_barrier"
+                                             )",
+                                             // definitions
+                                             "",
+                                             // execution_model
+                                             "GLCompute",
+                                             // memory_model
+                                             "OpMemoryModel Logical VulkanKHR"),
+                      SPV_ENV_VULKAN_1_1);
+
+  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-StandaloneSpirv-MemorySemantics-13551"));
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("Memory Semantics with Volatile bit set must not be used with "
+                "barrier instructions"));
+}
+
+TEST_F(ValidateBarriers, SplitBarrierInvalidExecutionModel) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %workgroup %workgroup %release_workgroup_memory
+OpControlBarrierWaitEXT %workgroup %workgroup %acquire_workgroup_memory
+)";
+
+  CompileSuccessfully(GenerateShaderCode(body,
+                                         // capabilities_and_extensions
+                                         R"(
+                                           OpCapability MeshShadingEXT
+                                           OpCapability SplitBarrierEXT
+                                           OpExtension "SPV_EXT_mesh_shader"
+                                           OpExtension "SPV_EXT_split_barrier"
+                                         )",
+                                         // execution_model
+                                         "MeshEXT"),
+                      SPV_ENV_VULKAN_1_4);
+
+  ASSERT_EQ(SPV_ERROR_INVALID_ID, ValidateInstructions(SPV_ENV_VULKAN_1_4));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-StandaloneSpirv-SplitBarrierEXT-13552"));
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("The SplitBarrierEXT capability must not be enabled in "
+                        "any stage other than GLCompute or Kernel."));
+}
+
+TEST_F(ValidateBarriers, OpControlBarrierArriveExecutionScope) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %device %workgroup %release_workgroup_memory
+OpControlBarrierWaitEXT %workgroup %workgroup %acquire_workgroup_memory
+)";
+
+  CompileSuccessfully(GenerateShaderCodeImpl(body,
+                                             // capabilities_and_extensions
+                                             R"(
+                                               OpCapability VulkanMemoryModelKHR
+                                               OpCapability SplitBarrierEXT
+                                               OpExtension "SPV_KHR_vulkan_memory_model"
+                                               OpExtension "SPV_EXT_split_barrier"
+                                             )",
+                                             // definitions
+                                             "",
+                                             // execution_model
+                                             "GLCompute",
+                                             // memory_model
+                                             "OpMemoryModel Logical VulkanKHR"),
+                      SPV_ENV_VULKAN_1_1);
+
+  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-StandaloneSpirv-OpControlBarrierArriveEXT-13553"));
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("The execution Scope for OpControlBarrierArriveEXT and "
+                "OpControlBarrierWaitEXT must be Workgroup or Subgroup"));
+}
+
+TEST_F(ValidateBarriers, OpControlBarrierWaitExecutionScope) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %workgroup %workgroup %release_workgroup_memory
+OpControlBarrierWaitEXT %invocation %workgroup %acquire_workgroup_memory
+)";
+
+  CompileSuccessfully(GenerateShaderCodeImpl(body,
+                                             // capabilities_and_extensions
+                                             R"(
+                                               OpCapability VulkanMemoryModelKHR
+                                               OpCapability SplitBarrierEXT
+                                               OpExtension "SPV_KHR_vulkan_memory_model"
+                                               OpExtension "SPV_EXT_split_barrier"
+                                             )",
+                                             // definitions
+                                             "",
+                                             // execution_model
+                                             "GLCompute",
+                                             // memory_model
+                                             "OpMemoryModel Logical VulkanKHR"),
+                      SPV_ENV_VULKAN_1_1);
+
+  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-StandaloneSpirv-OpControlBarrierArriveEXT-13553"));
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("The execution Scope for OpControlBarrierArriveEXT and "
+                "OpControlBarrierWaitEXT must be Workgroup or Subgroup"));
+}
+
+TEST_F(ValidateBarriers, OpControlBarrierArriveInvalidMemorySemantics) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %workgroup %workgroup %acquire_release_workgroup
+OpControlBarrierWaitEXT %workgroup %workgroup %acquire_workgroup_memory
+)";
+
+  CompileSuccessfully(GenerateShaderCodeImpl(body,
+                                             // capabilities_and_extensions
+                                             R"(
+                                               OpCapability VulkanMemoryModelKHR
+                                               OpCapability SplitBarrierEXT
+                                               OpExtension "SPV_KHR_vulkan_memory_model"
+                                               OpExtension "SPV_EXT_split_barrier"
+                                             )",
+                                             // definitions
+                                             "",
+                                             // execution_model
+                                             "GLCompute",
+                                             // memory_model
+                                             "OpMemoryModel Logical VulkanKHR"),
+                      SPV_ENV_VULKAN_1_1);
+  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-StandaloneSpirv-MemorySemantics-13556"));
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("Memory Semantics must not have any non-relaxed memory order "
+                "set other than Release"));
+}
+
+TEST_F(ValidateBarriers, OpControlBarrierWaitInvalidMemorySemantics) {
+  const std::string body = R"(
+OpControlBarrierArriveEXT %workgroup %workgroup %release_workgroup_memory
+OpControlBarrierWaitEXT %workgroup %workgroup %acquire_release_workgroup
+)";
+
+  CompileSuccessfully(GenerateShaderCodeImpl(body,
+                                             // capabilities_and_extensions
+                                             R"(
+                                               OpCapability VulkanMemoryModelKHR
+                                               OpCapability SplitBarrierEXT
+                                               OpExtension "SPV_KHR_vulkan_memory_model"
+                                               OpExtension "SPV_EXT_split_barrier"
+                                             )",
+                                             // definitions
+                                             "",
+                                             // execution_model
+                                             "GLCompute",
+                                             // memory_model
+                                             "OpMemoryModel Logical VulkanKHR"),
+                      SPV_ENV_VULKAN_1_1);
+  ASSERT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-StandaloneSpirv-MemorySemantics-13557"));
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("Memory Semantics must not have any non-relaxed memory order "
+                "set other than Acquire"));
 }
 
 }  // namespace

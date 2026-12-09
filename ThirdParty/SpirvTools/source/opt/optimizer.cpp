@@ -149,7 +149,9 @@ Optimizer& Optimizer::RegisterLegalizationPasses(bool preserve_interface) {
           .RegisterPass(CreateLocalSingleStoreElimPass())
           .RegisterPass(CreateAggressiveDCEPass(preserve_interface))
           .RegisterPass(CreateLocalMultiStoreElimPass())
+          .RegisterPass(CreateCombineAccessChainsPass())
           .RegisterPass(CreateAggressiveDCEPass(preserve_interface))
+          .RegisterPass(CreateLegalizeMultidimArrayPass())
           // Propagate constants to get as many constant conditions on branches
           // as possible.
           .RegisterPass(CreateCCPPass())
@@ -399,6 +401,8 @@ bool Optimizer::RegisterPassFromFlag(const std::string& flag,
     RegisterPass(CreateFoldSpecConstantOpAndCompositePass());
   } else if (pass_name == "loop-unswitch") {
     RegisterPass(CreateLoopUnswitchPass());
+  } else if (pass_name == "legalize-multidim-array") {
+    RegisterPass(CreateLegalizeMultidimArrayPass());
   } else if (pass_name == "scalar-replacement") {
     if (pass_args.size() == 0) {
       RegisterPass(CreateScalarReplacementPass(0));
@@ -461,6 +465,8 @@ bool Optimizer::RegisterPassFromFlag(const std::string& flag,
     RegisterPass(CreateReplaceInvalidOpcodePass());
   } else if (pass_name == "convert-relaxed-to-half") {
     RegisterPass(CreateConvertRelaxedToHalfPass());
+  } else if (pass_name == "convert-to-untyped") {
+    RegisterPass(CreateConvertToUntypedPass());
   } else if (pass_name == "relax-float-ops") {
     RegisterPass(CreateRelaxFloatOpsPass());
   } else if (pass_name == "simplify-instructions") {
@@ -565,6 +571,31 @@ bool Optimizer::RegisterPassFromFlag(const std::string& flag,
              pass_args.c_str());
       return false;
     }
+  } else if (pass_name == "convert-ubo-to-push-constant") {
+    if (pass_args.empty()) {
+      Error(
+          consumer(), nullptr, {},
+          "--convert-ubo-to-push-constant requires a variable or block name.");
+      return false;
+    }
+    RegisterPass(CreateConvertUBOToPushConstantPass(pass_args));
+  } else if (pass_name == "convert-ubo-to-push-constant-by-binding") {
+    uint32_t descriptor_set = 0, binding = 0;
+    const char* start = pass_args.data();
+    const char* end = start + pass_args.size();
+    auto result = std::from_chars(start, end, descriptor_set);
+    if (result.ec != std::errc() || result.ptr == end || *result.ptr != ':') {
+      Error(consumer(), nullptr, {},
+            "--convert-ubo-to-push-constant-by-binding requires set:binding.");
+      return false;
+    }
+    result = std::from_chars(result.ptr + 1, end, binding);
+    if (result.ec != std::errc() || result.ptr != end) {
+      Error(consumer(), nullptr, {},
+            "--convert-ubo-to-push-constant-by-binding requires set:binding.");
+      return false;
+    }
+    RegisterPass(CreateConvertUBOToPushConstantPass(descriptor_set, binding));
   } else if (pass_name == "struct-packing") {
     if (pass_args.size() == 0) {
       Error(consumer(), nullptr, {},
@@ -635,12 +666,16 @@ bool Optimizer::RegisterPassFromFlag(const std::string& flag,
              pass_args.c_str());
       return false;
     }
+  } else if (pass_name == "nonwritable-propagation") {
+    RegisterPass(CreateNonWritablePropagationPass());
   } else if (pass_name == "trim-capabilities") {
     RegisterPass(CreateTrimCapabilitiesPass());
   } else if (pass_name == "split-combined-image-sampler") {
     RegisterPass(CreateSplitCombinedImageSamplerPass());
   } else if (pass_name == "resolve-binding-conflicts") {
     RegisterPass(CreateResolveBindingConflictsPass());
+  } else if (pass_name == "canonicalize-ids") {
+    RegisterPass(CreateCanonicalizeIdsPass());
   } else {
     Errorf(consumer(), nullptr, {},
            "Unknown flag '--%s'. Use --help for a list of valid flags",
@@ -713,7 +748,8 @@ bool Optimizer::Run(const uint32_t* original_binary,
       !context->module()->ContainsDebugInfo()) {
     std::vector<uint32_t> optimized_binary_with_nop;
     context->module()->ToBinary(&optimized_binary_with_nop,
-                                /* skip_nop = */ false);
+                                /* skip_nop = */ false,
+                                /* filter_duplicate_decorations = */ false);
     assert(optimized_binary_with_nop.size() == original_binary_size &&
            "Binary size unexpectedly changed despite the optimizer saying "
            "there was no change");
@@ -959,6 +995,11 @@ Optimizer::PassToken CreateLoopUnswitchPass() {
       MakeUnique<opt::LoopUnswitchPass>());
 }
 
+Optimizer::PassToken CreateLegalizeMultidimArrayPass() {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::LegalizeMultidimArrayPass>());
+}
+
 Optimizer::PassToken CreateRedundancyEliminationPass() {
   return MakeUnique<Optimizer::PassToken::Impl>(
       MakeUnique<opt::RedundancyEliminationPass>());
@@ -1041,6 +1082,11 @@ Optimizer::PassToken CreateUpgradeMemoryModelPass() {
 Optimizer::PassToken CreateConvertRelaxedToHalfPass() {
   return MakeUnique<Optimizer::PassToken::Impl>(
       MakeUnique<opt::ConvertToHalfPass>());
+}
+
+Optimizer::PassToken CreateConvertToUntypedPass() {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::ConvertToUntyped>());
 }
 
 Optimizer::PassToken CreateRelaxFloatOpsPass() {
@@ -1164,6 +1210,18 @@ Optimizer::PassToken CreateTrimCapabilitiesPass() {
       MakeUnique<opt::TrimCapabilitiesPass>());
 }
 
+Optimizer::PassToken CreateConvertUBOToPushConstantPass(
+    const std::string& name) {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::ConvertUBOToPushConstantPass>(name));
+}
+
+Optimizer::PassToken CreateConvertUBOToPushConstantPass(uint32_t descriptor_set,
+                                                        uint32_t binding) {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::ConvertUBOToPushConstantPass>(descriptor_set, binding));
+}
+
 Optimizer::PassToken CreateStructPackingPass(const char* structToPack,
                                              const char* packingRule) {
   return MakeUnique<Optimizer::PassToken::Impl>(
@@ -1187,6 +1245,11 @@ Optimizer::PassToken CreateModifyMaximalReconvergencePass(bool add) {
       MakeUnique<opt::ModifyMaximalReconvergence>(add));
 }
 
+Optimizer::PassToken CreateNonWritablePropagationPass() {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::NonWritablePropagationPass>());
+}
+
 Optimizer::PassToken CreateOpExtInstWithForwardReferenceFixupPass() {
   return MakeUnique<Optimizer::PassToken::Impl>(
       MakeUnique<opt::OpExtInstWithForwardReferenceFixupPass>());
@@ -1200,6 +1263,11 @@ Optimizer::PassToken CreateSplitCombinedImageSamplerPass() {
 Optimizer::PassToken CreateResolveBindingConflictsPass() {
   return MakeUnique<Optimizer::PassToken::Impl>(
       MakeUnique<opt::ResolveBindingConflictsPass>());
+}
+
+Optimizer::PassToken CreateCanonicalizeIdsPass() {
+  return MakeUnique<Optimizer::PassToken::Impl>(
+      MakeUnique<opt::CanonicalizeIdsPass>());
 }
 
 }  // namespace spvtools

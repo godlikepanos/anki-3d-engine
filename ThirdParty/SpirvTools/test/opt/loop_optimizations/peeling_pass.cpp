@@ -112,6 +112,36 @@ class PeelingPassTest : public PassTest<::testing::Test> {
   }
 };
 
+TEST_F(PeelingPassTest, FunctionDeclaration) {
+  // The pass must skip the declaration 'ext', which has no blocks.
+  const std::string text = R"(OpCapability Linkage
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %1 "main" %2
+OpExecutionMode %1 OriginUpperLeft
+OpDecorate %3 LinkageAttributes "ext" Import
+OpDecorate %2 Location 0
+%void = OpTypeVoid
+%5 = OpTypeFunction %void
+%float = OpTypeFloat 32
+%v4float = OpTypeVector %float 4
+%8 = OpTypeFunction %v4float
+%_ptr_Output_v4float = OpTypePointer Output %v4float
+%2 = OpVariable %_ptr_Output_v4float Output
+%3 = OpFunction %v4float None %8
+OpFunctionEnd
+%1 = OpFunction %void None %5
+%10 = OpLabel
+%11 = OpFunctionCall %v4float %3
+OpStore %2 %11
+OpReturn
+OpFunctionEnd
+)";
+
+  SetAssembleOptions(SPV_TEXT_TO_BINARY_OPTION_PRESERVE_NUMERIC_IDS);
+  SinglePassRunAndCheck<LoopPeelingPass>(text, text, true, true);
+}
+
 /*
 Test are derivation of the following generated test from the following GLSL +
 --eliminate-local-multi-store
@@ -600,6 +630,10 @@ The condition is interchanged to test < > <= >= == and peel before/after
 opportunities.
 */
 TEST_F(PeelingPassTest, MultiplePeelingPass) {
+  // Disable ID overflow testing as it would re-run the pass and accumulate
+  // extra entries in stats.peeled_loops_.
+  SetTestIdOverflow(false);
+
   const std::string text_head = R"(
                OpCapability Shader
           %1 = OpExtInstImport "GLSL.std.450"
@@ -1091,6 +1125,56 @@ TEST_F(PeelingPassTest, PeelingNoChanges) {
 
     EXPECT_EQ(Pass::Status::SuccessWithoutChange, std::get<1>(result));
   }
+}
+
+// The decorations of the loop phi are users that belong to no basic block.
+TEST_F(PeelingPassTest, DecoratedLoopValueUsedAfterLoop) {
+  const std::string text = R"(
+; CHECK: OpLoopMerge [[merge:%\w+]] %{{\w+}} None
+; CHECK: [[merge]] = OpLabel
+; CHECK-NEXT: [[phi:%\w+]] = OpPhi %int
+; CHECK-NEXT: OpConvertSToF %float [[phi]]
+
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main" %out
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %out Location 0
+               OpDecorate %i RelaxedPrecision
+               OpDecorate %inc RelaxedPrecision
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %bool = OpTypeBool
+        %int = OpTypeInt 32 1
+      %float = OpTypeFloat 32
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+     %int_10 = OpConstant %int 10
+    %ptr_out = OpTypePointer Output %float
+        %out = OpVariable %ptr_out Output
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+               OpBranch %header
+     %header = OpLabel
+          %i = OpPhi %int %int_0 %entry %inc %continue
+               OpLoopMerge %merge %continue None
+               OpBranch %cond
+       %cond = OpLabel
+        %cmp = OpSLessThan %bool %i %int_10
+               OpBranchConditional %cmp %body %merge
+       %body = OpLabel
+               OpBranch %continue
+   %continue = OpLabel
+        %inc = OpIAdd %int %i %int_1
+               OpBranch %header
+      %merge = OpLabel
+          %f = OpConvertSToF %float %i
+               OpStore %out %f
+               OpReturn
+               OpFunctionEnd
+  )";
+
+  SinglePassRunAndMatch<LoopPeelingPass>(text, true);
 }
 
 }  // namespace

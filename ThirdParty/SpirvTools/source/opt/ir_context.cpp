@@ -20,8 +20,13 @@
 
 #include "OpenCLDebugInfo100.h"
 #include "source/latest_version_glsl_std_450_header.h"
+#include "source/opt/debug_info_manager.h"
+#include "source/opt/fold.h"
 #include "source/opt/log.h"
 #include "source/opt/reflect.h"
+#include "source/opt/register_pressure.h"
+#include "source/opt/scalar_analysis.h"
+#include "source/opt/value_number_table.h"
 
 namespace spvtools {
 namespace opt {
@@ -33,11 +38,168 @@ constexpr int kEntryPointInterfaceInIdx = 3;
 constexpr int kEntryPointFunctionIdInIdx = 1;
 constexpr int kEntryPointExecutionModelInIdx = 0;
 
-// Constants for OpenCL.DebugInfo.100 / NonSemantic.Shader.DebugInfo.100
-// extension instructions.
+// Constants for OpenCL.DebugInfo.100 / NonSemantic.Shader.DebugInfo extension
+// instructions.
 constexpr uint32_t kDebugFunctionOperandFunctionIndex = 13;
 constexpr uint32_t kDebugGlobalVariableOperandVariableIndex = 11;
 }  // namespace
+
+IRContext::IRContext(spv_target_env env, MessageConsumer c)
+    : syntax_context_(spvContextCreate(env)),
+      grammar_(syntax_context_),
+      unique_id_(0),
+      module_(new Module()),
+      consumer_(std::move(c)),
+      def_use_mgr_(nullptr),
+      feature_mgr_(nullptr),
+      valid_analyses_(kAnalysisNone),
+      constant_mgr_(nullptr),
+      type_mgr_(nullptr),
+      id_to_name_(nullptr),
+      max_id_bound_(kDefaultMaxIdBound),
+      preserve_bindings_(false),
+      preserve_spec_constants_(false),
+      id_overflow_(false) {
+  SetContextMessageConsumer(syntax_context_, consumer_);
+  module_->SetContext(this);
+}
+
+IRContext::IRContext(spv_target_env env, std::unique_ptr<Module>&& m,
+                     MessageConsumer c)
+    : syntax_context_(spvContextCreate(env)),
+      grammar_(syntax_context_),
+      unique_id_(0),
+      module_(std::move(m)),
+      consumer_(std::move(c)),
+      def_use_mgr_(nullptr),
+      feature_mgr_(nullptr),
+      valid_analyses_(kAnalysisNone),
+      type_mgr_(nullptr),
+      id_to_name_(nullptr),
+      max_id_bound_(kDefaultMaxIdBound),
+      preserve_bindings_(false),
+      preserve_spec_constants_(false),
+      id_overflow_(false) {
+  SetContextMessageConsumer(syntax_context_, consumer_);
+  module_->SetContext(this);
+  InitializeCombinators();
+}
+
+IRContext::~IRContext() { spvContextDestroy(syntax_context_); }
+
+const InstructionFolder& IRContext::get_instruction_folder() {
+  if (!inst_folder_) {
+    inst_folder_ = MakeUnique<InstructionFolder>(this);
+  }
+  return *inst_folder_;
+}
+
+void IRContext::BuildDefUseManager() {
+  def_use_mgr_ = MakeUnique<analysis::DefUseManager>(module());
+  valid_analyses_ = valid_analyses_ | kAnalysisDefUse;
+}
+
+void IRContext::BuildLivenessManager() {
+  liveness_mgr_ = MakeUnique<analysis::LivenessManager>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisLiveness;
+}
+
+void IRContext::BuildInstrToBlockMapping() {
+  instr_to_block_.clear();
+  for (auto& fn : *module_) {
+    for (auto& block : fn) {
+      block.ForEachInst([this, &block](Instruction* inst) {
+        instr_to_block_[inst] = &block;
+      });
+    }
+  }
+  valid_analyses_ = valid_analyses_ | kAnalysisInstrToBlockMapping;
+}
+
+void IRContext::BuildIdToFuncMapping() {
+  id_to_func_.clear();
+  for (auto& fn : *module_) {
+    id_to_func_[fn.result_id()] = &fn;
+  }
+  valid_analyses_ = valid_analyses_ | kAnalysisIdToFuncMapping;
+}
+
+void IRContext::BuildIdToGraphMapping() {
+  id_to_graph_.clear();
+  for (auto& g : module_->graphs()) {
+    id_to_graph_[g->DefInst().result_id()] = g.get();
+  }
+  valid_analyses_ = valid_analyses_ | kAnalysisIdToGraphMapping;
+}
+
+void IRContext::BuildDecorationManager() {
+  decoration_mgr_ = MakeUnique<analysis::DecorationManager>(module());
+  valid_analyses_ = valid_analyses_ | kAnalysisDecorations;
+}
+
+void IRContext::BuildCFG() {
+  cfg_ = MakeUnique<CFG>(module());
+  valid_analyses_ = valid_analyses_ | kAnalysisCFG;
+}
+
+void IRContext::BuildScalarEvolutionAnalysis() {
+  scalar_evolution_analysis_ = MakeUnique<ScalarEvolutionAnalysis>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisScalarEvolution;
+}
+
+void IRContext::BuildRegPressureAnalysis() {
+  reg_pressure_ = MakeUnique<LivenessAnalysis>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisRegisterPressure;
+}
+
+void IRContext::BuildValueNumberTable() {
+  vn_table_ = MakeUnique<ValueNumberTable>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisValueNumberTable;
+}
+
+void IRContext::BuildStructuredCFGAnalysis() {
+  struct_cfg_analysis_ = MakeUnique<StructuredCFGAnalysis>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisStructuredCFG;
+}
+
+void IRContext::BuildConstantManager() {
+  constant_mgr_ = MakeUnique<analysis::ConstantManager>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisConstants;
+}
+
+void IRContext::BuildTypeManager() {
+  type_mgr_ = MakeUnique<analysis::TypeManager>(consumer(), this);
+  valid_analyses_ = valid_analyses_ | kAnalysisTypes;
+}
+
+void IRContext::BuildDebugInfoManager() {
+  debug_info_mgr_ = MakeUnique<analysis::DebugInfoManager>(this);
+  valid_analyses_ = valid_analyses_ | kAnalysisDebugInfo;
+}
+
+void IRContext::ResetDominatorAnalysis() {
+  // Clear the cache.
+  dominator_trees_.clear();
+  post_dominator_trees_.clear();
+  valid_analyses_ = valid_analyses_ | kAnalysisDominatorAnalysis;
+}
+
+void IRContext::ResetLoopAnalysis() {
+  // Clear the cache.
+  loop_descriptors_.clear();
+  valid_analyses_ = valid_analyses_ | kAnalysisLoopAnalysis;
+}
+
+void IRContext::ResetBuiltinAnalysis() {
+  // Clear the cache.
+  builtin_var_id_map_.clear();
+  valid_analyses_ = valid_analyses_ | kAnalysisBuiltinVarId;
+}
+
+void IRContext::AnalyzeFeatures() {
+  feature_mgr_ = std::unique_ptr<FeatureManager>(new FeatureManager(grammar_));
+  feature_mgr_->Analyze(module());
+}
 
 void IRContext::BuildInvalidAnalyses(IRContext::Analysis set) {
   set = Analysis(set & ~valid_analyses_);
@@ -93,6 +255,9 @@ void IRContext::BuildInvalidAnalyses(IRContext::Analysis set) {
   if (set & kAnalysisLiveness) {
     BuildLivenessManager();
   }
+  if (set & kAnalysisIdToGraphMapping) {
+    BuildIdToGraphMapping();
+  }
 }
 
 void IRContext::InvalidateAnalysesExceptFor(
@@ -115,6 +280,12 @@ void IRContext::InvalidateAnalyses(IRContext::Analysis analyses_to_invalidate) {
   // dominator analysis should be invalidated as well.
   if (analyses_to_invalidate & kAnalysisCFG) {
     analyses_to_invalidate |= kAnalysisDominatorAnalysis;
+    analyses_to_invalidate |= kAnalysisStructuredCFG;
+  }
+
+  if (analyses_to_invalidate & kAnalysisLoopAnalysis) {
+    analyses_to_invalidate |= kAnalysisScalarEvolution;
+    analyses_to_invalidate |= kAnalysisLiveness;
   }
 
   if (analyses_to_invalidate & kAnalysisDefUse) {
@@ -139,6 +310,9 @@ void IRContext::InvalidateAnalyses(IRContext::Analysis analyses_to_invalidate) {
     dominator_trees_.clear();
     post_dominator_trees_.clear();
   }
+  if (analyses_to_invalidate & kAnalysisLoopAnalysis) {
+    loop_descriptors_.clear();
+  }
   if (analyses_to_invalidate & kAnalysisNameMap) {
     id_to_name_.reset(nullptr);
   }
@@ -157,12 +331,21 @@ void IRContext::InvalidateAnalyses(IRContext::Analysis analyses_to_invalidate) {
   if (analyses_to_invalidate & kAnalysisLiveness) {
     liveness_mgr_.reset(nullptr);
   }
+  if (analyses_to_invalidate & kAnalysisScalarEvolution) {
+    scalar_evolution_analysis_.reset(nullptr);
+  }
+  if (analyses_to_invalidate & kAnalysisRegisterPressure) {
+    reg_pressure_.reset(nullptr);
+  }
   if (analyses_to_invalidate & kAnalysisTypes) {
     type_mgr_.reset(nullptr);
   }
 
   if (analyses_to_invalidate & kAnalysisDebugInfo) {
     debug_info_mgr_.reset(nullptr);
+  }
+  if (analyses_to_invalidate & kAnalysisIdToGraphMapping) {
+    id_to_graph_.clear();
   }
 
   valid_analyses_ = Analysis(valid_analyses_ & ~analyses_to_invalidate);
@@ -176,6 +359,8 @@ Instruction* IRContext::KillInst(Instruction* inst) {
   KillNamesAndDecorates(inst);
 
   KillOperandFromDebugInstructions(inst);
+
+  KillRelatedDebugScopes(inst);
 
   if (AreAnalysesValid(kAnalysisDefUse)) {
     analysis::DefUseManager* def_use_mgr = get_def_use_mgr();
@@ -201,7 +386,10 @@ Instruction* IRContext::KillInst(Instruction* inst) {
     constant_mgr_->RemoveId(inst->result_id());
   }
   if (inst->opcode() == spv::Op::OpCapability ||
-      inst->opcode() == spv::Op::OpExtension) {
+      inst->opcode() == spv::Op::OpConditionalCapabilityINTEL ||
+      inst->opcode() == spv::Op::OpExtension ||
+      inst->opcode() == spv::Op::OpConditionalExtensionINTEL ||
+      inst->opcode() == spv::Op::OpExtInstImport) {
     // We reset the feature manager, instead of updating it, because it is just
     // as much work.  We would have to remove all capabilities implied by this
     // capability that are not also implied by the remaining OpCapability
@@ -261,7 +449,8 @@ void IRContext::CollectNonSemanticTree(
     work_list.pop_back();
     get_def_use_mgr()->ForEachUser(
         i, [&work_list, to_kill, &seen](Instruction* user) {
-          if (user->IsNonSemanticInstruction() && seen.insert(user).second) {
+          if (user->IsNonSemanticInstruction() && !user->IsDebugLineInst() &&
+              seen.insert(user).second) {
             work_list.push_back(user);
             to_kill->insert(user);
           }
@@ -390,6 +579,14 @@ bool IRContext::IsConsistent() {
     }
   }
 
+  if (AreAnalysesValid(kAnalysisIdToGraphMapping)) {
+    for (auto& g : module_->graphs()) {
+      if (id_to_graph_[g->DefInst().result_id()] != g.get()) {
+        return false;
+      }
+    }
+  }
+
   if (AreAnalysesValid(kAnalysisInstrToBlockMapping)) {
     for (auto& func : *module()) {
       for (auto& block : func) {
@@ -398,8 +595,9 @@ bool IRContext::IsConsistent() {
                 return false;
               }
               return true;
-            }))
+            })) {
           return false;
+        }
       }
     }
   }
@@ -413,6 +611,37 @@ bool IRContext::IsConsistent() {
     analysis::DecorationManager current(module());
 
     if (*dec_mgr != current) {
+      return false;
+    }
+  }
+
+  if (AreAnalysesValid(kAnalysisDominatorAnalysis)) {
+    for (const auto& it : dominator_trees_) {
+      const Function* f = it.first;
+      const DominatorAnalysis& cached_dom = it.second;
+      DominatorAnalysis new_dom;
+      new_dom.InitializeTree(*cfg(), f);
+
+      if (!(cached_dom == new_dom)) {
+        return false;
+      }
+    }
+    for (const auto& it : post_dominator_trees_) {
+      const Function* f = it.first;
+      const PostDominatorAnalysis& cached_post_dom = it.second;
+      PostDominatorAnalysis new_post_dom;
+      new_post_dom.InitializeTree(*cfg(), f);
+
+      if (!(cached_post_dom == new_post_dom)) {
+        return false;
+      }
+    }
+  }
+
+  if (AreAnalysesValid(kAnalysisStructuredCFG)) {
+    StructuredCFGAnalysis new_struct_cfg(this);
+    StructuredCFGAnalysis* cached_struct_cfg = struct_cfg_analysis_.get();
+    if (!(*cached_struct_cfg == new_struct_cfg)) {
       return false;
     }
   }
@@ -492,9 +721,11 @@ void IRContext::KillOperandFromDebugInstructions(Instruction* inst) {
         continue;
       auto& operand = it->GetOperand(kDebugFunctionOperandFunctionIndex);
       if (operand.words[0] == id) {
-        operand.words[0] =
-            get_debug_info_mgr()->GetDebugInfoNone()->result_id();
-        get_def_use_mgr()->AnalyzeInstUse(&*it);
+        Instruction* dbg_none = get_debug_info_mgr()->GetDebugInfoNone();
+        if (dbg_none) {
+          operand.words[0] = dbg_none->result_id();
+          get_def_use_mgr()->AnalyzeInstUse(&*it);
+        }
       }
     }
   }
@@ -506,10 +737,26 @@ void IRContext::KillOperandFromDebugInstructions(Instruction* inst) {
         continue;
       auto& operand = it->GetOperand(kDebugGlobalVariableOperandVariableIndex);
       if (operand.words[0] == id) {
-        operand.words[0] =
-            get_debug_info_mgr()->GetDebugInfoNone()->result_id();
-        get_def_use_mgr()->AnalyzeInstUse(&*it);
+        Instruction* dbg_none = get_debug_info_mgr()->GetDebugInfoNone();
+        if (dbg_none) {
+          operand.words[0] = dbg_none->result_id();
+          get_def_use_mgr()->AnalyzeInstUse(&*it);
+        }
       }
+    }
+  }
+}
+
+void IRContext::KillRelatedDebugScopes(Instruction* inst) {
+  // Extension has been fully unloaded, remove debug scope from every
+  // instruction.
+  if (inst->opcode() == spv::Op::OpExtInstImport) {
+    const std::string extension_name = inst->GetInOperand(0).AsString();
+    if (extension_name.compare(0, 29, "NonSemantic.Shader.DebugInfo.") == 0 ||
+        extension_name == "OpenCL.DebugInfo.100") {
+      module()->ForEachInst([](Instruction* child) {
+        child->SetDebugScope(DebugScope(kNoDebugScope, kNoInlinedAt));
+      });
     }
   }
 }
@@ -539,12 +786,14 @@ void IRContext::AddCombinatorsForCapability(uint32_t capability) {
          (uint32_t)spv::Op::OpTypeAccelerationStructureKHR,
          (uint32_t)spv::Op::OpTypeRayQueryKHR,
          (uint32_t)spv::Op::OpTypeHitObjectNV,
+         (uint32_t)spv::Op::OpTypeHitObjectEXT,
          (uint32_t)spv::Op::OpTypeArray,
          (uint32_t)spv::Op::OpTypeRuntimeArray,
          (uint32_t)spv::Op::OpTypeNodePayloadArrayAMDX,
          (uint32_t)spv::Op::OpTypeStruct,
          (uint32_t)spv::Op::OpTypeOpaque,
          (uint32_t)spv::Op::OpTypePointer,
+         (uint32_t)spv::Op::OpTypeUntypedPointerKHR,
          (uint32_t)spv::Op::OpTypeFunction,
          (uint32_t)spv::Op::OpTypeEvent,
          (uint32_t)spv::Op::OpTypeDeviceEvent,
@@ -553,10 +802,12 @@ void IRContext::AddCombinatorsForCapability(uint32_t capability) {
          (uint32_t)spv::Op::OpTypePipe,
          (uint32_t)spv::Op::OpTypeForwardPointer,
          (uint32_t)spv::Op::OpVariable,
+         (uint32_t)spv::Op::OpUntypedVariableKHR,
          (uint32_t)spv::Op::OpImageTexelPointer,
          (uint32_t)spv::Op::OpLoad,
          (uint32_t)spv::Op::OpAccessChain,
          (uint32_t)spv::Op::OpInBoundsAccessChain,
+         (uint32_t)spv::Op::OpUntypedAccessChainKHR,
          (uint32_t)spv::Op::OpArrayLength,
          (uint32_t)spv::Op::OpVectorExtractDynamic,
          (uint32_t)spv::Op::OpVectorInsertDynamic,
@@ -682,6 +933,14 @@ void IRContext::AddCombinatorsForCapability(uint32_t capability) {
          (uint32_t)spv::Op::OpImageSparseTexelsResident,
          (uint32_t)spv::Op::OpImageSparseRead,
          (uint32_t)spv::Op::OpSizeOf});
+  }
+  if (cap == spv::Capability::CooperativeVectorEXT ||
+      cap == spv::Capability::CooperativeVectorTrainingEXT) {
+    combinator_ops_[0].insert(
+        {(uint32_t)spv::Op::OpTypeCooperativeVectorMatrixEXT,
+         (uint32_t)spv::Op::OpCooperativeVectorMatrixMulEXT,
+         (uint32_t)spv::Op::OpCooperativeVectorMatrixMulAddEXT,
+         (uint32_t)spv::Op::OpCooperativeVectorOuterProductEXT});
   }
 }
 
@@ -909,11 +1168,13 @@ uint32_t IRContext::GetBuiltinInputVarId(uint32_t builtin) {
         return 0;
       }
     }
+    if (reg_type == nullptr) return 0;  // Error
+
     uint32_t type_id = type_mgr->GetTypeInstruction(reg_type);
     uint32_t varTyPtrId =
         type_mgr->FindPointerToType(type_id, spv::StorageClass::Input);
-    // TODO(1841): Handle id overflow.
     var_id = TakeNextId();
+    if (var_id == 0) return 0;  // Error
     std::unique_ptr<Instruction> newVarOp(
         new Instruction(this, spv::Op::OpVariable, varTyPtrId, var_id,
                         {{spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_INTEGER,
@@ -933,9 +1194,9 @@ void IRContext::AddCalls(const Function* func, std::queue<uint32_t>* todo) {
     for (auto ii = bi->begin(); ii != bi->end(); ++ii) {
       if (ii->opcode() == spv::Op::OpFunctionCall)
         todo->push(ii->GetSingleWordInOperand(0));
-      if (ii->opcode() == spv::Op::OpCooperativeMatrixPerElementOpNV)
+      if (ii->opcode() == spv::Op::OpCooperativeMatrixPerElementOpEXT)
         todo->push(ii->GetSingleWordInOperand(1));
-      if (ii->opcode() == spv::Op::OpCooperativeMatrixReduceNV)
+      if (ii->opcode() == spv::Op::OpCooperativeMatrixReduceEXT)
         todo->push(ii->GetSingleWordInOperand(2));
       if (ii->opcode() == spv::Op::OpCooperativeMatrixLoadTensorNV) {
         const auto memory_operands_index = 3;
@@ -955,6 +1216,11 @@ void IRContext::AddCalls(const Function* func, std::queue<uint32_t>* todo) {
           ++count;
 
         if (mask & uint32_t(spv::TensorAddressingOperandsMask::DecodeFunc)) {
+          todo->push(ii->GetSingleWordInOperand(tensor_operands_index + count));
+          ++count;
+        }
+        if (mask &
+            uint32_t(spv::TensorAddressingOperandsMask::DecodeVectorFunc)) {
           todo->push(ii->GetSingleWordInOperand(tensor_operands_index + count));
         }
       }
@@ -1170,6 +1436,185 @@ spv::ExecutionModel IRContext::GetStage() {
   }
 
   return static_cast<spv::ExecutionModel>(stage);
+}
+
+void IRContext::AddCapability(spv::Capability capability) {
+  if (!get_feature_mgr()->HasCapability(capability)) {
+    std::unique_ptr<Instruction> capability_inst(new Instruction(
+        this, spv::Op::OpCapability, 0, 0,
+        {{SPV_OPERAND_TYPE_CAPABILITY, {static_cast<uint32_t>(capability)}}}));
+    AddCapability(std::move(capability_inst));
+  }
+}
+
+void IRContext::AddCapability(std::unique_ptr<Instruction>&& c) {
+  AddCombinatorsForCapability(c->GetSingleWordInOperand(0));
+  if (feature_mgr_ != nullptr) {
+    feature_mgr_->AddCapability(
+        static_cast<spv::Capability>(c->GetSingleWordInOperand(0)));
+  }
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(c.get());
+  }
+  module()->AddCapability(std::move(c));
+}
+
+void IRContext::AddExtension(const std::string& ext_name) {
+  std::vector<uint32_t> ext_words = spvtools::utils::MakeVector(ext_name);
+  AddExtension(std::unique_ptr<Instruction>(
+      new Instruction(this, spv::Op::OpExtension, 0u, 0u,
+                      {{SPV_OPERAND_TYPE_LITERAL_STRING, ext_words}})));
+}
+
+void IRContext::AddExtension(std::unique_ptr<Instruction>&& e) {
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(e.get());
+  }
+  if (feature_mgr_ != nullptr) {
+    feature_mgr_->AddExtension(&*e);
+  }
+  module()->AddExtension(std::move(e));
+}
+
+void IRContext::AddExtInstImport(const std::string& name) {
+  std::vector<uint32_t> ext_words = spvtools::utils::MakeVector(name);
+  AddExtInstImport(std::unique_ptr<Instruction>(
+      new Instruction(this, spv::Op::OpExtInstImport, 0u, TakeNextId(),
+                      {{SPV_OPERAND_TYPE_LITERAL_STRING, ext_words}})));
+}
+
+void IRContext::AddExtInstImport(std::unique_ptr<Instruction>&& e) {
+  AddCombinatorsForExtension(e.get());
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(e.get());
+  }
+  module()->AddExtInstImport(std::move(e));
+  if (feature_mgr_ != nullptr) {
+    feature_mgr_->AddExtInstImportIds(module());
+  }
+}
+
+void IRContext::AddDebug2Inst(std::unique_ptr<Instruction>&& d) {
+  if (AreAnalysesValid(kAnalysisNameMap)) {
+    if (d->opcode() == spv::Op::OpName ||
+        d->opcode() == spv::Op::OpMemberName) {
+      // OpName and OpMemberName do not have result-ids. The target of the
+      // instruction is at InOperand index 0.
+      id_to_name_->insert({d->GetSingleWordInOperand(0), d.get()});
+    }
+  }
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(d.get());
+  }
+  module()->AddDebug2Inst(std::move(d));
+}
+
+void IRContext::AddAnnotationInst(std::unique_ptr<Instruction>&& a) {
+  if (AreAnalysesValid(kAnalysisDecorations)) {
+    get_decoration_mgr()->AddDecoration(a.get());
+  }
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(a.get());
+  }
+  module()->AddAnnotationInst(std::move(a));
+}
+
+void IRContext::AddType(std::unique_ptr<Instruction>&& t) {
+  module()->AddType(std::move(t));
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(&*(--types_values_end()));
+  }
+}
+
+void IRContext::AddGlobalValue(std::unique_ptr<Instruction>&& v) {
+  if (AreAnalysesValid(kAnalysisDefUse)) {
+    get_def_use_mgr()->AnalyzeInstDefUse(&*v);
+  }
+  module()->AddGlobalValue(std::move(v));
+}
+
+void IRContext::BuildIdToNameMap() {
+  id_to_name_ = MakeUnique<std::multimap<uint32_t, Instruction*>>();
+  for (Instruction& debug_inst : debugs2()) {
+    if (debug_inst.opcode() == spv::Op::OpMemberName ||
+        debug_inst.opcode() == spv::Op::OpName) {
+      id_to_name_->insert({debug_inst.GetSingleWordInOperand(0), &debug_inst});
+    }
+  }
+  valid_analyses_ = valid_analyses_ | kAnalysisNameMap;
+}
+
+IteratorRange<std::multimap<uint32_t, Instruction*>::iterator>
+IRContext::GetNames(uint32_t id) {
+  if (!AreAnalysesValid(kAnalysisNameMap)) {
+    BuildIdToNameMap();
+  }
+  auto result = id_to_name_->equal_range(id);
+  return make_range(std::move(result.first), std::move(result.second));
+}
+
+Instruction* IRContext::GetMemberName(uint32_t struct_type_id, uint32_t index) {
+  if (!AreAnalysesValid(kAnalysisNameMap)) {
+    BuildIdToNameMap();
+  }
+  auto result = id_to_name_->equal_range(struct_type_id);
+  for (auto i = result.first; i != result.second; ++i) {
+    auto* name_instr = i->second;
+    if (name_instr->opcode() == spv::Op::OpMemberName &&
+        name_instr->GetSingleWordInOperand(1) == index) {
+      return name_instr;
+    }
+  }
+  return nullptr;
+}
+
+void IRContext::CloneNames(const uint32_t old_id, const uint32_t new_id,
+                           const uint32_t max_member_index) {
+  std::vector<std::unique_ptr<Instruction>> names_to_add;
+  auto names = GetNames(old_id);
+  for (auto n : names) {
+    Instruction* old_name_inst = n.second;
+    if (old_name_inst->opcode() == spv::Op::OpMemberName) {
+      auto midx = old_name_inst->GetSingleWordInOperand(1);
+      if (midx >= max_member_index) continue;
+    }
+    std::unique_ptr<Instruction> new_name_inst(old_name_inst->Clone(this));
+    new_name_inst->SetInOperand(0, {new_id});
+    names_to_add.push_back(std::move(new_name_inst));
+  }
+  // We can't add the new names when we are iterating over name range above.
+  // We can add all the new names now.
+  for (auto& new_name : names_to_add) AddDebug2Inst(std::move(new_name));
+}
+
+bool IRContext::IsCombinatorInstruction(const Instruction* inst) {
+  if (!AreAnalysesValid(kAnalysisCombinators)) {
+    InitializeCombinators();
+  }
+  constexpr uint32_t kExtInstSetIdInIndx = 0;
+  constexpr uint32_t kExtInstInstructionInIndx = 1;
+
+  if (inst->opcode() != spv::Op::OpExtInst) {
+    return combinator_ops_[0].count(uint32_t(inst->opcode())) != 0;
+  } else {
+    uint32_t set = inst->GetSingleWordInOperand(kExtInstSetIdInIndx);
+    auto op = inst->GetSingleWordInOperand(kExtInstInstructionInIndx);
+    return combinator_ops_[set].count(op) != 0;
+  }
+}
+
+void IRContext::set_instr_block(Instruction* inst, BasicBlock* block) {
+  if (AreAnalysesValid(kAnalysisInstrToBlockMapping)) {
+    instr_to_block_[inst] = block;
+  }
+}
+
+void IRContext::RemoveDominatorAnalysis(const Function* f) {
+  dominator_trees_.erase(f);
+}
+
+void IRContext::RemovePostDominatorAnalysis(const Function* f) {
+  post_dominator_trees_.erase(f);
 }
 
 }  // namespace opt

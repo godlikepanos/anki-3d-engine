@@ -26,6 +26,9 @@ namespace opt {
 Pass::Status CodeSinkingPass::Process() {
   bool modified = false;
   for (Function& function : *get_module()) {
+    if (function.IsDeclaration()) {
+      continue;
+    }
     cfg()->ForEachBlockInPostOrder(function.entry().get(),
                                    [&modified, this](BasicBlock* bb) {
                                      if (SinkInstructionsInBB(bb)) {
@@ -246,6 +249,7 @@ bool CodeSinkingPass::HasUniformMemorySync() {
     }
   });
   has_uniform_sync_ = has_sync;
+  checked_for_uniform_sync_ = true;
   return has_sync;
 }
 

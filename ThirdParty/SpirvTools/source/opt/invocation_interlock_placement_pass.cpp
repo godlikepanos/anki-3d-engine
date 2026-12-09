@@ -19,17 +19,16 @@
 #include <cassert>
 #include <functional>
 #include <optional>
-#include <queue>
 #include <stack>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "source/enum_set.h"
-#include "source/enum_string_mapping.h"
 #include "source/opt/ir_context.h"
 #include "source/opt/reflect.h"
 #include "source/spirv_target_env.h"
+#include "source/table2.h"
 #include "source/util/string_utils.h"
 
 namespace spvtools {
@@ -75,22 +74,11 @@ void InvocationInterlockPlacementPass::forEachNext(
   }
 }
 
-void InvocationInterlockPlacementPass::addInstructionAtBlockBoundary(
-    BasicBlock* block, spv::Op opcode, bool at_end) {
-  if (at_end) {
-    assert(block->begin()->opcode() != spv::Op::OpPhi &&
-           "addInstructionAtBlockBoundary expects to be called with at_end == "
-           "true only if there is a single successor to block");
-    // Insert a begin instruction at the end of the block.
-    Instruction* begin_inst = new Instruction(context(), opcode);
-    begin_inst->InsertAfter(&*--block->tail());
-  } else {
-    assert(block->begin()->opcode() != spv::Op::OpPhi &&
-           "addInstructionAtBlockBoundary expects to be called with at_end == "
-           "false only if there is a single predecessor to block");
-    // Insert an end instruction at the beginning of the block.
-    Instruction* end_inst = new Instruction(context(), opcode);
-    end_inst->InsertBefore(&*block->begin());
+void InvocationInterlockPlacementPass::insertInstructions(
+    Instruction* before, const std::vector<spv::Op>& opcodes) {
+  for (spv::Op opcode : opcodes) {
+    Instruction* inst = new Instruction(context(), opcode);
+    inst->InsertBefore(before);
   }
 }
 
@@ -294,8 +282,12 @@ bool InvocationInterlockPlacementPass::removeUnneededInstructions(
 BasicBlock* InvocationInterlockPlacementPass::splitEdge(BasicBlock* block,
                                                         uint32_t succ_id) {
   // Create a new block to replace the critical edge.
+  uint32_t new_id = context()->TakeNextId();
+  if (new_id == 0) {
+    return nullptr;
+  }
   auto new_succ_temp = MakeUnique<BasicBlock>(
-      MakeUnique<Instruction>(context(), spv::Op::OpLabel, 0, TakeNextId(),
+      MakeUnique<Instruction>(context(), spv::Op::OpLabel, 0, new_id,
                               std::initializer_list<Operand>{}));
   auto* new_succ = new_succ_temp.get();
 
@@ -325,80 +317,93 @@ BasicBlock* InvocationInterlockPlacementPass::splitEdge(BasicBlock* block,
   return new_succ;
 }
 
-bool InvocationInterlockPlacementPass::placeInstructionsForEdge(
-    BasicBlock* block, uint32_t next_id, BlockSet& inside,
-    BlockSet& previous_inside, spv::Op opcode, bool reverse_cfg) {
-  bool modified = false;
+InvocationInterlockPlacementPass::Phase
+InvocationInterlockPlacementPass::phaseAtStart(uint32_t block_id) const {
+  if (!before_end_.count(block_id)) {
+    return Phase::kAfterEnd;
+  }
+  return predecessors_after_begin_.count(block_id) ? Phase::kInside
+                                                   : Phase::kBeforeBegin;
+}
 
-  if (previous_inside.count(next_id) && !inside.count(block->id())) {
-    // This block is not in the critical section but the next has at least one
-    // other previous block that is, so this block should be enter it as well.
-    // We need to add begin or end instructions to the edge.
+InvocationInterlockPlacementPass::Phase
+InvocationInterlockPlacementPass::phaseAtEnd(uint32_t block_id) const {
+  if (!successors_before_end_.count(block_id)) {
+    return Phase::kAfterEnd;
+  }
+  return after_begin_.count(block_id) ? Phase::kInside : Phase::kBeforeBegin;
+}
 
-    modified = true;
+Pass::Status InvocationInterlockPlacementPass::placeInstructionsForEdge(
+    BasicBlock* block, uint32_t succ_id) {
+  const Phase from = phaseAtEnd(block->id());
+  const Phase to = phaseAtStart(succ_id);
+  if (from == to) {
+    return Status::SuccessWithoutChange;
+  }
+  assert(from < to && "an edge cannot move back to an earlier phase");
 
-    if (hasSingleNextBlock(block->id(), reverse_cfg)) {
-      // This is the only next block.
-
-      // Additionally, because `next_id` is in `previous_inside`, we know that
-      // `next_id` has at least one previous block in `inside`. And because
-      // 'block` is not in `inside`, that means the `next_id` has to have at
-      // least one other previous block in `inside`.
-
-      // This is solely for a debug assertion. It is essentially recomputing the
-      // value of `previous_inside` to verify that it was computed correctly
-      // such that the above statement is true.
-      bool next_has_previous_inside = false;
-      // By passing !reverse_cfg to forEachNext, we are actually iterating over
-      // the previous blocks.
-      forEachNext(next_id, !reverse_cfg,
-                  [&next_has_previous_inside, inside](uint32_t previous_id) {
-                    if (inside.count(previous_id)) {
-                      next_has_previous_inside = true;
-                    }
-                  });
-      assert(next_has_previous_inside &&
-             "`previous_inside` must be the set of blocks with at least one "
-             "previous block in `inside`");
-
-      addInstructionAtBlockBoundary(block, opcode, reverse_cfg);
-    } else {
-      // This block has multiple next blocks. Split the edge and insert the
-      // instruction in the new next block.
-      BasicBlock* new_branch;
-      if (reverse_cfg) {
-        new_branch = splitEdge(block, next_id);
-      } else {
-        new_branch = splitEdge(cfg()->block(next_id), block->id());
-      }
-
-      auto inst = new Instruction(context(), opcode);
-      inst->InsertBefore(&*new_branch->tail());
-    }
+  // A path that skips the critical section still has to execute both
+  // instructions, so leaving kBeforeBegin for kAfterEnd needs a begin
+  // immediately followed by an end.
+  std::vector<spv::Op> opcodes;
+  if (from == Phase::kBeforeBegin) {
+    opcodes.push_back(spv::Op::OpBeginInvocationInterlockEXT);
+  }
+  if (to == Phase::kAfterEnd) {
+    opcodes.push_back(spv::Op::OpEndInvocationInterlockEXT);
   }
 
-  return modified;
+  if (to == Phase::kAfterEnd &&
+      hasSingleNextBlock(succ_id, /* reverse_cfg= */ false)) {
+    // The successor is only reached through this edge, so the instructions
+    // can go at its start.
+    BasicBlock* succ = cfg()->block(succ_id);
+    auto inst = succ->begin();
+    while (inst->opcode() == spv::Op::OpPhi) {
+      ++inst;
+    }
+    insertInstructions(&*inst, opcodes);
+  } else if (hasSingleNextBlock(block->id(), /* reverse_cfg= */ true)) {
+    // This is the only successor, so the instructions can go at the end of the
+    // block, before any merge instruction.
+    Instruction* merge = block->GetMergeInst();
+    insertInstructions(merge ? merge : &*block->tail(), opcodes);
+  } else {
+    BasicBlock* new_block = splitEdge(block, succ_id);
+    if (!new_block) {
+      return Status::Failure;
+    }
+    insertInstructions(&*new_block->tail(), opcodes);
+  }
+
+  return Status::SuccessWithChange;
 }
 
-bool InvocationInterlockPlacementPass::placeInstructions(BasicBlock* block) {
-  bool modified = false;
+Pass::Status InvocationInterlockPlacementPass::placeInstructions(
+    BasicBlock* block) {
+  Status status = Status::SuccessWithoutChange;
 
-  block->ForEachSuccessorLabel([this, block, &modified](uint32_t succ_id) {
-    modified |= placeInstructionsForEdge(
-        block, succ_id, after_begin_, predecessors_after_begin_,
-        spv::Op::OpBeginInvocationInterlockEXT, /* reverse_cfg= */ true);
-    modified |= placeInstructionsForEdge(cfg()->block(succ_id), block->id(),
-                                         before_end_, successors_before_end_,
-                                         spv::Op::OpEndInvocationInterlockEXT,
-                                         /* reverse_cfg= */ false);
+  block->ForEachSuccessorLabel([this, block, &status](uint32_t succ_id) {
+    if (status == Status::Failure) {
+      return;
+    }
+    status = CombineStatus(status, placeInstructionsForEdge(block, succ_id));
   });
 
-  return modified;
+  return status;
 }
 
-bool InvocationInterlockPlacementPass::processFragmentShaderEntry(
+Pass::Status InvocationInterlockPlacementPass::processFragmentShaderEntry(
     Function* entry_func) {
   bool modified = false;
+
+  // Analyze each entry point on its own. A previous entry point's blocks may
+  // have been split, and the CFG does not know the new blocks.
+  begin_.clear();
+  end_.clear();
+  predecessors_after_begin_.clear();
+  successors_before_end_.clear();
 
   // Save the original order of blocks in the function, so we don't iterate over
   // newly-added blocks.
@@ -417,9 +422,15 @@ bool InvocationInterlockPlacementPass::processFragmentShaderEntry(
 
   for (BasicBlock* block : original_blocks) {
     modified |= removeUnneededInstructions(block);
-    modified |= placeInstructions(block);
+    Status place_status = placeInstructions(block);
+    if (place_status == Status::Failure) {
+      return Status::Failure;
+    }
+    if (place_status == Status::SuccessWithChange) {
+      modified = true;
+    }
   }
-  return modified;
+  return modified ? Status::SuccessWithChange : Status::SuccessWithoutChange;
 }
 
 bool InvocationInterlockPlacementPass::isFragmentShaderInterlockEnabled() {
@@ -452,7 +463,7 @@ Pass::Status InvocationInterlockPlacementPass::Process() {
     return Status::SuccessWithoutChange;
   }
 
-  bool modified = false;
+  Status status = Status::SuccessWithoutChange;
 
   std::unordered_set<Function*> entry_points;
   for (Instruction& entry_inst : context()->module()->entry_points()) {
@@ -466,7 +477,9 @@ Pass::Status InvocationInterlockPlacementPass::Process() {
     Function* func = &*fi;
     recordBeginOrEndInFunction(func);
     if (!entry_points.count(func) && extracted_functions_.count(func)) {
-      modified |= removeBeginAndEndInstructionsFromFunction(func);
+      if (removeBeginAndEndInstructionsFromFunction(func)) {
+        status = Status::SuccessWithChange;
+      }
     }
   }
 
@@ -482,11 +495,14 @@ Pass::Status InvocationInterlockPlacementPass::Process() {
       continue;
     }
 
-    modified |= processFragmentShaderEntry(entry_func);
+    Status frag_status = processFragmentShaderEntry(entry_func);
+    if (frag_status == Status::Failure) {
+      return Status::Failure;
+    }
+    status = CombineStatus(status, frag_status);
   }
 
-  return modified ? Pass::Status::SuccessWithChange
-                  : Pass::Status::SuccessWithoutChange;
+  return status;
 }
 
 }  // namespace opt

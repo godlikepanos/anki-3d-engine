@@ -22,146 +22,230 @@
 namespace spvtools {
 namespace val {
 
-spv_result_t RayTracingPass(ValidationState_t& _, const Instruction* inst) {
-  const spv::Op opcode = inst->opcode();
+spv_result_t ValidateRayFlagsValue(ValidationState_t& _,
+                                   const Instruction* inst,
+                                   uint32_t ray_flags_index) {
+  uint64_t ray_flags = 0;
+  if (!_.EvalConstantValUint64(inst->GetOperandAs<uint32_t>(ray_flags_index),
+                               &ray_flags)) {
+    return SPV_SUCCESS;
+  }
+
+  const auto HasMoreThanOneBitSet = [ray_flags](spv::RayFlagsMask flags) {
+    const uint64_t set_bits = ray_flags & static_cast<uint64_t>(flags);
+    return (set_bits & (set_bits - 1)) != 0;
+  };
+
+  if (HasMoreThanOneBitSet(spv::RayFlagsMask::SkipTrianglesKHR |
+                           spv::RayFlagsMask::SkipAABBsKHR)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray Flags contains both SkipTrianglesKHR and SkipAABBsKHR";
+  }
+
+  if (HasMoreThanOneBitSet(spv::RayFlagsMask::SkipTrianglesKHR |
+                           spv::RayFlagsMask::CullBackFacingTrianglesKHR |
+                           spv::RayFlagsMask::CullFrontFacingTrianglesKHR)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray Flags contains more than one of SkipTrianglesKHR, "
+              "CullBackFacingTrianglesKHR, and CullFrontFacingTrianglesKHR";
+  }
+
+  if (HasMoreThanOneBitSet(spv::RayFlagsMask::OpaqueKHR |
+                           spv::RayFlagsMask::NoOpaqueKHR |
+                           spv::RayFlagsMask::CullOpaqueKHR |
+                           spv::RayFlagsMask::CullNoOpaqueKHR)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray Flags contains more than one of OpaqueKHR, NoOpaqueKHR, "
+              "CullOpaqueKHR, and CullNoOpaqueKHR";
+  }
+
+  return SPV_SUCCESS;
+}
+
+spv_result_t ValidateRayTMinTMaxValue(ValidationState_t& _,
+                                      const Instruction* inst,
+                                      uint32_t ray_tmin_index,
+                                      uint32_t ray_tmax_index,
+                                      uint32_t non_negative_vuid,
+                                      uint32_t tmin_tmax_order_vuid) {
+  float ray_tmin = 0.0f;
+  float ray_tmax = 0.0f;
+  const bool is_tmin_const = _.EvalConstantValFloat32(
+      inst->GetOperandAs<uint32_t>(ray_tmin_index), &ray_tmin);
+  const bool is_tmax_const = _.EvalConstantValFloat32(
+      inst->GetOperandAs<uint32_t>(ray_tmax_index), &ray_tmax);
+
+  if (is_tmin_const && ray_tmin < 0.0f) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << _.VkErrorID(non_negative_vuid) << "Ray TMin (" << ray_tmin
+           << ") must be non-negative";
+  }
+
+  if (is_tmax_const && ray_tmax < 0.0f) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << _.VkErrorID(non_negative_vuid) << "Ray TMax (" << ray_tmax
+           << ") must be non-negative";
+  }
+
+  if (is_tmin_const && is_tmax_const && ray_tmin > ray_tmax) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << _.VkErrorID(tmin_tmax_order_vuid) << "Ray TMin (" << ray_tmin
+           << ") must be less than or equal to Ray TMax (" << ray_tmax << ")";
+  }
+
+  return SPV_SUCCESS;
+}
+
+spv_result_t ValidateTraceRay(ValidationState_t& _, const Instruction* inst) {
+  _.function(inst->function()->id())
+      ->RegisterExecutionModelLimitation(
+          [](spv::ExecutionModel model, std::string* message) {
+            if (model != spv::ExecutionModel::RayGenerationKHR &&
+                model != spv::ExecutionModel::ClosestHitKHR &&
+                model != spv::ExecutionModel::MissKHR) {
+              if (message) {
+                *message =
+                    "OpTraceRayKHR requires RayGenerationKHR, "
+                    "ClosestHitKHR and MissKHR execution models";
+              }
+              return false;
+            }
+            return true;
+          });
+
+  if (_.GetIdOpcode(_.GetOperandTypeId(inst, 0)) !=
+      spv::Op::OpTypeAccelerationStructureKHR) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Expected Acceleration Structure to be of type "
+              "OpTypeAccelerationStructureKHR";
+  }
+
+  const uint32_t ray_flags = _.GetOperandTypeId(inst, 1);
+  if (!_.IsIntScalarType(ray_flags, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray Flags must be a 32-bit int scalar";
+  }
+
+  const uint32_t cull_mask = _.GetOperandTypeId(inst, 2);
+  if (!_.IsIntScalarType(cull_mask, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Cull Mask must be a 32-bit int scalar";
+  }
+
+  if (!_.CheckForceOpacityMicromap2StateKHRCapabilityRequirement(inst, 1)) {
+    return _.diag(SPV_ERROR_INVALID_CAPABILITY, inst)
+           << "The ForceOpacityMicromap2StateKHR flag requires the "
+              "RayTracingOpacityMicromapKHR and RayQueryKHR or "
+              "RayTracingKHR capabilities";
+  }
+
+  if (auto error = ValidateRayFlagsValue(_, inst, 1)) return error;
+
+  const uint32_t sbt_offset = _.GetOperandTypeId(inst, 3);
+  if (!_.IsIntScalarType(sbt_offset, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "SBT Offset must be a 32-bit int scalar";
+  }
+
+  const uint32_t sbt_stride = _.GetOperandTypeId(inst, 4);
+  if (!_.IsIntScalarType(sbt_stride, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "SBT Stride must be a 32-bit int scalar";
+  }
+
+  const uint32_t miss_index = _.GetOperandTypeId(inst, 5);
+  if (!_.IsIntScalarType(miss_index, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Miss Index must be a 32-bit int scalar";
+  }
+
+  const uint32_t ray_origin = _.GetOperandTypeId(inst, 6);
+  if (!_.IsFloatVectorType(ray_origin) || _.GetDimension(ray_origin) != 3 ||
+      _.GetBitWidth(ray_origin) != 32) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray Origin must be a 32-bit float 3-component vector";
+  }
+
+  const uint32_t ray_tmin = _.GetOperandTypeId(inst, 7);
+  if (!_.IsFloatScalarType(ray_tmin, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray TMin must be a 32-bit float scalar";
+  }
+
+  const uint32_t ray_direction = _.GetOperandTypeId(inst, 8);
+  if (!_.IsFloatVectorType(ray_direction) ||
+      _.GetDimension(ray_direction) != 3 ||
+      _.GetBitWidth(ray_direction) != 32) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray Direction must be a 32-bit float 3-component vector";
+  }
+
+  const uint32_t ray_tmax = _.GetOperandTypeId(inst, 9);
+  if (!_.IsFloatScalarType(ray_tmax, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Ray TMax must be a 32-bit float scalar";
+  }
+
+  if (auto error = ValidateRayTMinTMaxValue(_, inst, 7, 9, 6356, 6357)) {
+    return error;
+  }
+
+  const Instruction* payload = _.FindDef(inst->GetOperandAs<uint32_t>(10));
+  if (payload->opcode() != spv::Op::OpVariable) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Payload must be the result of a OpVariable";
+  } else if (payload->GetOperandAs<spv::StorageClass>(2) !=
+                 spv::StorageClass::RayPayloadKHR &&
+             payload->GetOperandAs<spv::StorageClass>(2) !=
+                 spv::StorageClass::IncomingRayPayloadKHR) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Payload must have storage class RayPayloadKHR or "
+              "IncomingRayPayloadKHR";
+  }
+
+  return SPV_SUCCESS;
+}
+spv_result_t ValidateReportIntersection(ValidationState_t& _,
+                                        const Instruction* inst) {
+  _.function(inst->function()->id())
+      ->RegisterExecutionModelLimitation(
+          [](spv::ExecutionModel model, std::string* message) {
+            if (model != spv::ExecutionModel::IntersectionKHR) {
+              if (message) {
+                *message =
+                    "OpReportIntersectionKHR requires IntersectionKHR "
+                    "execution model";
+              }
+              return false;
+            }
+            return true;
+          });
+
   const uint32_t result_type = inst->type_id();
+  if (!_.IsBoolScalarType(result_type)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "expected Result Type to be bool scalar type";
+  }
 
-  switch (opcode) {
-    case spv::Op::OpTraceRayKHR: {
-      _.function(inst->function()->id())
-          ->RegisterExecutionModelLimitation(
-              [](spv::ExecutionModel model, std::string* message) {
-                if (model != spv::ExecutionModel::RayGenerationKHR &&
-                    model != spv::ExecutionModel::ClosestHitKHR &&
-                    model != spv::ExecutionModel::MissKHR) {
-                  if (message) {
-                    *message =
-                        "OpTraceRayKHR requires RayGenerationKHR, "
-                        "ClosestHitKHR and MissKHR execution models";
-                  }
-                  return false;
-                }
-                return true;
-              });
+  const uint32_t hit = _.GetOperandTypeId(inst, 2);
+  if (!_.IsFloatScalarType(hit, 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Hit must be a 32-bit int scalar";
+  }
 
-      if (_.GetIdOpcode(_.GetOperandTypeId(inst, 0)) !=
-          spv::Op::OpTypeAccelerationStructureKHR) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Expected Acceleration Structure to be of type "
-                  "OpTypeAccelerationStructureKHR";
-      }
+  const uint32_t hit_kind = _.GetOperandTypeId(inst, 3);
+  if (!_.IsUnsignedIntScalarType(hit_kind) || _.GetBitWidth(hit_kind) != 32) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Hit Kind must be a 32-bit unsigned int scalar";
+  }
+  return SPV_SUCCESS;
+}
 
-      const uint32_t ray_flags = _.GetOperandTypeId(inst, 1);
-      if (!_.IsIntScalarType(ray_flags) || _.GetBitWidth(ray_flags) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Ray Flags must be a 32-bit int scalar";
-      }
-
-      const uint32_t cull_mask = _.GetOperandTypeId(inst, 2);
-      if (!_.IsIntScalarType(cull_mask) || _.GetBitWidth(cull_mask) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Cull Mask must be a 32-bit int scalar";
-      }
-
-      const uint32_t sbt_offset = _.GetOperandTypeId(inst, 3);
-      if (!_.IsIntScalarType(sbt_offset) || _.GetBitWidth(sbt_offset) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "SBT Offset must be a 32-bit int scalar";
-      }
-
-      const uint32_t sbt_stride = _.GetOperandTypeId(inst, 4);
-      if (!_.IsIntScalarType(sbt_stride) || _.GetBitWidth(sbt_stride) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "SBT Stride must be a 32-bit int scalar";
-      }
-
-      const uint32_t miss_index = _.GetOperandTypeId(inst, 5);
-      if (!_.IsIntScalarType(miss_index) || _.GetBitWidth(miss_index) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Miss Index must be a 32-bit int scalar";
-      }
-
-      const uint32_t ray_origin = _.GetOperandTypeId(inst, 6);
-      if (!_.IsFloatVectorType(ray_origin) || _.GetDimension(ray_origin) != 3 ||
-          _.GetBitWidth(ray_origin) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Ray Origin must be a 32-bit float 3-component vector";
-      }
-
-      const uint32_t ray_tmin = _.GetOperandTypeId(inst, 7);
-      if (!_.IsFloatScalarType(ray_tmin) || _.GetBitWidth(ray_tmin) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Ray TMin must be a 32-bit float scalar";
-      }
-
-      const uint32_t ray_direction = _.GetOperandTypeId(inst, 8);
-      if (!_.IsFloatVectorType(ray_direction) ||
-          _.GetDimension(ray_direction) != 3 ||
-          _.GetBitWidth(ray_direction) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Ray Direction must be a 32-bit float 3-component vector";
-      }
-
-      const uint32_t ray_tmax = _.GetOperandTypeId(inst, 9);
-      if (!_.IsFloatScalarType(ray_tmax) || _.GetBitWidth(ray_tmax) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Ray TMax must be a 32-bit float scalar";
-      }
-
-      const Instruction* payload = _.FindDef(inst->GetOperandAs<uint32_t>(10));
-      if (payload->opcode() != spv::Op::OpVariable) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Payload must be the result of a OpVariable";
-      } else if (payload->GetOperandAs<spv::StorageClass>(2) !=
-                     spv::StorageClass::RayPayloadKHR &&
-                 payload->GetOperandAs<spv::StorageClass>(2) !=
-                     spv::StorageClass::IncomingRayPayloadKHR) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Payload must have storage class RayPayloadKHR or "
-                  "IncomingRayPayloadKHR";
-      }
-      break;
-    }
-
-    case spv::Op::OpReportIntersectionKHR: {
-      _.function(inst->function()->id())
-          ->RegisterExecutionModelLimitation(
-              [](spv::ExecutionModel model, std::string* message) {
-                if (model != spv::ExecutionModel::IntersectionKHR) {
-                  if (message) {
-                    *message =
-                        "OpReportIntersectionKHR requires IntersectionKHR "
-                        "execution model";
-                  }
-                  return false;
-                }
-                return true;
-              });
-
-      if (!_.IsBoolScalarType(result_type)) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "expected Result Type to be bool scalar type";
-      }
-
-      const uint32_t hit = _.GetOperandTypeId(inst, 2);
-      if (!_.IsFloatScalarType(hit) || _.GetBitWidth(hit) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Hit must be a 32-bit int scalar";
-      }
-
-      const uint32_t hit_kind = _.GetOperandTypeId(inst, 3);
-      if (!_.IsUnsignedIntScalarType(hit_kind) ||
-          _.GetBitWidth(hit_kind) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Hit Kind must be a 32-bit unsigned int scalar";
-      }
-      break;
-    }
-
-    case spv::Op::OpExecuteCallableKHR: {
-      _.function(inst->function()->id())
-          ->RegisterExecutionModelLimitation([](spv::ExecutionModel model,
-                                                std::string* message) {
+spv_result_t ValidateExecuteCallable(ValidationState_t& _,
+                                     const Instruction* inst) {
+  _.function(inst->function()->id())
+      ->RegisterExecutionModelLimitation(
+          [](spv::ExecutionModel model, std::string* message) {
             if (model != spv::ExecutionModel::RayGenerationKHR &&
                 model != spv::ExecutionModel::ClosestHitKHR &&
                 model != spv::ExecutionModel::MissKHR &&
@@ -176,29 +260,85 @@ spv_result_t RayTracingPass(ValidationState_t& _, const Instruction* inst) {
             return true;
           });
 
-      const uint32_t sbt_index = _.GetOperandTypeId(inst, 0);
-      if (!_.IsUnsignedIntScalarType(sbt_index) ||
-          _.GetBitWidth(sbt_index) != 32) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "SBT Index must be a 32-bit unsigned int scalar";
-      }
+  const uint32_t sbt_index = _.GetOperandTypeId(inst, 0);
+  if (!_.IsUnsignedIntScalarType(sbt_index) || _.GetBitWidth(sbt_index) != 32) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "SBT Index must be a 32-bit unsigned int scalar";
+  }
 
-      const auto callable_data = _.FindDef(inst->GetOperandAs<uint32_t>(1));
-      if (callable_data->opcode() != spv::Op::OpVariable) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Callable Data must be the result of a OpVariable";
-      } else if (callable_data->GetOperandAs<spv::StorageClass>(2) !=
-                     spv::StorageClass::CallableDataKHR &&
-                 callable_data->GetOperandAs<spv::StorageClass>(2) !=
-                     spv::StorageClass::IncomingCallableDataKHR) {
-        return _.diag(SPV_ERROR_INVALID_DATA, inst)
-               << "Callable Data must have storage class CallableDataKHR or "
-                  "IncomingCallableDataKHR";
-      }
+  const auto callable_data = _.FindDef(inst->GetOperandAs<uint32_t>(1));
+  if (callable_data->opcode() != spv::Op::OpVariable) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Callable Data must be the result of a OpVariable";
+  } else if (callable_data->GetOperandAs<spv::StorageClass>(2) !=
+                 spv::StorageClass::CallableDataKHR &&
+             callable_data->GetOperandAs<spv::StorageClass>(2) !=
+                 spv::StorageClass::IncomingCallableDataKHR) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Callable Data must have storage class CallableDataKHR or "
+              "IncomingCallableDataKHR";
+  }
+  return SPV_SUCCESS;
+}
 
-      break;
+spv_result_t ValidateInstanceAtLevel(ValidationState_t& _,
+                                     const Instruction* inst) {
+  _.function(inst->function()->id())
+      ->RegisterExecutionModelLimitation(
+          [](spv::ExecutionModel model, std::string* message) {
+            if (model != spv::ExecutionModel::IntersectionKHR &&
+                model != spv::ExecutionModel::AnyHitKHR &&
+                model != spv::ExecutionModel::ClosestHitKHR) {
+              if (message) {
+                *message =
+                    "Per-level instance instructions require "
+                    "IntersectionKHR, AnyHitKHR or ClosestHitKHR";
+              }
+              return false;
+            }
+            return true;
+          });
+
+  if (!_.IsIntScalarType(_.GetOperandTypeId(inst, 2), 32)) {
+    return _.diag(SPV_ERROR_INVALID_DATA, inst)
+           << "Level must be a 32-bit int scalar";
+  }
+
+  if (inst->opcode() == spv::Op::OpGetInstanceCustomIndexAtLevelAMDX ||
+      inst->opcode() == spv::Op::OpGetInstanceIdAtLevelAMDX) {
+    if (!_.IsIntScalarType(inst->type_id(), 32)) {
+      return _.diag(SPV_ERROR_INVALID_DATA, inst)
+             << "Result Type must be a 32-bit int scalar";
     }
+  } else {
+    uint32_t rows = 0, columns = 0, column_type = 0, component_type = 0;
+    if (!_.GetMatrixTypeInfo(inst->type_id(), &rows, &columns, &column_type,
+                             &component_type) ||
+        rows != 3 || columns != 4 || !_.IsFloatScalarType(component_type, 32)) {
+      return _.diag(SPV_ERROR_INVALID_DATA, inst)
+             << "Result Type must be a matrix with four columns of "
+                "three 32-bit floats";
+    }
+  }
 
+  return SPV_SUCCESS;
+}
+
+spv_result_t RayTracingPass(ValidationState_t& _, const Instruction* inst) {
+  const spv::Op opcode = inst->opcode();
+
+  switch (opcode) {
+    case spv::Op::OpGetInstanceCustomIndexAtLevelAMDX:
+    case spv::Op::OpGetInstanceIdAtLevelAMDX:
+    case spv::Op::OpGetObjectToWorldAtLevelAMDX:
+    case spv::Op::OpGetWorldToObjectAtLevelAMDX:
+      return ValidateInstanceAtLevel(_, inst);
+    case spv::Op::OpTraceRayKHR:
+      return ValidateTraceRay(_, inst);
+    case spv::Op::OpReportIntersectionKHR:
+      return ValidateReportIntersection(_, inst);
+    case spv::Op::OpExecuteCallableKHR:
+      return ValidateExecuteCallable(_, inst);
     default:
       break;
   }

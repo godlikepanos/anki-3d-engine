@@ -1,4 +1,5 @@
 // Copyright (c) 2016 Google Inc.
+// Copyright (c) 2025 Arm Ltd.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -533,6 +534,167 @@ TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
 }
 
 TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       SelectVectorsWithScalarCondition) {
+  SetTargetEnv(SPV_ENV_UNIVERSAL_1_4);
+  const std::string test =
+      R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %1 "main"
+               OpExecutionMode %1 LocalSize 1 1 1
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+       %bool = OpTypeBool
+        %int = OpTypeInt 32 1
+      %v2int = OpTypeVector %int 2
+       %true = OpConstantTrue %bool
+      %false = OpConstantFalse %bool
+      %int_1 = OpConstant %int 1
+      %int_2 = OpConstant %int 2
+      %int_3 = OpConstant %int 3
+      %int_4 = OpConstant %int 4
+
+; Since SPIR-V 1.4, the condition of OpSelect may be a scalar even when the
+; objects are vectors, in which case it selects the whole object.
+; CHECK: OpConstantComposite %v2int %int_1 %int_2
+; CHECK: OpConstantComposite %v2int %int_3 %int_4
+; CHECK: [[sel_t:%\w+]] = OpConstantComposite %v2int %int_1 %int_2
+; CHECK: [[sel_f:%\w+]] = OpConstantComposite %v2int %int_3 %int_4
+; CHECK-NOT: OpSpecConstantOp
+; CHECK: OpIAdd %v2int [[sel_t]] [[sel_f]]
+          %a = OpConstantComposite %v2int %int_1 %int_2
+          %b = OpConstantComposite %v2int %int_3 %int_4
+      %sel_t = OpSpecConstantOp %v2int Select %true %a %b
+      %sel_f = OpSpecConstantOp %v2int Select %false %a %b
+          %1 = OpFunction %void None %3
+      %label = OpLabel
+        %add = OpIAdd %v2int %sel_t %sel_f
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, true);
+}
+
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       SelectVectorsWithVectorCondition) {
+  SetTargetEnv(SPV_ENV_UNIVERSAL_1_4);
+  const std::string test =
+      R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %1 "main"
+               OpExecutionMode %1 LocalSize 1 1 1
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+       %bool = OpTypeBool
+     %v2bool = OpTypeVector %bool 2
+        %int = OpTypeInt 32 1
+      %v2int = OpTypeVector %int 2
+       %true = OpConstantTrue %bool
+      %false = OpConstantFalse %bool
+      %int_1 = OpConstant %int 1
+      %int_2 = OpConstant %int 2
+      %int_3 = OpConstant %int 3
+      %int_4 = OpConstant %int 4
+       %cond = OpConstantComposite %v2bool %true %false
+          %a = OpConstantComposite %v2int %int_1 %int_2
+          %b = OpConstantComposite %v2int %int_3 %int_4
+
+; A vector condition mixes the two objects per component.
+; CHECK: [[mix:%\w+]] = OpConstantComposite %v2int %int_1 %int_4
+; CHECK-NOT: OpSpecConstantOp
+; CHECK: OpIAdd %v2int [[mix]] [[mix]]
+        %sel = OpSpecConstantOp %v2int Select %cond %a %b
+          %1 = OpFunction %void None %3
+      %label = OpLabel
+        %add = OpIAdd %v2int %sel %sel
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, true);
+}
+
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       SelectVectorIdOverflowWhileMaterializingNullComponent) {
+  SetTargetEnv(SPV_ENV_UNIVERSAL_1_4);
+  const std::string test = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+       %bool = OpTypeBool
+     %v2bool = OpTypeVector %bool 2
+        %int = OpTypeInt 32 1
+      %v2int = OpTypeVector %int 2
+       %true = OpConstantTrue %bool
+      %false = OpConstantFalse %bool
+       %cond = OpConstantComposite %v2bool %true %false
+      %int_1 = OpConstant %int 1
+      %int_2 = OpConstant %int 2
+  %non_zero = OpConstantComposite %v2int %int_1 %int_2
+       %null = OpConstantNull %v2int
+        %sel = OpSpecConstantOp %v2int Select %cond %null %non_zero
+)";
+
+  std::string diagnostic;
+  SetMessageConsumer(
+      [&diagnostic](spv_message_level_t, const char*, const spv_position_t&,
+                    const char* message) { diagnostic = message; });
+  std::unique_ptr<IRContext> context = AssembleModule(test);
+  ASSERT_NE(context, nullptr);
+  context->set_max_id_bound(context->module()->id_bound());
+
+  FoldSpecConstantOpAndCompositePass pass;
+  EXPECT_EQ(pass.Run(context.get()), Pass::Status::Failure);
+  EXPECT_EQ(diagnostic, "ID overflow. Try running compact-ids.");
+}
+
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       SelectStructsWithScalarCondition) {
+  SetTargetEnv(SPV_ENV_UNIVERSAL_1_4);
+  const std::string test =
+      R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %1 "main"
+               OpExecutionMode %1 LocalSize 1 1 1
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+       %bool = OpTypeBool
+        %int = OpTypeInt 32 1
+     %struct = OpTypeStruct %int %int
+       %true = OpConstantTrue %bool
+      %false = OpConstantFalse %bool
+      %int_1 = OpConstant %int 1
+      %int_2 = OpConstant %int 2
+      %int_3 = OpConstant %int 3
+      %int_4 = OpConstant %int 4
+
+; Since SPIR-V 1.4, the result type of OpSelect may be a non-vector
+; composite, with a scalar condition selecting the whole object.
+; CHECK: OpConstantComposite [[struct:%\w+]] %int_1 %int_2
+; CHECK: OpConstantComposite [[struct]] %int_3 %int_4
+; CHECK: [[sel_t:%\w+]] = OpConstantComposite [[struct]] %int_1 %int_2
+; CHECK: [[sel_f:%\w+]] = OpConstantComposite [[struct]] %int_3 %int_4
+; CHECK-NOT: OpSpecConstantOp
+; CHECK: OpCompositeExtract %int [[sel_t]] 0
+; CHECK: OpCompositeExtract %int [[sel_f]] 0
+          %a = OpConstantComposite %struct %int_1 %int_2
+          %b = OpConstantComposite %struct %int_3 %int_4
+      %sel_t = OpSpecConstantOp %struct Select %true %a %b
+      %sel_f = OpSpecConstantOp %struct Select %false %a %b
+          %1 = OpFunction %void None %3
+      %label = OpLabel
+          %t = OpCompositeExtract %int %sel_t 0
+          %f = OpCompositeExtract %int %sel_f 0
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, true);
+}
+
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
        CompositeInsertVectorKeepNull) {
   const std::string test =
       R"(
@@ -699,6 +861,109 @@ TEST_F(FoldSpecConstantOpAndCompositePassBasicTest, UnfoldableOp) {
   SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, false);
 }
 
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       CooperativeMatrixReplicateOfUnfoldedSpecConstantOp) {
+  const std::string test = R"(
+               OpCapability Shader
+               OpCapability Float16
+               OpCapability VulkanMemoryModel
+               OpCapability CooperativeMatrixKHR
+               OpCapability ReplicatedCompositesEXT
+               OpExtension "SPV_KHR_cooperative_matrix"
+               OpExtension "SPV_KHR_vulkan_memory_model"
+               OpExtension "SPV_EXT_replicated_composites"
+               OpMemoryModel Logical Vulkan
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 64 1 1
+       %void = OpTypeVoid
+       %func = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+      %float = OpTypeFloat 32
+       %half = OpTypeFloat 16
+     %uint_0 = OpConstant %uint 0
+     %uint_3 = OpConstant %uint 3
+    %uint_16 = OpConstant %uint 16
+    %coopmat = OpTypeCooperativeMatrixKHR %half %uint_3 %uint_16 %uint_16 %uint_0
+    %float_1 = OpConstant %float 1
+   %one_half = OpSpecConstantOp %half FConvert %float_1
+; CHECK: OpSpecConstantCompositeReplicateEXT
+        %mat = OpSpecConstantCompositeReplicateEXT %coopmat %one_half
+       %main = OpFunction %void None %func
+      %entry = OpLabel
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, false);
+}
+
+// The folded constant must not refer to a constant declared after the
+// spec constant it replaces.
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       FoldedIAddDoesNotUseLaterConstant) {
+  const std::string test = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+     %v2uint = OpTypeVector %uint 2
+     %uint_1 = OpConstant %uint 1
+     %uint_2 = OpConstant %uint 2
+          %a = OpConstantComposite %v2uint %uint_1 %uint_2
+; CHECK: [[uint_2:%\w+]] = OpConstant %uint 2
+; CHECK: [[uint_4:%\w+]] = OpConstant %uint 4
+; CHECK-NEXT: [[sum:%\w+]] = OpConstantComposite %v2uint [[uint_2]] [[uint_4]]
+; CHECK: OpStore {{%\w+}} [[sum]]
+        %sum = OpSpecConstantOp %v2uint IAdd %a %a
+     %uint_4 = OpConstant %uint 4
+        %ptr = OpTypePointer Function %v2uint
+       %main = OpFunction %void None %fn
+          %l = OpLabel
+          %v = OpVariable %ptr Function
+               OpStore %v %sum
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, true);
+}
+
+TEST_F(FoldSpecConstantOpAndCompositePassBasicTest,
+       FoldedBitwiseNotDoesNotUseLaterConstant) {
+  const std::string test = R"(
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+     %v2uint = OpTypeVector %uint 2
+     %uint_1 = OpConstant %uint 1
+     %uint_2 = OpConstant %uint 2
+          %a = OpConstantComposite %v2uint %uint_1 %uint_2
+; CHECK: [[not_1:%\w+]] = OpConstant %uint 4294967294
+; CHECK: [[not_2:%\w+]] = OpConstant %uint 4294967293
+; CHECK-NEXT: [[not:%\w+]] = OpConstantComposite %v2uint [[not_1]] [[not_2]]
+; CHECK: OpStore {{%\w+}} [[not]]
+        %not = OpSpecConstantOp %v2uint Not %a
+      %not_1 = OpConstant %uint 4294967294
+      %not_2 = OpConstant %uint 4294967293
+        %ptr = OpTypePointer Function %v2uint
+       %main = OpFunction %void None %fn
+          %l = OpLabel
+          %v = OpVariable %ptr Function
+               OpStore %v %not
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SinglePassRunAndMatch<FoldSpecConstantOpAndCompositePass>(test, true);
+}
+
 // All types and some common constants that are potentially required in
 // FoldSpecConstantOpAndCompositeTest.
 std::vector<std::string> CommonTypesAndConstants() {
@@ -737,6 +1002,9 @@ std::vector<std::string> CommonTypesAndConstants() {
       "%inner_struct = OpTypeStruct %bool %int %float",
       "%outer_struct = OpTypeStruct %inner_struct %int",
       "%flat_struct = OpTypeStruct %bool %int %float",
+      "%flat_struct_replicate = OpTypeStruct %int %int %int",
+      "%inner_struct_replicate = OpTypeStruct %float %float %float",
+      "%outer_struct_replicate = OpTypeStruct %inner_struct_replicate %inner_struct_replicate",
 
       // common constants
       // scalar constants:
@@ -826,7 +1094,7 @@ TEST_P(FoldSpecConstantOpAndCompositePassTest, ParamTestCase) {
             StripOpNameInstructions(optimized));
 }
 
-// Tests that OpSpecConstantComposite opcodes are replace with
+// Tests that OpSpecConstantComposite opcodes are replaced with
 // OpConstantComposite correctly.
 INSTANTIATE_TEST_SUITE_P(
     Composite, FoldSpecConstantOpAndCompositePassTest,
@@ -943,6 +1211,113 @@ INSTANTIATE_TEST_SUITE_P(
                 "%quant_float = OpConstant %float 1",
               },
             }
+        // clang-format on
+    })));
+
+// Tests that OpSpecConstantCompositeReplicateEXT opcodes are replaced with
+// OpConstantCompositeReplicateEXT correctly.
+INSTANTIATE_TEST_SUITE_P(
+    CompositeReplicate, FoldSpecConstantOpAndCompositePassTest,
+    ::testing::ValuesIn(std::vector<
+                        FoldSpecConstantOpAndCompositePassTestCase>({
+        // clang-format off
+            // normal vector
+            {
+              // original
+              {
+                "%spec_v2bool = OpSpecConstantCompositeReplicateEXT %v2bool %bool_true",
+                "%spec_v2uint = OpSpecConstantCompositeReplicateEXT %v2uint %unsigned_one",
+                "%spec_v2int_a = OpSpecConstantCompositeReplicateEXT %v2int %signed_two",
+                // Spec constants whose value can not be fully resolved should
+                // not be processed.
+                "%spec_int = OpSpecConstant %int 99",
+                "%spec_v2int_b = OpSpecConstantCompositeReplicateEXT %v2int %spec_int",
+              },
+              // expected
+              {
+                "%spec_v2bool = OpConstantCompositeReplicateEXT %v2bool %bool_true",
+                "%spec_v2uint = OpConstantCompositeReplicateEXT %v2uint %unsigned_one",
+                "%spec_v2int_a = OpConstantCompositeReplicateEXT %v2int %signed_two",
+                "%spec_int = OpSpecConstant %int 99",
+                "%spec_v2int_b = OpSpecConstantCompositeReplicateEXT %v2int %spec_int",
+              },
+            },
+            // vector with null constants
+            {
+              // original
+              {
+                "%null_bool = OpConstantNull %bool",
+                "%null_int = OpConstantNull %int",
+                "%spec_v2bool = OpSpecConstantCompositeReplicateEXT %v2bool %null_bool",
+                "%spec_v3int = OpSpecConstantCompositeReplicateEXT %v3int %null_int",
+                "%spec_v4int = OpSpecConstantCompositeReplicateEXT %v4int %null_int",
+              },
+              // expected
+              {
+                "%null_bool = OpConstantNull %bool",
+                "%null_int = OpConstantNull %int",
+                "%spec_v2bool = OpConstantCompositeReplicateEXT %v2bool %null_bool",
+                "%spec_v3int = OpConstantCompositeReplicateEXT %v3int %null_int",
+                "%spec_v4int = OpConstantCompositeReplicateEXT %v4int %null_int",
+              },
+            },
+            // flat struct
+            {
+              // original
+              {
+                "%int_1 = OpConstant %int 1",
+                "%flat_1 = OpSpecConstantCompositeReplicateEXT %flat_struct_replicate %int_1",
+                // following struct should not be folded as the value of
+                // %spec_float is not determined.
+                "%spec_int = OpSpecConstant %int 1",
+                "%flat_2 = OpSpecConstantCompositeReplicateEXT %flat_struct_replicate %spec_int",
+              },
+              // expected
+              {
+                "%int_1 = OpConstant %int 1",
+                "%flat_1 = OpConstantCompositeReplicateEXT %flat_struct_replicate %int_1",
+                "%spec_int = OpSpecConstant %int 1",
+                "%flat_2 = OpSpecConstantCompositeReplicateEXT %flat_struct_replicate %spec_int",
+              }
+            },
+            // nested struct
+            {
+              // original
+              {
+                "%float_1 = OpConstant %float 1",
+                "%inner_1 = OpSpecConstantCompositeReplicateEXT %inner_struct_replicate %float_1",
+                "%outer_1 = OpSpecConstantCompositeReplicateEXT %outer_struct_replicate %inner_1",
+                // following structs should not be folded as the value of
+                // %spec_float is not determined.
+                "%spec_float = OpSpecConstant %float 1",
+                "%inner_2 = OpSpecConstantCompositeReplicateEXT %inner_struct_replicate %spec_float",
+                "%outer_2 = OpSpecConstantCompositeReplicateEXT %outer_struct_replicate %inner_2",
+              },
+              // expected
+              {
+                "%float_1 = OpConstant %float 1",
+                "%inner_1 = OpConstantCompositeReplicateEXT %inner_struct_replicate %float_1",
+                "%outer_1 = OpConstantCompositeReplicateEXT %outer_struct_replicate %inner_1",
+                "%spec_float = OpSpecConstant %float 1",
+                "%inner_2 = OpSpecConstantCompositeReplicateEXT %inner_struct_replicate %spec_float",
+                "%outer_2 = OpSpecConstantCompositeReplicateEXT %outer_struct_replicate %inner_2",
+              }
+            },
+            // composite constants touched by OpUndef should be skipped
+            {
+              // original
+              {
+                "%undef = OpUndef %float",
+                "%inner = OpConstantCompositeReplicateEXT %inner_struct_replicate %undef",
+                "%outer = OpSpecConstantCompositeReplicateEXT %outer_struct_replicate %inner",
+              },
+              // expected
+              {
+                "%undef = OpUndef %float",
+                "%inner = OpConstantCompositeReplicateEXT %inner_struct_replicate %undef",
+                "%outer = OpSpecConstantCompositeReplicateEXT %outer_struct_replicate %inner",
+              },
+            },
         // clang-format on
     })));
 

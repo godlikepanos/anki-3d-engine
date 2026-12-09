@@ -1,5 +1,326 @@
 Revision history for SPIRV-Tools
 
+v2026.6-dev 2026-11-23
+  - Start v2026.6-dev
+
+v2026.5 2026-11-23
+  - General
+    - Add BSD-3-Clause to LICENSE (#6988)
+    - Fix finite-range checks and rounding carries in HexFloat::castTo (#6902)
+    - CMake: install linter.hpp, order libraries in SPIRV-Tools.pc for static linking, and fix Target vs Targets naming in exported config (#7000, #6875, #6810)
+    - Bazel: remove WORKSPACE (#7001)
+    - Improve build time by moving code to source files (#7010)
+    - Various build system and dependency updates (Bazel, CMake, Abseil, SPIRV-Headers)
+  - Optimizer
+    - Add pass to convert uniform buffers to push constants (#6974)
+    - Add nonwritable-propagation pass (#6844)
+    - Add constant folding for more GLSL.std.450 extended instructions, including SAbs and FAbs (#6983, #6930)
+    - Add OpMemberDecorateIdEXT support (#7021)
+    - Allow SPV_KHR_float_controls in local optimizations (#7017)
+    - Handle OpTypeCooperativeMatrixNV and OpTypeVectorIdEXT in fix-storage-class access chains (#6982, #6971)
+    - Harden passes against ID overflow and fix memory leaks on ID overflow (#6877, #6878, #6887)
+    - Reduce memory usage in redundancy elimination (#6962)
+    - Correctness fixes for constant folding: OpSelect with scalar condition, 8/16-bit constants without Int8/Int16, spec constants, OpCompositeInsert index bounds, vector reciprocals, and fp8 (#6843, #6990, #6993, #6922, #6936, #6677)
+    - Correctness fixes for combine-access-chains (#7030, #7031)
+    - Stability fixes for merge-return, loop dependence analysis, null composite constants, cooperative matrix replicates, eliminate dead members, and function declarations (#6885, #6985, #6984, #6975, #6916, #6995)
+  - Validator
+    - Allow BFloat16ArithmeticEXT to permit BFloat16 on arithmetic/relational ops and OpenCL.std extended instructions (#6813)
+    - Improve SPV_EXT_descriptor_heaps validation, including OpImageTexelPointer, direct heap access, OpCopyMemory on opaque descriptors, OffsetId/ArrayStrideId, and OpConstantSizeOfEXT (#7023, #7028, #6929, #6937, #7029, #6949, #6939)
+    - Improve NonSemantic.Shader.DebugInfo validation and fix related crashes (#6944, #6943, #7026, #6965, #6946, #6915)
+    - Require 32-bit cooperative matrix load/store strides and validate CoopMat MulAdd float with Signed operands (#7033, #6924)
+    - Add ray tracing and ray query checks: static RayQuery/RayTracing values, RayQuery in structs, OpCopyObject of RayQuery, RT Volatile memory model, and SER capability requirements (#5567, #6898, #6952, #6868, #7007)
+    - Fix untyped pointer validation for OpLifetimeStart/Stop, variable-length arrays, FPRoundingMode, and storage class operands (#7012, #6928, #6956, #6940)
+    - Validate OpBranchConditional branch weights (#6959)
+    - Add ExecutionModeTakesIdOperands validation (#6992)
+    - Add Vulkan checks: Image mask 04865, OpUndef result type, banned OpConstantNull, StencilRefReplacingEXT, Bool in PhysicalStorageBuffer, and Component of array-of-arrays (#6961, #6931, #6960, #6917, #6935, #6866)
+    - Fix Mesh builtin validation and matrix explicit layouts (#6958, #6957, #7020)
+    - Add OpenCL checks: reject Initializer for Workgroup OpVariable and printf format pointers to arrays (#7006, #6942)
+    - Don't look through pointers when checking 8/16-bit types (#7035)
+    - Performance improvements, reducing parsing passes and allocations (#6910, #6906, #6907, #6909, #6908, #6904, #6905)
+    - Fix crashes in OpAbortKHR, pointer compare, and long vector OpVectorShuffle (#6934, #6938, #6918)
+  - Disassembler
+    - Fix crash when reordering blocks with missing branch targets (#6920)
+  - Fuzzer
+    - Restrict atomic loads and stores to scalar types and handle composites without static index bounds (#6889, #6890)
+
+v2026.4 2026-09-09
+  - Optimizer
+    - Add pass to convert typed pointers to untyped pointers (`--convert-to-untyped`) (#6714)
+    - Support optimizing shaders using SPV_KHR_opacity_micromap across dead-code elimination and local passes (#6833)
+    - Add folding rule to dissolve OpCopyLogical of OpCompositeConstruct in simplification pass (#6746)
+    - Harden optimizer passes against ID overflow (#6851, #6852, #6857, #6858, #6863)
+    - Filter duplicate decorations during module serialization to binary (#6828)
+    - Correctness fixes for vector constant folding size and OpSelect folding pre-SPIR-V 1.4 (#6798, #6827)
+    - Stability fixes for IRContext analysis handling, debug info stripping, and eliminate dead functions (#6765, #6797, #6799)
+  - Validator
+    - Support and validate SPV_EXT_cooperative_matrix_maintenance1 (#6825)
+    - Support and validate SPV_QCOM_image_processing3 and OpImageGatherQCOM (#6672)
+    - Add validation for NonSemantic.DebugPrintf extended instruction set (#6861)
+    - Validate OpAbortKHR explicit layout message type and require scalar packing (#6854, #6859)
+    - Tighten relaxed block layout alignments and add explicit alignment VUIDs (#6819, #6853)
+    - Validate Offset decoration on Input/Output storage classes and add VUID 12509 (#6835, #6855)
+    - Allow OpExtInstWithForwardRefsKHR in generic non-semantic instruction sets (#6847)
+    - Restrict Workgroup execution scope to OpGroupNonUniformRotateKHR for non-uniform group operations (#6811)
+    - Validate OpControlBarrierArriveEXT execution and memory scopes (#6782)
+    - Allow Generic pointer casts to and from CodeSectionINTEL storage class (#6787)
+    - Allow BFloat16 and FP8 result types in OpExtInst (#6734)
+    - Validate OpSourceContinued order following OpSource (#6840)
+    - Correctness fixes for >64-bit integer constant evaluation and AliasScopeINTELMask/NoAliasINTELMask operand counting (#6816, #6791, #6865)
+    - Validate ArrayStride on OpConstantDataKHR result types (#6870)
+    - Add validation for UTFEncodedKHR decoration on array types (#6872)
+    - Validate that OpAbortKHR Message Type is a concrete type (#6873)
+  - Linker
+    - Detect duplicate exported definitions without imports to prevent ODR violations (#6750)
+  - Assembler/Disassembler
+    - Initialize parsed operand floating-point encoding to ensure deterministic disassembly of literal floats (#6834)
+
+v2026.3 2026-07-08
+  - General
+    - Support SPV_QCOM_multiple_wait_queues, SPV_KHR_opacity_micromap, and SPV_EXT_ocp_microscaling_types (#6671, #6670, #6772)
+    - Add ArmExperimentalMLOperations and NonSemantic.Graph.DebugInfo instruction sets (#6692, #6666)
+    - Fix unbounded memory usage in FriendlyNameMapper (#6763)
+    - Improved hex-float compilation and float equality testing (#6778, #6783)
+    - Various build system and dependency updates (Bazel, GN, Protobuf, Abseil)
+  - Optimizer
+    - Stability fixes for DeadBranchElimPass, CodeSinkingPass, and OrderBlocks (#6764, #6703, #6676)
+    - Improved handling of tensor constants, non-semantic instructions, and loop decorations (#6684, #6721, #6719, #6690)
+    - Add folding rule for extract from copy logical and prevent word limit overflows (#6725, #6722)
+  - Validator
+    - Support SPV_EXT_ocp_microscaling_types, SPV_EXT_split_barrier, and SPV_ARM_graph (#6779, #6732, #6694)
+    - Support for SPV_NV_cooperative_matrix_decode_vector and Intel extensions (#6693, #6717, #6665)
+    - Enhanced error reporting with source line printing and Shader Debug Info (#6648, #6698, #6691, #6686, #6685, #6681)
+    - Correctness fixes for ray queries, descriptors, OpSpecConstantOp, and array validation (#6710, #6729, #6731, #6777, #6709)
+    - Disallow duplicate targets for OpGroupDecorate and multiple graph entry points (#6720, #6754)
+  - Assembler/Disassembler
+    - Support for SPV_QCOM_image_processing3 (#6776)
+    - Performance and correctness improvements in the disassembler and tools (#6757, #6650)
+
+v2026.2 2026-04-24
+  - General
+    - Fix build for NonSemanticShaderDebugInfo in GN (#6647)
+    - Support SPV_KHR_abort and SPV_KHR_constant_data (#6625)
+    - Support versioned NonSemanticShaderDebugInfo imports (#6555)
+    - Fix C++20 compilation issue with large integer literals (#6557)
+    - Remove SVA (Shader Validation Assistant) (#6550)
+    - Improved Kokoro build configuration and storage usage (#6573, #6551)
+    - Various dependency rolls and CI updates
+  - Optimizer
+    - Fold OpCompositeExtract feeding from OpCopyLogical or OpLoad (#6614)
+    - Fix DebugValue placements and initialization (#6599, #6626)
+    - Support OpConstantCompositeReplicateEXT in constant manager (#6616)
+    - Aggressive DCE support for untyped pointers and OpUntypedVariableKHR (#6602, #6607)
+    - Optimize SPV_EXT_opacity_micromap and SPV_EXT_shader_invocation_reorder (#6571)
+    - Add LegalizeMultidimArrayPass and improve access chain reordering (#6535, #6545)
+    - Added various folding and reassociation rules (#6453, #6504, #6454, #6456)
+    - Support for optimizing SPV_NV_push_constant_bank (#6547)
+  - Validator
+    - Add validation for 4-bit integer types (#6644)
+    - Support and validate SPV_KHR_constant_data (OpConstantDataKHR, OpSpecConstantDataKHR) (#6646, #6643, #6642)
+    - Validate NonSemanticShaderDebugInfo 101 and versioned imports (#6635, #6555)
+    - Improve validation for Intel SPIR-V extensions and various KHR/EXT extensions (#6232, #6589, #6583, etc.)
+    - Extensive validation coverage for OpSpecConstantOp (#6596, #6585, #6582, #6579, #6578, #6576)
+    - Check output location uniqueness for GeometryStreams (#6630)
+    - Improved validation for variables, constants, and types (#6634, #6598, #6595, #6568)
+    - Added validation for several new opcodes and capabilities (OpGroupAsyncCopy, OpLifetimeStart/Stop, etc.) (#6519, #6514, #6515)
+  - Assembler/Disassembler
+    - Add --handle-unknown-opcodes flag to spirv-dis (#6604)
+    - Handle leading + in hex float literals in assembler (#6565)
+    - Validate bit width of float types with explicit encodings in assembler (#6562)
+
+v2026.1 2026-01-22
+  - General
+    - spirv-tools: Fix infinite recursion in SmallVector::operator== on MSVC (#6470)
+    - Add support for SPV_NV_push_constant_bank (#6507)
+    - Enable UseMultiToolTask for msbuild performance (#6472)
+    - Fix asan error in stack usage (#6434)
+    - Fix crash in array length validation (#6500)
+    - Fix infinite loop in logical pointer validation (#6450)
+    - Implement SPV_EXT_descriptor_heap (#6503)
+  - Optimizer
+    - Adding constant folding for NMin, NMax and NClamp (#6433)
+    - Also remap DebugScope instructions (#6501)
+    - Change ValueNumber to use spivOpcodeIsCommutativeBinaryOperator (#6431)
+    - Extending factoring folding rules to support subtraction (#6432)
+    - Extending negation folding rules (#6444)
+    - Folding Rules For Common Comparisons (#6437)
+    - Folding rules for negation and cancellation (#6452)
+    - Harden CFGCleanupPass against ID overflow (#6439)
+    - Harden CombineAccessChainsPass against ID overflow (#6440)
+    - Harden CopyPropagateArraysPass against ID overflow (#6441)
+    - Remove lingering debug-scopes. (#6416)
+    - add adce test for debug declare (#6462)
+    - fix adce when ns debug info present (#6217) (#6420)
+  - Validator
+    - Handle OpTypeVectorIdEXT in validate_interfaces.cpp (#6492)
+    - Validate SPV_EXT_long_vector (#6471)
+    - Validate floats/int Image Operands are 32-bit (#6477)
+    - Add Mesh Shading Read Output check (#6426)
+    - Add Mesh/Task to check for LocalSize (#6459)
+    - Add missing LOD non-zero MS (#6496)
+    - Add width to IsFloatScalarType (#6489)
+    - Better atomic storage class message (#6425)
+    - Better error message when types are the same (#6427)
+    - Check Mesh Topology builtin by entry point (#6457)
+    - Check for CoopMat scope (#6442)
+    - Combine Image Coordinate checks (#6494)
+    - Fix crash with bad OpUntypedArrayLengthKHR (#6493)
+    - Label VUID 10823 (#6488)
+    - Provide RuntimeDescriptorArray hint in message (#6448)
+    - Use new StorageClassToString util (#6460)
+    - Use validation_state.cpp helpers (#6478)
+    - Validate ImageQuerySizeLod is 32-bit (#6479)
+    - Validate Mesh Shader output are an array (#6449)
+    - add missing relational ops to InvalidTypePass (#6495)
+  - Diff
+    - diff: Match OpExtInst in debug and types/values sections (#6430)
+
+v2025.5 2025-11-18
+  - General
+  - Validator
+  - Optimizer
+    - spirv-opt: Add a folding rule for `OpBitReverse` and fix `OpBitCast` to support lower to higher bit conversions. (#6321)
+    - spirv-opt: Add basic support for graphs (#6351)
+    - spirv-opt: Adding folding rules for bitwise and (#6361)
+    - spirv-opt: Adding normal form to ValueNumber calculation (#6371)
+    - spirv-opt: Cache IsReadOnlyLoad in ValueNumberTable (#6385)
+    - spirv-opt: Clone decorations when unrolling loops (#6373)
+    - spirv-opt: Correct ADCE bug keeping dead DebugValue Value operands (#6368)
+    - spirv-opt: Fix constant folding for `OpBitcast` on signed integers. (#6378)
+    - spirv-opt: Fix id overflow in ConvertToSampledImage (#6339)
+    - spirv-opt: Handle ID overflow in AggressiveDCEPass (#6366)
+    - spirv-opt: Handle ID overflow in SplitCombinedImageSamplerPass (#6406)
+    - spirv-opt: Handle id overflow in CCP and constant folding (#6367)
+    - spirv-opt: Handle id overflow in MergeReturnPass (#6340)
+    - spirv-opt: Handle id overflow in amd_ext_to_khr (#6403)
+    - Add `SPV_KHR_maximal_reconvergence` to the allowlist (#6372)
+    - Adding folding rules for commutive bitwise operations (xor/or/and). (#6358)
+    - [OPT] Move definition of Pass::Status to Utils (#6402)
+  - Validator:
+    - spirv-val: Add LocalInvocationIndex checks (#6395)
+    - spirv-val: Add validation for SPV_KHR_fma (#6388)
+    - spirv-val: Break up the 3000 line ValidateExtInst function (#6364)
+    - spirv-val: Fix VUID churn for 10685 (#6389)
+    - spirv-val: Improve Explicit Layout message (#6331)
+    - spirv-val: Use spvOpcodeString consistently (#6393)
+    - Relax validation rule for DebugGlobalVariable variable (#6382)
+    - Validate SPV_EXT_shader_64bit_indexing (#6376)
+    - Validate logical pointer restrictions (#6240)
+    - [tools/val] fix u8str for real this time (#6341)
+    - Add VK_EXT_shader_uniform_buffer_unsized_array (#6386)
+  - Assembler
+    - Add as/dis support for Arm.MotionEngine.100 extended instruction set (#6284)
+    - spirv-as: fix command line for stdin as input (#6398)
+
+v2025.4 2025-09-22
+  - General
+    - Add support for SPV_INTEL_function_variants (#6211, #6195)
+    - Add support for SPV_ARM_graph (#6177)
+    - Add support for SPV_INTEL_inline_assembly (#6210)
+    - Add support for SPV_QCOM_cooperative_matrix_conversion (#6252)
+    - Add BFloat16 encoding support (#6222)
+    - Allow mimalloc in static builds (#6267)
+    - Allow processing of directories in spirv-val (#6292)
+  - Optimizer
+    - Handle ID overflow in many passes (#6310, #6325, #6302, #6309, #6306, #6305, #6304, #6299, #6301, #6312)
+    - Add support for OpTypeGraphARM and tensors to type manager (#6247, #6202)
+    - Add Geometry capability to the trim pass (#6278)
+    - Support CCP for 16bit integer min and max operations. (#6280, #6287)
+    - Fix ADCE DebugDeclare DebugValue treatment (#6179)
+    - Fix lerp and fmix folding with half types (#6293, #6297)
+    - Fix trimming pass with OpNop (#6314)
+    - Support OpSpecConstantCompositeReplicateEXT in FoldSpecConstantOpAndCompositePass (#6315)
+    - Fix OpUndef placement in ADCE (#6154)
+    - Add null checks for MakeSClampInst and GetValueForType (#6324)
+    - Fix crash if shader uses linkage decoration (#6191)
+  - Validator
+    - Update memory semantics rules to match the specification (#6096)
+    - Validate PhysicalStorageBuffer alignment (#6266)
+    - Validate DescriptorSet and Binding decorations for all relevant variables (#6242)
+    - Validate that OpDecorateId IDs are well-ordered (#6227)
+    - Add validation for SPV_QCOM_image_processing (#6268)
+    - Add validation for Patch Decoration (#6219)
+    - Add validation for PrimitiveID (#6209)
+    - Add Workgroup Size check for Compute Derivatives (#6294)
+    - Allow compare-exchange semantics equal=Release and unequal=Acquire (#6286)
+    - Accept graphs with no inputs and/or no body (#6291)
+    - Fix GetLargestScalarType with untyped PSB (#6327)
+    - Fix Mesh Builtin checking for signed int and multi-entrypoint shaders (#6238, #6313)
+    - Fix OpTensor{Read,Write}ARM for tensors with a spec constant rank (#6206)
+    - Accept NonReadable/NonWritable on tensor variables in UniformConstant (#6184)
+    - Fix location of DebugFunctionDefinition instruction (#6198)
+    - Print SPIR-V version info in error message (#6283)
+  - Assembler
+    - Fix docs: need '-' arg to specify stdin (#6194)
+  - Disassembler
+    - Fix missing color on result ID (#6272)
+  - Diff
+    - Add spirv-diff to list of install targets (#6258)
+
+v2025.3 2025-06-23
+  - General
+    - Add mimalloc to improve multithreaded performance (#6188)
+    - python: Use type annotations compatible with python 3.8 (#6119)
+    - fix clang-20 build issue (#6103)
+  - Optimizer
+    - Add --canonicalize-ids pass (#6174)
+    - Keep instructions used by the DebugBuildIdentifier (#6189)
+    - opt: Pass DebugDeclare scope to DebugValue (#6178)
+    - Add SPV_NV_linear_swept_spheres to allow list. (#6168)
+    - Add initial support for SPV_EXT_float8 (#6170)
+    - Keep DebugBuildIdentifier during dce (#6166)
+    - Add SPV_NV_cluster_acceleration_structure to allow lists (#6163)
+    - [OPT] prevent private_to_local_pass optimizing double pointer (#6161)
+    - [OPT] Use conservative default case for `GetPtr` (#6158)
+    - [OPT] Set the BB for the debug instruction when moved. (#6153)
+    - Add support for SPV_ARM_tensors (#6134)
+    - [opt] Move debug instruction when neccessary in copy prop arrays. (#6142)
+    - [OPT] Remove recursion from redundancy_elimination (#6141)
+    - opt: add SPV_NV_shader_invocation_reorder to allowlist (#6122)
+  - Validator
+    - spirv-val: tidy up validation of type constraints for IDs (#6185)
+    - Add validation support for MeshEXT based on the spec update PR https://github.com/KhronosGroup/Vulkan-Docs/pull/2475 (#6171)
+    - spirv-val: Label maintenance9 new VUID (#6176)
+    - spirv-val: add positive test for FP8 cooperative matrices (#6175)
+    - spirv-val: Give hints when user is forgetting feature bit (#6164)
+    - val: Fix CullPrimitiveEXT array of bool (#6155)
+    - [spirv-val] Add the validation checks for SPV_QCOM_tile_shading (#6130)
+    - spirv-val: allow Float16 in OpenCL environments (#6110)
+    - spirv-val: Update 1.4.312 VUID churn (#6082)
+  - Assembler
+    - Add minimal as/dis support for TOSA.001000.1 extended instruction set (#6183)
+  - Disassembler
+    - spirv-dis: Set a hard limit on last_instruction_comment_alignment_ (#6149)
+
+v2025.2 2025-04-22
+  - General
+    - Add SPV_KHR_bfloat16 support (#6057)
+  - Optimizer
+    - Fold bitwise operator and arithmetic with 0 (#6013)
+    - Support scalar replacement of large structs (#6019)
+    - Support optimization of OpCopyLogical (#6016)
+    - add pass to split combined image samplers (#6035)
+    - value numbering: preserve loads of image, sampler, sampled image (#6059)
+    - Delete decoration for OpPhi when unrolling (#6064)
+    - Add QuadControlKHR to trim pass and allow lists (#6068)
+    - In copy propagate arrays, debug instructions are not stores. (#6078)
+    - Minimal opt support for SPV_KHR_untyped_pointers (#6087)
+  - Validator
+    - Add validation for invalid layout decoration usage (#6012, #6020)
+    - Add Vulkan Aligned PowerOfTwo check (#6027)
+    - Validate PhysicalStorageBuffer Stage Interface (#6000)
+    - Update location/component conflict validation (#5993)
+    - add resolve-binding-conflicts pass (#6044)
+    - Check that layouts match runtime array requirement (#6048)
+    - Validation for relaxed control barrier with storage class semantics (#5984)
+    - Validate version requirement for Vulkan Memory Model (#6042)
+    - Add support for pointer types in vector when using extension SPV_INTEL_masked_gather_scatter (#6041)
+    - Restrict VUID 09557 to Vulkan environments (#6080)
+    - Add Vulkan 1.3 and 1.4 capability checks (#6063)
+  - Assembler
+    - Add OpUnknown pseudo-instruction (#6024)
+  - Diff
+    - Try to pair functions by their complete type. (#6021)
+
 v2025.1 2025-02-28
   - General
     - diff: Fix crash in OpString matching (#5988)

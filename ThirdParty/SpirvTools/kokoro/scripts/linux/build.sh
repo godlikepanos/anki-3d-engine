@@ -35,14 +35,40 @@ function chown_dir() {
   fi
 }
 
+# Translate a path under KOKORO_ROOT_DIR to the corresponding host VM path under
+# KOKORO_HOST_ROOT_DIR when running Docker sibling containers on Kokoro Instances.
+function to_host_path() {
+  local path="$1"
+  if [ -n "${KOKORO_HOST_ROOT_DIR:-}" ] && [ -n "${KOKORO_ROOT_DIR:-}" ]; then
+    local container_root="${KOKORO_ROOT_DIR%/}"
+    local host_root="${KOKORO_HOST_ROOT_DIR%/}"
+    if [ "${path}" = "${container_root}" ]; then
+      echo "${host_root}"
+    elif [[ "${path}" == "${container_root}/"* ]]; then
+      echo "${host_root}${path#${container_root}}"
+    else
+      echo "${path}"
+    fi
+  else
+    echo "${path}"
+  fi
+}
+
+# Set up a volume mapping for kokoro artifacts only if the corresponding
+# env var exists. The env var will not exist when manally testing this script.
+ARTIFACTS_MAPPING=
+if [ -n "${KOKORO_ARTIFACTS_DIR}" ]; then
+  ARTIFACTS_MAPPING="--volume $(to_host_path "${KOKORO_ARTIFACTS_DIR}"):${KOKORO_ARTIFACTS_DIR}"
+fi
+
 set +e
 # Allow build failures
 
 # "--privileged" is required to run ptrace in the asan builds.
 docker run --rm -i \
   --privileged \
-  --volume "${ROOT_DIR}:${ROOT_DIR}" \
-  --volume "${KOKORO_ARTIFACTS_DIR}:${KOKORO_ARTIFACTS_DIR}" \
+  --volume "$(to_host_path "${ROOT_DIR}"):${ROOT_DIR}" \
+  $ARTIFACTS_MAPPING \
   --workdir "${ROOT_DIR}" \
   --env SCRIPT_DIR=${SCRIPT_DIR} \
   --env ROOT_DIR=${ROOT_DIR} \
@@ -58,6 +84,7 @@ RESULT=$?
 # This is important. If the permissions are not fixed, kokoro will fail
 # to pull build artifacts, and put the build in tool-failure state, which
 # blocks the logs.
-chown_dir "${ROOT_DIR}/build"
-chown_dir "${ROOT_DIR}/external"
+for d in build external testing buildtools out; do
+  [ ! -d "${ROOT_DIR}/$d" ] || chown_dir "${ROOT_DIR}/$d"
+done
 exit $RESULT

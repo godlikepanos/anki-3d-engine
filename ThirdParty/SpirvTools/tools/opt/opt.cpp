@@ -152,6 +152,20 @@ Options (in lexicographical order):)",
                descriptor set and binding that is one of the given pairs, it
                will be converted to a sampled image.)");
   printf(R"(
+  --convert-ubo-to-push-constant=name
+               Convert the unique uniform buffer with the given variable or
+               block name to push constants, preserving its layout. Remove its
+               Binding, DescriptorSet, and redundant NonWritable decorations.
+               The module must not already contain a push constant variable.
+               Inline pointer arguments first. Intended for Vulkan shaders;
+               explicit OpenGL target environments are rejected. The application
+               must update its pipeline layout and respect push constant limits.
+               This changes the shader interface.)");
+  printf(R"(
+  --convert-ubo-to-push-constant-by-binding=set:binding
+               Like --convert-ubo-to-push-constant, but selects by descriptor set
+               and binding instead of a debug name.)");
+  printf(R"(
   --copy-propagate-arrays
                Does propagation of memory references when an array is a copy of
                another.  It will only propagate an array if the source is never
@@ -279,6 +293,10 @@ Options (in lexicographical order):)",
                option --relax-logical-pointer to the validator.)",
          GetLegalizationPasses().c_str());
   printf(R"(
+  --legalize-multidim-array
+               Replace multidimensional arrays of resources with single-dimensional
+               arrays. Run combine-access-chains before this pass.)");
+  printf(R"(
   --local-redundancy-elimination
                Looks for instructions in the same basic block that compute the
                same value, and deletes the redundant ones.)");
@@ -348,6 +366,13 @@ Options (in lexicographical order):)",
                entry points in the module.
                Note: when adding the execution mode, no attempt is made to
                determine if any ray tracing repack instructions are used.)");
+  printf(R"(
+  --nonwritable-propagation
+               Decorate a buffer variable NonWritable when every member of its
+               struct is already decorated NonWritable, then remove the
+               now-redundant member decorations.  Some producers only decorate
+               the members, which hides the decoration from consumers that
+               read it off the variable.)");
   printf(R"(
   --loop-unswitch
                Hoists loop-invariant conditionals out of loops by duplicating
@@ -445,6 +470,15 @@ Options (in lexicographical order):)",
   --relax-logical-pointer
                Forwards this option to the validator.  See the validator help
                for details.)");
+  printf(R"(
+  --canonicalize-ids
+               Canonicalize IDs to improve compression of SPIR-V binary files. The resulting
+               modules have an increased ID range (IDs are not as tightly packed
+               around zero), but will compress better when multiple modules are
+               compressed together, since the compressor's dictionary can find better
+               cross module commonality. This pass should be run after most optimization
+               passes except for --strip-debug because this pass will use OpName to
+               canonicalize IDs. i.e. Run --strip-debug after this pass.)");
   printf(R"(
   --relax-struct-store
                Forwards this option to the validator.  See the validator help
@@ -739,7 +773,7 @@ OptStatus ParseFlags(int argc, const char** argv,
                      spvtools::ValidatorOptions* validator_options,
                      spvtools::OptimizerOptions* optimizer_options) {
   std::vector<std::string> pass_flags;
-  bool preserve_interface = true;
+  bool preserve_interface = false;
   for (int argi = 1; argi < argc; ++argi) {
     const char* cur_arg = argv[argi];
     if ('-' == cur_arg[0]) {

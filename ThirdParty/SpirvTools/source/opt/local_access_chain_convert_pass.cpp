@@ -20,6 +20,7 @@
 
 #include "ir_context.h"
 #include "iterator.h"
+#include "source/opt/debug_info_manager.h"
 #include "source/util/string_utils.h"
 
 namespace spvtools {
@@ -354,15 +355,15 @@ bool LocalAccessChainConvertPass::AllExtensionsSupported() const {
     if (extensions_allowlist_.find(extName) == extensions_allowlist_.end())
       return false;
   }
-  // only allow NonSemantic.Shader.DebugInfo.100, we cannot safely optimise
-  // around unknown extended
-  // instruction sets even if they are non-semantic
+  // Only allow NonSemantic.Shader.DebugInfo (any version); we cannot safely
+  // optimise around unknown extended instruction sets even if non-semantic.
   for (auto& inst : context()->module()->ext_inst_imports()) {
     assert(inst.opcode() == spv::Op::OpExtInstImport &&
            "Expecting an import of an extension's instruction set.");
     const std::string extension_name = inst.GetInOperand(0).AsString();
     if (spvtools::utils::starts_with(extension_name, "NonSemantic.") &&
-        extension_name != "NonSemantic.Shader.DebugInfo.100") {
+        !spvtools::utils::starts_with(extension_name,
+                                      "NonSemantic.Shader.DebugInfo.")) {
       return false;
     }
   }
@@ -399,41 +400,87 @@ Pass::Status LocalAccessChainConvertPass::Process() {
 
 void LocalAccessChainConvertPass::InitExtensions() {
   extensions_allowlist_.clear();
-  extensions_allowlist_.insert(
-      {"SPV_AMD_shader_explicit_vertex_parameter",
-       "SPV_AMD_shader_trinary_minmax", "SPV_AMD_gcn_shader",
-       "SPV_KHR_shader_ballot", "SPV_AMD_shader_ballot",
-       "SPV_AMD_gpu_shader_half_float", "SPV_KHR_shader_draw_parameters",
-       "SPV_KHR_subgroup_vote", "SPV_KHR_8bit_storage", "SPV_KHR_16bit_storage",
-       "SPV_KHR_device_group", "SPV_KHR_multiview",
-       "SPV_NVX_multiview_per_view_attributes", "SPV_NV_viewport_array2",
-       "SPV_NV_stereo_view_rendering", "SPV_NV_sample_mask_override_coverage",
-       "SPV_NV_geometry_shader_passthrough", "SPV_AMD_texture_gather_bias_lod",
-       "SPV_KHR_storage_buffer_storage_class",
-       // SPV_KHR_variable_pointers
-       //   Currently do not support extended pointer expressions
-       "SPV_AMD_gpu_shader_int16", "SPV_KHR_post_depth_coverage",
-       "SPV_KHR_shader_atomic_counter_ops", "SPV_EXT_shader_stencil_export",
-       "SPV_EXT_shader_viewport_index_layer",
-       "SPV_AMD_shader_image_load_store_lod", "SPV_AMD_shader_fragment_mask",
-       "SPV_EXT_fragment_fully_covered", "SPV_AMD_gpu_shader_half_float_fetch",
-       "SPV_GOOGLE_decorate_string", "SPV_GOOGLE_hlsl_functionality1",
-       "SPV_GOOGLE_user_type", "SPV_NV_shader_subgroup_partitioned",
-       "SPV_EXT_demote_to_helper_invocation", "SPV_EXT_descriptor_indexing",
-       "SPV_NV_fragment_shader_barycentric",
-       "SPV_NV_compute_shader_derivatives", "SPV_NV_shader_image_footprint",
-       "SPV_NV_shading_rate", "SPV_NV_mesh_shader", "SPV_EXT_mesh_shader",
-       "SPV_NV_ray_tracing", "SPV_KHR_ray_tracing", "SPV_KHR_ray_query",
-       "SPV_EXT_fragment_invocation_density", "SPV_KHR_terminate_invocation",
-       "SPV_KHR_subgroup_uniform_control_flow", "SPV_KHR_integer_dot_product",
-       "SPV_EXT_shader_image_int64", "SPV_KHR_non_semantic_info",
-       "SPV_KHR_uniform_group_instructions",
-       "SPV_KHR_fragment_shader_barycentric", "SPV_KHR_vulkan_memory_model",
-       "SPV_NV_bindless_texture", "SPV_EXT_shader_atomic_float_add",
-       "SPV_EXT_fragment_shader_interlock",
-       "SPV_KHR_compute_shader_derivatives", "SPV_NV_cooperative_matrix",
-       "SPV_KHR_cooperative_matrix", "SPV_KHR_ray_tracing_position_fetch",
-       "SPV_AMDX_shader_enqueue", "SPV_KHR_fragment_shading_rate"});
+  extensions_allowlist_.insert({
+      "SPV_AMD_shader_explicit_vertex_parameter",
+      "SPV_AMD_shader_trinary_minmax",
+      "SPV_AMD_gcn_shader",
+      "SPV_KHR_float_controls",
+      "SPV_KHR_shader_ballot",
+      "SPV_AMD_shader_ballot",
+      "SPV_AMD_gpu_shader_half_float",
+      "SPV_KHR_shader_draw_parameters",
+      "SPV_KHR_subgroup_vote",
+      "SPV_KHR_8bit_storage",
+      "SPV_KHR_16bit_storage",
+      "SPV_KHR_device_group",
+      "SPV_KHR_multiview",
+      "SPV_NVX_multiview_per_view_attributes",
+      "SPV_NV_viewport_array2",
+      "SPV_NV_stereo_view_rendering",
+      "SPV_NV_sample_mask_override_coverage",
+      "SPV_NV_geometry_shader_passthrough",
+      "SPV_AMD_texture_gather_bias_lod",
+      "SPV_KHR_storage_buffer_storage_class",
+      // SPV_KHR_variable_pointers
+      //   Currently do not support extended pointer expressions
+      "SPV_AMD_gpu_shader_int16",
+      "SPV_KHR_post_depth_coverage",
+      "SPV_KHR_shader_atomic_counter_ops",
+      "SPV_EXT_shader_stencil_export",
+      "SPV_EXT_shader_viewport_index_layer",
+      "SPV_AMD_shader_image_load_store_lod",
+      "SPV_AMD_shader_fragment_mask",
+      "SPV_EXT_fragment_fully_covered",
+      "SPV_AMD_gpu_shader_half_float_fetch",
+      "SPV_GOOGLE_decorate_string",
+      "SPV_GOOGLE_hlsl_functionality1",
+      "SPV_GOOGLE_user_type",
+      "SPV_NV_shader_subgroup_partitioned",
+      "SPV_EXT_demote_to_helper_invocation",
+      "SPV_EXT_descriptor_indexing",
+      "SPV_EXT_descriptor_heap",
+      "SPV_NV_fragment_shader_barycentric",
+      "SPV_NV_compute_shader_derivatives",
+      "SPV_NV_shader_image_footprint",
+      "SPV_NV_shading_rate",
+      "SPV_NV_mesh_shader",
+      "SPV_EXT_mesh_shader",
+      "SPV_NV_ray_tracing",
+      "SPV_KHR_ray_tracing",
+      "SPV_KHR_ray_query",
+      "SPV_EXT_fragment_invocation_density",
+      "SPV_KHR_terminate_invocation",
+      "SPV_KHR_shader_clock",
+      "SPV_KHR_subgroup_uniform_control_flow",
+      "SPV_KHR_integer_dot_product",
+      "SPV_EXT_shader_image_int64",
+      "SPV_KHR_non_semantic_info",
+      "SPV_KHR_uniform_group_instructions",
+      "SPV_KHR_fragment_shader_barycentric",
+      "SPV_KHR_vulkan_memory_model",
+      "SPV_NV_bindless_texture",
+      "SPV_EXT_shader_atomic_float_add",
+      "SPV_EXT_fragment_shader_interlock",
+      "SPV_KHR_compute_shader_derivatives",
+      "SPV_NV_cooperative_matrix",
+      "SPV_KHR_cooperative_matrix",
+      "SPV_EXT_cooperative_vector",
+      "SPV_KHR_ray_tracing_position_fetch",
+      "SPV_AMDX_shader_enqueue",
+      "SPV_KHR_fragment_shading_rate",
+      "SPV_KHR_quad_control",
+      "SPV_NV_shader_invocation_reorder",
+      "SPV_NV_cluster_acceleration_structure",
+      "SPV_NV_linear_swept_spheres",
+      "SPV_KHR_maximal_reconvergence",
+      "SPV_NV_push_constant_bank",
+      "SPV_EXT_opacity_micromap",
+      "SPV_KHR_opacity_micromap",
+      "SPV_EXT_shader_invocation_reorder",
+      "SPV_EXT_shader_atomic_float16_add",
+      "SPV_KHR_abort",
+      "SPV_KHR_constant_data",
+  });
 }
 
 bool LocalAccessChainConvertPass::AnyIndexIsOutOfBounds(

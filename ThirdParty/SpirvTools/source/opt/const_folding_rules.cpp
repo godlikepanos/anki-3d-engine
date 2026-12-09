@@ -14,7 +14,11 @@
 
 #include "source/opt/const_folding_rules.h"
 
+#include <optional>
+
+#include "source/opt/fold.h"
 #include "source/opt/ir_context.h"
+#include "source/util/hex_float.h"
 
 namespace spvtools {
 namespace opt {
@@ -180,6 +184,11 @@ ConstantFoldingRule FoldInsertWithConstants() {
         components = composite->AsCompositeConstant()->GetComponents();
       }
       const uint32_t index = inst->GetSingleWordInOperand(i);
+      // The validator cannot check the index when the array size is a spec
+      // constant, so refuse to fold if the index is out of bounds.
+      if (index >= components.size()) {
+        return nullptr;
+      }
       composite = components[index];
     }
 
@@ -190,6 +199,9 @@ ConstantFoldingRule FoldInsertWithConstants() {
       const analysis::Constant* constant =
           (i == final_operand) ? object : components[i];
       Instruction* member_inst = const_mgr->GetDefiningInstruction(constant);
+      if (!member_inst) {
+        return nullptr;
+      }
       ids.push_back(member_inst->result_id());
     }
     const analysis::Constant* new_constant = const_mgr->GetConstant(type, ids);
@@ -269,10 +281,16 @@ ConstantFoldingRule FoldVectorShuffleWithConstants() {
       } else if (index < c1_components.size()) {
         Instruction* member_inst =
             const_mgr->GetDefiningInstruction(c1_components[index]);
+        if (!member_inst) {
+          return nullptr;
+        }
         ids.push_back(member_inst->result_id());
       } else {
         Instruction* member_inst = const_mgr->GetDefiningInstruction(
             c2_components[index - c1_components.size()]);
+        if (!member_inst) {
+          return nullptr;
+        }
         ids.push_back(member_inst->result_id());
       }
     }
@@ -338,7 +356,11 @@ ConstantFoldingRule FoldVectorTimesScalar() {
         std::vector<uint32_t> words = result.GetWords();
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* inst_elem = const_mgr->GetDefiningInstruction(new_elem);
+        if (!inst_elem) {
+          return nullptr;
+        }
+        ids.push_back(inst_elem->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     } else if (float_type->width() == 64) {
@@ -349,7 +371,11 @@ ConstantFoldingRule FoldVectorTimesScalar() {
         std::vector<uint32_t> words = result.GetWords();
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* inst_elem = const_mgr->GetDefiningInstruction(new_elem);
+        if (!inst_elem) {
+          return nullptr;
+        }
+        ids.push_back(inst_elem->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     }
@@ -380,9 +406,12 @@ const analysis::Constant* TransposeMatrix(const analysis::Constant* matrix,
     const auto& column_components = column->AsVectorConstant()->GetComponents();
 
     for (uint32_t row = 0; row < number_of_rows; ++row) {
-      result_elements[row].push_back(
-          const_mgr->GetDefiningInstruction(column_components[row])
-              ->result_id());
+      Instruction* def =
+          const_mgr->GetDefiningInstruction(column_components[row]);
+      if (!def) {
+        return nullptr;
+      }
+      result_elements[row].push_back(def->result_id());
     }
   }
 
@@ -391,8 +420,11 @@ const analysis::Constant* TransposeMatrix(const analysis::Constant* matrix,
   for (uint32_t col = 0; col < number_of_rows; ++col) {
     auto* element = const_mgr->GetConstant(result_type->element_type(),
                                            result_elements[col]);
-    result_columns[col] =
-        const_mgr->GetDefiningInstruction(element)->result_id();
+    Instruction* def = const_mgr->GetDefiningInstruction(element);
+    if (!def) {
+      return nullptr;
+    }
+    result_columns[col] = def->result_id();
   }
 
   // Create the matrix constant from the row ids, and return it.
@@ -463,7 +495,11 @@ ConstantFoldingRule FoldVectorTimesMatrix() {
       for (uint32_t i = 0; i < resultVectorSize; ++i) {
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(new_elem);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     }
@@ -490,7 +526,11 @@ ConstantFoldingRule FoldVectorTimesMatrix() {
         std::vector<uint32_t> words = result.GetWords();
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(new_elem);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     } else if (float_type->width() == 64) {
@@ -509,7 +549,11 @@ ConstantFoldingRule FoldVectorTimesMatrix() {
         std::vector<uint32_t> words = result.GetWords();
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(new_elem);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     }
@@ -559,7 +603,11 @@ ConstantFoldingRule FoldMatrixTimesVector() {
       for (uint32_t i = 0; i < resultVectorSize; ++i) {
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(new_elem);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     }
@@ -587,7 +635,11 @@ ConstantFoldingRule FoldMatrixTimesVector() {
         std::vector<uint32_t> words = result.GetWords();
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(new_elem);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     } else if (float_type->width() == 64) {
@@ -607,7 +659,11 @@ ConstantFoldingRule FoldMatrixTimesVector() {
         std::vector<uint32_t> words = result.GetWords();
         const analysis::Constant* new_elem =
             const_mgr->GetConstant(float_type, words);
-        ids.push_back(const_mgr->GetDefiningInstruction(new_elem)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(new_elem);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     }
@@ -666,6 +722,14 @@ using BinaryScalarFoldingRule = std::function<const analysis::Constant*(
     const analysis::Type* result_type, const analysis::Constant* a,
     const analysis::Constant* b, analysis::ConstantManager*)>;
 
+// The interface for a function that returns the result of applying a scalar
+// floating-point ternary operation on |a|, |b| and |c|.  The type of the return
+// value will be |type|.  The input constants must also be of type |type|.
+using TernaryScalarFoldingRule = std::function<const analysis::Constant*(
+    const analysis::Type* result_type, const analysis::Constant* a,
+    const analysis::Constant* b, const analysis::Constant* c,
+    analysis::ConstantManager*)>;
+
 // Returns a |ConstantFoldingRule| that folds unary scalar ops
 // using |scalar_rule| and unary vectors ops by applying
 // |scalar_rule| to the elements of the vector.  The |ConstantFoldingRule|
@@ -706,7 +770,11 @@ ConstantFoldingRule FoldUnaryOp(UnaryScalarFoldingRule scalar_rule) {
       // Build the constant object and return it.
       std::vector<uint32_t> ids;
       for (const analysis::Constant* member : results_components) {
-        ids.push_back(const_mgr->GetDefiningInstruction(member)->result_id());
+        Instruction* def = const_mgr->GetDefiningInstruction(member);
+        if (!def) {
+          return nullptr;
+        }
+        ids.push_back(def->result_id());
       }
       return const_mgr->GetConstant(vector_type, ids);
     } else {
@@ -767,7 +835,76 @@ ConstantFoldingRule FoldBinaryOp(BinaryScalarFoldingRule scalar_rule) {
     // Build the constant object and return it.
     std::vector<uint32_t> ids;
     for (const analysis::Constant* member : results_components) {
-      ids.push_back(const_mgr->GetDefiningInstruction(member)->result_id());
+      Instruction* def = const_mgr->GetDefiningInstruction(member);
+      if (!def) {
+        return nullptr;
+      }
+      ids.push_back(def->result_id());
+    }
+    return const_mgr->GetConstant(vector_type, ids);
+  };
+}
+
+// Returns a |ConstantFoldingRule| that folds ternary scalar ops
+// using |scalar_rule| and ternary vectors ops by applying
+// |scalar_rule| to the elements of the vector. The folding rule assumes that op
+// has three inputs. For regular instruction, those are in operands 0, 1 and 2.
+// For extended instruction, they are in operands 1, 2 and 3. If an element in
+// |constants| is not nullprt, then the constant's type is |Float|, |Integer|,
+// or |Vector| whose element type is |Float| or |Integer|.
+ConstantFoldingRule FoldTernaryOp(TernaryScalarFoldingRule scalar_rule) {
+  return [scalar_rule](IRContext* context, Instruction* inst,
+                       const std::vector<const analysis::Constant*>& constants)
+             -> const analysis::Constant* {
+    assert(constants.size() == (inst->opcode() == spv::Op::OpExtInst ? 4 : 3));
+    analysis::ConstantManager* const_mgr = context->get_constant_mgr();
+    analysis::TypeManager* type_mgr = context->get_type_mgr();
+    const analysis::Type* result_type = type_mgr->GetType(inst->type_id());
+    const analysis::Vector* vector_type = result_type->AsVector();
+
+    const analysis::Constant* arg1 =
+        (inst->opcode() == spv::Op::OpExtInst) ? constants[1] : constants[0];
+    const analysis::Constant* arg2 =
+        (inst->opcode() == spv::Op::OpExtInst) ? constants[2] : constants[1];
+    const analysis::Constant* arg3 =
+        (inst->opcode() == spv::Op::OpExtInst) ? constants[3] : constants[2];
+
+    if (arg1 == nullptr || arg2 == nullptr || arg3 == nullptr) {
+      return nullptr;
+    }
+
+    if (vector_type == nullptr) {
+      return scalar_rule(result_type, arg1, arg2, arg3, const_mgr);
+    }
+
+    std::vector<const analysis::Constant*> a_components;
+    std::vector<const analysis::Constant*> b_components;
+    std::vector<const analysis::Constant*> c_components;
+    std::vector<const analysis::Constant*> results_components;
+
+    a_components = arg1->GetVectorComponents(const_mgr);
+    b_components = arg2->GetVectorComponents(const_mgr);
+    c_components = arg3->GetVectorComponents(const_mgr);
+    assert(a_components.size() == b_components.size());
+
+    // Fold each component of the vector.
+    for (uint32_t i = 0; i < a_components.size(); ++i) {
+      results_components.push_back(scalar_rule(vector_type->element_type(),
+                                               a_components[i], b_components[i],
+                                               c_components[i], const_mgr));
+      if (results_components[i] == nullptr) {
+        return nullptr;
+      }
+    }
+
+    // Build the constant object and return it.
+    std::vector<uint32_t> ids;
+    for (const analysis::Constant* member : results_components) {
+      Instruction* def = const_mgr->GetDefiningInstruction(member);
+      if (!def) {
+        return nullptr;
+      }
+      ids.push_back(def->result_id());
     }
     return const_mgr->GetConstant(vector_type, ids);
   };
@@ -829,7 +966,9 @@ const analysis::Constant* FoldFPBinaryOp(
     // Build the constant object and return it.
     std::vector<uint32_t> ids;
     for (const analysis::Constant* member : results_components) {
-      ids.push_back(const_mgr->GetDefiningInstruction(member)->result_id());
+      Instruction* def = const_mgr->GetDefiningInstruction(member);
+      if (!def) return nullptr;
+      ids.push_back(def->result_id());
     }
     return const_mgr->GetConstant(vector_type, ids);
   } else {
@@ -854,6 +993,19 @@ ConstantFoldingRule FoldFPBinaryOp(BinaryScalarFoldingRule scalar_rule) {
                             {constants[1], constants[2]}, context);
     }
     return FoldFPBinaryOp(scalar_rule, inst->type_id(), constants, context);
+  };
+}
+
+ConstantFoldingRule FoldFPTernaryOp(TernaryScalarFoldingRule scalar_rule) {
+  auto folding_rule = FoldTernaryOp(scalar_rule);
+  return [folding_rule](IRContext* context, Instruction* inst,
+                        const std::vector<const analysis::Constant*>& constants)
+             -> const analysis::Constant* {
+    if (!inst->IsFloatingPointFoldingAllowed()) {
+      return nullptr;
+    }
+
+    return folding_rule(context, inst, constants);
   };
 }
 
@@ -986,6 +1138,32 @@ ConstantFoldingRule FoldFSub() { return FoldFPBinaryOp(FOLD_FPARITH_OP(-)); }
 ConstantFoldingRule FoldFAdd() { return FoldFPBinaryOp(FOLD_FPARITH_OP(+)); }
 ConstantFoldingRule FoldFMul() { return FoldFPBinaryOp(FOLD_FPARITH_OP(*)); }
 
+// x - x = 0
+ConstantFoldingRule FoldRedundantSub() {
+  return [](IRContext* context, Instruction* inst,
+            const std::vector<const analysis::Constant*>&)
+             -> const analysis::Constant* {
+    assert(inst->opcode() == spv::Op::OpFSub ||
+           inst->opcode() == spv::Op::OpISub);
+
+    if (inst->GetSingleWordInOperand(0) == inst->GetSingleWordInOperand(1)) {
+      bool use_float = inst->opcode() == spv::Op::OpFSub;
+      if (use_float && !inst->IsFloatingPointFoldingAllowed()) {
+        return nullptr;
+      }
+      analysis::TypeManager* type_mgr = context->get_type_mgr();
+      const analysis::Type* type = type_mgr->GetType(inst->type_id());
+      if (type->IsCooperativeMatrix()) {
+        return nullptr;
+      }
+      analysis::ConstantManager* const_mgr = context->get_constant_mgr();
+      uint32_t null_id = const_mgr->GetNullConstId(type);
+      return const_mgr->FindDeclaredConstant(null_id);
+    }
+    return nullptr;
+  };
+}
+
 // Returns the constant that results from evaluating |numerator| / 0.0.  Returns
 // |nullptr| if the result could not be evaluated.
 const analysis::Constant* FoldFPScalarDivideByZero(
@@ -1044,6 +1222,108 @@ const analysis::Constant* FoldScalarFPDivide(
 
 // Returns the constant folding rule to fold |OpFDiv| with two constants.
 ConstantFoldingRule FoldFDiv() { return FoldFPBinaryOp(FoldScalarFPDivide); }
+
+// Get a singular uniform value, which is repeated when the |type| is a vector.
+const analysis::Constant* GetConstantUniformValue(
+    analysis::ConstantManager* const_mgr, const analysis::Type* type,
+    std::optional<double> f = {}, std::optional<uint64_t> i = {}) {
+  const analysis::Constant* uniform = nullptr;
+  bool is_vector = false;
+  const analysis::Type* base_type = type;
+
+  if (base_type->AsVector()) {
+    is_vector = true;
+    base_type = base_type->AsVector()->element_type();
+  }
+
+  if (f && base_type->AsFloat()) {
+    if (base_type->AsFloat()->width() == 32) {
+      uniform = const_mgr->GetConstant(
+          base_type, utils::FloatProxy<float>((float)f.value()).GetWords());
+    } else if (base_type->AsFloat()->width() == 64) {
+      uniform = const_mgr->GetConstant(
+          base_type, utils::FloatProxy<double>(f.value()).GetWords());
+    }
+  } else if (i && base_type->AsInteger()) {
+    uniform =
+        const_mgr->GenerateIntegerConstant(base_type->AsInteger(), i.value());
+  }
+
+  if (!uniform) {
+    return nullptr;
+  }
+
+  if (is_vector) {
+    Instruction* uniform_inst = const_mgr->GetDefiningInstruction(uniform);
+    if (!uniform_inst) return nullptr;
+
+    uint32_t uniform_id = uniform_inst->result_id();
+    uint32_t count = type->AsVector()->element_count();
+    uniform =
+        const_mgr->GetConstant(type, std::vector<uint32_t>(count, uniform_id));
+  }
+
+  return uniform;
+}
+
+//  x /  x =  1
+// -x /  x = -1
+//  x / -x = -1
+ConstantFoldingRule FoldRedundantDiv() {
+  return [](IRContext* context, Instruction* inst,
+            const std::vector<const analysis::Constant*>& constants)
+             -> const analysis::Constant* {
+    assert(inst->opcode() == spv::Op::OpFDiv ||
+           inst->opcode() == spv::Op::OpSDiv ||
+           inst->opcode() == spv::Op::OpUDiv);
+
+    if (constants[0] || constants[1]) {
+      return nullptr;
+    }
+
+    analysis::TypeManager* type_mgr = context->get_type_mgr();
+    const analysis::Type* type = type_mgr->GetType(inst->type_id());
+
+    if (type->IsCooperativeMatrix()) {
+      return nullptr;
+    }
+
+    bool use_float = inst->opcode() == spv::Op::OpFDiv;
+    if (use_float && !inst->IsFloatingPointFoldingAllowed()) {
+      return nullptr;
+    }
+
+    analysis::ConstantManager* const_mgr = context->get_constant_mgr();
+
+    if (inst->GetSingleWordInOperand(0) == inst->GetSingleWordInOperand(1)) {
+      return GetConstantUniformValue(const_mgr, type, 1.0, 1);
+    }
+
+    if (inst->opcode() == spv::Op::OpUDiv) {
+      return nullptr;
+    }
+
+    analysis::DefUseManager* def_use_mgr = context->get_def_use_mgr();
+
+    Instruction* lhs = def_use_mgr->GetDef(inst->GetSingleWordInOperand(0));
+    if ((lhs->opcode() == spv::Op::OpSNegate ||
+         lhs->opcode() == spv::Op::OpFNegate) &&
+        lhs->GetSingleWordInOperand(0) == inst->GetSingleWordInOperand(1) &&
+        (!use_float || lhs->IsFloatingPointFoldingAllowed())) {
+      return GetConstantUniformValue(const_mgr, type, -1.0, UINT64_MAX);
+    }
+
+    Instruction* rhs = def_use_mgr->GetDef(inst->GetSingleWordInOperand(1));
+    if ((rhs->opcode() == spv::Op::OpSNegate ||
+         rhs->opcode() == spv::Op::OpFNegate) &&
+        rhs->GetSingleWordInOperand(0) == inst->GetSingleWordInOperand(0) &&
+        (!use_float || rhs->IsFloatingPointFoldingAllowed())) {
+      return GetConstantUniformValue(const_mgr, type, -1.0, UINT64_MAX);
+    }
+
+    return nullptr;
+  };
+}
 
 bool CompareFloatingPoint(bool op_result, bool op_unordered,
                           bool need_ordered) {
@@ -1122,6 +1402,87 @@ ConstantFoldingRule FoldFOrdGreaterThanEqual() {
 }
 ConstantFoldingRule FoldFUnordGreaterThanEqual() {
   return FoldFPBinaryOp(FOLD_FPCMP_OP(>=, false));
+}
+
+ConstantFoldingRule FoldInvariantSelect() {
+  return [](IRContext*, Instruction* inst,
+            const std::vector<const analysis::Constant*>& constants)
+             -> const analysis::Constant* {
+    assert(inst->opcode() == spv::Op::OpSelect);
+    (void)inst;
+
+    if (!constants[1] || !constants[2]) {
+      return nullptr;
+    }
+    if (constants[1] == constants[2]) {
+      return constants[1];
+    }
+    if (constants[1]->IsZero() && constants[2]->IsZero()) {
+      return constants[1];
+    }
+    return nullptr;
+  };
+}
+
+// Folds an OpSelect with a constant condition to the selected object.  A
+// scalar condition, which since SPIR-V 1.4 is allowed for any result type,
+// selects a whole object.  A vector condition selects each component
+// separately.
+ConstantFoldingRule FoldSelect() {
+  return [](IRContext* context, Instruction* inst,
+            const std::vector<const analysis::Constant*>& constants)
+             -> const analysis::Constant* {
+    assert(inst->opcode() == spv::Op::OpSelect);
+    const analysis::Constant* condition = constants[0];
+    const analysis::Constant* object_1 = constants[1];
+    const analysis::Constant* object_2 = constants[2];
+    if (!condition || !object_1 || !object_2) {
+      return nullptr;
+    }
+
+    if (condition->type()->AsVector() == nullptr) {
+      bool cond_is_true = false;
+      if (const analysis::BoolConstant* bool_condition =
+              condition->AsBoolConstant()) {
+        cond_is_true = bool_condition->value();
+      } else if (!condition->AsNullConstant()) {
+        return nullptr;
+      }
+      return cond_is_true ? object_1 : object_2;
+    }
+
+    analysis::ConstantManager* const_mgr = context->get_constant_mgr();
+    analysis::TypeManager* type_mgr = context->get_type_mgr();
+    const analysis::Vector* vector_type =
+        type_mgr->GetType(inst->type_id())->AsVector();
+    assert(vector_type != nullptr &&
+           "The result type of an OpSelect with a vector condition must be a "
+           "vector");
+
+    std::vector<const analysis::Constant*> cond_components =
+        condition->GetVectorComponents(const_mgr);
+    std::vector<const analysis::Constant*> object_1_components =
+        object_1->GetVectorComponents(const_mgr);
+    std::vector<const analysis::Constant*> object_2_components =
+        object_2->GetVectorComponents(const_mgr);
+
+    std::vector<uint32_t> ids;
+    for (uint32_t i = 0; i < cond_components.size(); ++i) {
+      const analysis::BoolConstant* bool_component =
+          cond_components[i]->AsBoolConstant();
+      const bool cond_is_true =
+          bool_component != nullptr && bool_component->value();
+      const analysis::Constant* component =
+          cond_is_true ? object_1_components[i] : object_2_components[i];
+      Instruction* component_inst =
+          const_mgr->GetDefiningInstruction(component);
+      if (component_inst == nullptr) {
+        return nullptr;
+      }
+      ids.push_back(component_inst->result_id());
+    }
+    return const_mgr->GetConstant(vector_type, ids);
+  };
 }
 
 // Folds an OpDot where all of the inputs are constants to a
@@ -1395,15 +1756,21 @@ ConstantFoldingRule FoldFMix() {
     if (base_type->AsFloat()->width() == 32) {
       one = const_mgr->GetConstant(base_type,
                                    utils::FloatProxy<float>(1.0f).GetWords());
-    } else {
+    } else if (base_type->AsFloat()->width() == 64) {
       one = const_mgr->GetConstant(base_type,
                                    utils::FloatProxy<double>(1.0).GetWords());
+    } else {
+      // We won't support folding half types.
+      return nullptr;
     }
 
     if (is_vector) {
-      uint32_t one_id = const_mgr->GetDefiningInstruction(one)->result_id();
-      one =
-          const_mgr->GetConstant(result_type, std::vector<uint32_t>(4, one_id));
+      Instruction* one_inst = const_mgr->GetDefiningInstruction(one);
+      if (one_inst == nullptr) return nullptr;
+      uint32_t one_id = one_inst->result_id();
+      uint32_t count = result_type->AsVector()->element_count();
+      one = const_mgr->GetConstant(result_type,
+                                   std::vector<uint32_t>(count, one_id));
     }
 
     const analysis::Constant* temp1 = FoldFPBinaryOp(
@@ -1428,19 +1795,46 @@ ConstantFoldingRule FoldFMix() {
   };
 }
 
+template <typename FloatType>
+static bool NegZeroAwareLessThan(FloatType a, FloatType b) {
+  if (a == 0.0 && b == 0.0) {
+    bool sba = std::signbit(a);
+    bool sbb = std::signbit(b);
+    if (sba && !sbb) {
+      return true;
+    }
+  }
+  return a < b;
+}
+
 const analysis::Constant* FoldMin(const analysis::Type* result_type,
                                   const analysis::Constant* a,
                                   const analysis::Constant* b,
                                   analysis::ConstantManager*) {
   if (const analysis::Integer* int_type = result_type->AsInteger()) {
-    if (int_type->width() == 32) {
+    if (int_type->width() <= 32) {
+      assert(
+          (a->AsIntConstant() != nullptr || a->AsNullConstant() != nullptr) &&
+          "Must be an integer or null constant.");
+      assert(
+          (b->AsIntConstant() != nullptr || b->AsNullConstant() != nullptr) &&
+          "Must be an integer or null constant.");
+
       if (int_type->IsSigned()) {
-        int32_t va = a->GetS32();
-        int32_t vb = b->GetS32();
+        int32_t va = (a->AsIntConstant() != nullptr)
+                         ? a->AsIntConstant()->GetS32BitValue()
+                         : 0;
+        int32_t vb = (b->AsIntConstant() != nullptr)
+                         ? b->AsIntConstant()->GetS32BitValue()
+                         : 0;
         return (va < vb ? a : b);
       } else {
-        uint32_t va = a->GetU32();
-        uint32_t vb = b->GetU32();
+        uint32_t va = (a->AsIntConstant() != nullptr)
+                          ? a->AsIntConstant()->GetU32BitValue()
+                          : 0;
+        uint32_t vb = (b->AsIntConstant() != nullptr)
+                          ? b->AsIntConstant()->GetU32BitValue()
+                          : 0;
         return (va < vb ? a : b);
       }
     } else if (int_type->width() == 64) {
@@ -1458,11 +1852,11 @@ const analysis::Constant* FoldMin(const analysis::Type* result_type,
     if (float_type->width() == 32) {
       float va = a->GetFloat();
       float vb = b->GetFloat();
-      return (va < vb ? a : b);
+      return NegZeroAwareLessThan(va, vb) ? a : b;
     } else if (float_type->width() == 64) {
       double va = a->GetDouble();
       double vb = b->GetDouble();
-      return (va < vb ? a : b);
+      return NegZeroAwareLessThan(va, vb) ? a : b;
     }
   }
   return nullptr;
@@ -1473,14 +1867,29 @@ const analysis::Constant* FoldMax(const analysis::Type* result_type,
                                   const analysis::Constant* b,
                                   analysis::ConstantManager*) {
   if (const analysis::Integer* int_type = result_type->AsInteger()) {
-    if (int_type->width() == 32) {
+    if (int_type->width() <= 32) {
+      assert(
+          (a->AsIntConstant() != nullptr || a->AsNullConstant() != nullptr) &&
+          "Must be an integer or null constant.");
+      assert(
+          (b->AsIntConstant() != nullptr || b->AsNullConstant() != nullptr) &&
+          "Must be an integer or null constant.");
+
       if (int_type->IsSigned()) {
-        int32_t va = a->GetS32();
-        int32_t vb = b->GetS32();
+        int32_t va = (a->AsIntConstant() != nullptr)
+                         ? a->AsIntConstant()->GetS32BitValue()
+                         : 0;
+        int32_t vb = (b->AsIntConstant() != nullptr)
+                         ? b->AsIntConstant()->GetS32BitValue()
+                         : 0;
         return (va > vb ? a : b);
       } else {
-        uint32_t va = a->GetU32();
-        uint32_t vb = b->GetU32();
+        uint32_t va = (a->AsIntConstant() != nullptr)
+                          ? a->AsIntConstant()->GetU32BitValue()
+                          : 0;
+        uint32_t vb = (b->AsIntConstant() != nullptr)
+                          ? b->AsIntConstant()->GetU32BitValue()
+                          : 0;
         return (va > vb ? a : b);
       }
     } else if (int_type->width() == 64) {
@@ -1498,11 +1907,71 @@ const analysis::Constant* FoldMax(const analysis::Type* result_type,
     if (float_type->width() == 32) {
       float va = a->GetFloat();
       float vb = b->GetFloat();
-      return (va > vb ? a : b);
+      return NegZeroAwareLessThan(vb, va) ? a : b;
     } else if (float_type->width() == 64) {
       double va = a->GetDouble();
       double vb = b->GetDouble();
-      return (va > vb ? a : b);
+      return NegZeroAwareLessThan(vb, va) ? a : b;
+    }
+  }
+  return nullptr;
+}
+
+const analysis::Constant* FoldNMin(const analysis::Type* result_type,
+                                   const analysis::Constant* a,
+                                   const analysis::Constant* b,
+                                   analysis::ConstantManager*) {
+  if (const analysis::Float* float_type = result_type->AsFloat()) {
+    if (float_type->width() == 32) {
+      float va = a->GetFloat();
+      float vb = b->GetFloat();
+      if (std::isnan(va)) {
+        return b;
+      }
+      if (std::isnan(vb)) {
+        return a;
+      }
+      return NegZeroAwareLessThan(va, vb) ? a : b;
+    } else if (float_type->width() == 64) {
+      double va = a->GetDouble();
+      double vb = b->GetDouble();
+      if (std::isnan(va)) {
+        return b;
+      }
+      if (std::isnan(vb)) {
+        return a;
+      }
+      return NegZeroAwareLessThan(va, vb) ? a : b;
+    }
+  }
+  return nullptr;
+}
+
+const analysis::Constant* FoldNMax(const analysis::Type* result_type,
+                                   const analysis::Constant* a,
+                                   const analysis::Constant* b,
+                                   analysis::ConstantManager*) {
+  if (const analysis::Float* float_type = result_type->AsFloat()) {
+    if (float_type->width() == 32) {
+      float va = a->GetFloat();
+      float vb = b->GetFloat();
+      if (std::isnan(va)) {
+        return b;
+      }
+      if (std::isnan(vb)) {
+        return a;
+      }
+      return NegZeroAwareLessThan(vb, va) ? a : b;
+    } else if (float_type->width() == 64) {
+      double va = a->GetDouble();
+      double vb = b->GetDouble();
+      if (std::isnan(va)) {
+        return b;
+      }
+      if (std::isnan(vb)) {
+        return a;
+      }
+      return NegZeroAwareLessThan(vb, va) ? a : b;
     }
   }
   return nullptr;
@@ -1590,7 +2059,89 @@ const analysis::Constant* FoldClamp3(
   return nullptr;
 }
 
-UnaryScalarFoldingRule FoldFTranscendentalUnary(double (*fp)(double)) {
+// Fold an clamp instruction when all three operands are constant.
+const analysis::Constant* FoldNClamp1(
+    IRContext* context, Instruction* inst,
+    const std::vector<const analysis::Constant*>& constants) {
+  assert(inst->opcode() == spv::Op::OpExtInst &&
+         "Expecting an extended instruction.");
+  assert(inst->GetSingleWordInOperand(0) ==
+             context->get_feature_mgr()->GetExtInstImportId_GLSLstd450() &&
+         "Expecting a GLSLstd450 extended instruction.");
+
+  // Make sure all Clamp operands are constants.
+  for (uint32_t i = 1; i < 4; i++) {
+    if (constants[i] == nullptr) {
+      return nullptr;
+    }
+  }
+
+  const analysis::Constant* temp = FoldFPBinaryOp(
+      FoldNMax, inst->type_id(), {constants[1], constants[2]}, context);
+  if (temp == nullptr) {
+    return nullptr;
+  }
+  return FoldFPBinaryOp(FoldNMin, inst->type_id(), {temp, constants[3]},
+                        context);
+}
+
+// Fold a clamp instruction when |x <= min_val|.
+const analysis::Constant* FoldNClamp2(
+    IRContext* context, Instruction* inst,
+    const std::vector<const analysis::Constant*>& constants) {
+  assert(inst->opcode() == spv::Op::OpExtInst &&
+         "Expecting an extended instruction.");
+  assert(inst->GetSingleWordInOperand(0) ==
+             context->get_feature_mgr()->GetExtInstImportId_GLSLstd450() &&
+         "Expecting a GLSLstd450 extended instruction.");
+
+  const analysis::Constant* x = constants[1];
+  const analysis::Constant* min_val = constants[2];
+
+  if (x == nullptr || min_val == nullptr) {
+    return nullptr;
+  }
+
+  const analysis::Constant* temp =
+      FoldFPBinaryOp(FoldNMax, inst->type_id(), {x, min_val}, context);
+  if (temp == min_val) {
+    // We can assume that |min_val| is less than |max_val|.  Therefore, if the
+    // result of the max operation is |min_val|, we know the result of the min
+    // operation, even if |max_val| is not a constant.
+    return min_val;
+  }
+  return nullptr;
+}
+
+// Fold a clamp instruction when |x >= max_val|.
+const analysis::Constant* FoldNClamp3(
+    IRContext* context, Instruction* inst,
+    const std::vector<const analysis::Constant*>& constants) {
+  assert(inst->opcode() == spv::Op::OpExtInst &&
+         "Expecting an extended instruction.");
+  assert(inst->GetSingleWordInOperand(0) ==
+             context->get_feature_mgr()->GetExtInstImportId_GLSLstd450() &&
+         "Expecting a GLSLstd450 extended instruction.");
+
+  const analysis::Constant* x = constants[1];
+  const analysis::Constant* max_val = constants[3];
+
+  if (x == nullptr || max_val == nullptr) {
+    return nullptr;
+  }
+
+  const analysis::Constant* temp =
+      FoldFPBinaryOp(FoldNMin, inst->type_id(), {x, max_val}, context);
+  if (temp == max_val) {
+    // We can assume that |min_val| is less than |max_val|.  Therefore, if the
+    // result of the max operation is |min_val|, we know the result of the min
+    // operation, even if |max_val| is not a constant.
+    return max_val;
+  }
+  return nullptr;
+}
+
+UnaryScalarFoldingRule FoldUnaryFloatingPointOperation(double (*fp)(double)) {
   return
       [fp](const analysis::Type* result_type, const analysis::Constant* a,
            analysis::ConstantManager* const_mgr) -> const analysis::Constant* {
@@ -1615,8 +2166,8 @@ UnaryScalarFoldingRule FoldFTranscendentalUnary(double (*fp)(double)) {
       };
 }
 
-BinaryScalarFoldingRule FoldFTranscendentalBinary(double (*fp)(double,
-                                                               double)) {
+BinaryScalarFoldingRule FoldBinaryFloatingPointOperation(double (*fp)(double,
+                                                                      double)) {
   return
       [fp](const analysis::Type* result_type, const analysis::Constant* a,
            const analysis::Constant* b,
@@ -1637,6 +2188,39 @@ BinaryScalarFoldingRule FoldFTranscendentalBinary(double (*fp)(double,
           double fa = a->GetDouble();
           double fb = b->GetDouble();
           double res = fp(fa, fb);
+          utils::FloatProxy<double> result(res);
+          std::vector<uint32_t> words = result.GetWords();
+          return const_mgr->GetConstant(result_type, words);
+        }
+        return nullptr;
+      };
+}
+
+TernaryScalarFoldingRule FoldTernaryFloatingPointOperation(
+    double (*fp)(double, double, double)) {
+  return
+      [fp](const analysis::Type* result_type, const analysis::Constant* a,
+           const analysis::Constant* b, const analysis::Constant* c,
+           analysis::ConstantManager* const_mgr) -> const analysis::Constant* {
+        assert(result_type != nullptr && a != nullptr);
+        const analysis::Float* float_type = a->type()->AsFloat();
+        assert(float_type != nullptr);
+        assert(float_type == result_type->AsFloat());
+        assert(float_type == b->type()->AsFloat());
+        assert(float_type == c->type()->AsFloat());
+        if (float_type->width() == 32) {
+          float fa = a->GetFloat();
+          float fb = b->GetFloat();
+          float fc = c->GetFloat();
+          float res = static_cast<float>(fp(fa, fb, fc));
+          utils::FloatProxy<float> result(res);
+          std::vector<uint32_t> words = result.GetWords();
+          return const_mgr->GetConstant(result_type, words);
+        } else if (float_type->width() == 64) {
+          double fa = a->GetDouble();
+          double fb = b->GetDouble();
+          double fc = c->GetDouble();
+          double res = fp(fa, fb, fc);
           utils::FloatProxy<double> result(res);
           std::vector<uint32_t> words = result.GetWords();
           return const_mgr->GetConstant(result_type, words);
@@ -1675,6 +2259,27 @@ BinaryScalarFoldingRule FoldBinaryIntegerOperation(uint64_t (*op)(uint64_t,
         uint64_t ib = (signedness == Signed ? b->GetSignExtendedValue()
                                             : b->GetZeroExtendedValue());
         uint64_t result = op(ia, ib);
+
+        const analysis::Constant* result_constant =
+            const_mgr->GenerateIntegerConstant(integer_type, result);
+        return result_constant;
+      };
+}
+
+template <Sign signedness>
+UnaryScalarFoldingRule FoldUnaryIntegerOperation(uint64_t (*op)(uint64_t)) {
+  return
+      [op](const analysis::Type* result_type, const analysis::Constant* a,
+           analysis::ConstantManager* const_mgr) -> const analysis::Constant* {
+        assert(result_type != nullptr && a != nullptr);
+        const analysis::Integer* integer_type = result_type->AsInteger();
+        assert(integer_type != nullptr);
+        assert(a->type()->kind() == analysis::Type::kInteger);
+        assert(integer_type->width() == a->type()->AsInteger()->width());
+
+        uint64_t ia = (signedness == Signed ? a->GetSignExtendedValue()
+                                            : a->GetZeroExtendedValue());
+        uint64_t result = op(ia);
 
         const analysis::Constant* result_constant =
             const_mgr->GenerateIntegerConstant(integer_type, result);
@@ -1734,9 +2339,17 @@ void ConstantFoldingRules::AddFoldingRules() {
 
   rules_[spv::Op::OpDot].push_back(FoldOpDotWithConstants());
   rules_[spv::Op::OpFAdd].push_back(FoldFAdd());
+
   rules_[spv::Op::OpFDiv].push_back(FoldFDiv());
+  rules_[spv::Op::OpFDiv].push_back(FoldRedundantDiv());
+
   rules_[spv::Op::OpFMul].push_back(FoldFMul());
+
   rules_[spv::Op::OpFSub].push_back(FoldFSub());
+  rules_[spv::Op::OpFSub].push_back(FoldRedundantSub());
+
+  rules_[spv::Op::OpSelect].push_back(FoldInvariantSelect());
+  rules_[spv::Op::OpSelect].push_back(FoldSelect());
 
   rules_[spv::Op::OpFOrdEqual].push_back(FoldFOrdEqual());
 
@@ -1792,40 +2405,54 @@ void ConstantFoldingRules::AddFoldingRules() {
   rules_[spv::Op::OpIAdd].push_back(
       FoldBinaryOp(FoldBinaryIntegerOperation<Unsigned>(
           [](uint64_t a, uint64_t b) { return a + b; })));
+
   rules_[spv::Op::OpISub].push_back(
       FoldBinaryOp(FoldBinaryIntegerOperation<Unsigned>(
           [](uint64_t a, uint64_t b) { return a - b; })));
+  rules_[spv::Op::OpISub].push_back(FoldRedundantSub());
+
   rules_[spv::Op::OpIMul].push_back(
       FoldBinaryOp(FoldBinaryIntegerOperation<Unsigned>(
           [](uint64_t a, uint64_t b) { return a * b; })));
+
   rules_[spv::Op::OpUDiv].push_back(
       FoldBinaryOp(FoldBinaryIntegerOperation<Unsigned>(
           [](uint64_t a, uint64_t b) { return (b != 0 ? a / b : 0); })));
+  rules_[spv::Op::OpUDiv].push_back(FoldRedundantDiv());
+
+  // Dividing the minimum value by -1 overflows, which is undefined in SPIR-V
+  // but traps on some hosts, so -1 is handled without a division.
   rules_[spv::Op::OpSDiv].push_back(FoldBinaryOp(
       FoldBinaryIntegerOperation<Signed>([](uint64_t a, uint64_t b) {
-        return (b != 0 ? static_cast<uint64_t>(static_cast<int64_t>(a) /
-                                               static_cast<int64_t>(b))
-                       : 0);
+        if (b == 0) return static_cast<uint64_t>(0ull);
+        if (static_cast<int64_t>(b) == -1)
+          return static_cast<uint64_t>(0ull) - a;
+        return static_cast<uint64_t>(static_cast<int64_t>(a) /
+                                     static_cast<int64_t>(b));
       })));
+  rules_[spv::Op::OpSDiv].push_back(FoldRedundantDiv());
+
   rules_[spv::Op::OpUMod].push_back(
       FoldBinaryOp(FoldBinaryIntegerOperation<Unsigned>(
           [](uint64_t a, uint64_t b) { return (b != 0 ? a % b : 0); })));
 
   rules_[spv::Op::OpSRem].push_back(FoldBinaryOp(
       FoldBinaryIntegerOperation<Signed>([](uint64_t a, uint64_t b) {
-        return (b != 0 ? static_cast<uint64_t>(static_cast<int64_t>(a) %
-                                               static_cast<int64_t>(b))
-                       : 0);
+        if (b == 0 || static_cast<int64_t>(b) == -1)
+          return static_cast<uint64_t>(0ull);
+        return static_cast<uint64_t>(static_cast<int64_t>(a) %
+                                     static_cast<int64_t>(b));
       })));
 
   rules_[spv::Op::OpSMod].push_back(FoldBinaryOp(
       FoldBinaryIntegerOperation<Signed>([](uint64_t a, uint64_t b) {
-        if (b == 0) return static_cast<uint64_t>(0ull);
+        if (b == 0 || static_cast<int64_t>(b) == -1)
+          return static_cast<uint64_t>(0ull);
 
         int64_t signed_a = static_cast<int64_t>(a);
         int64_t signed_b = static_cast<int64_t>(b);
         int64_t result = signed_a % signed_b;
-        if ((signed_b < 0) != (result < 0)) result += signed_b;
+        if (result != 0 && (signed_b < 0) != (result < 0)) result += signed_b;
         return static_cast<uint64_t>(result);
       })));
 
@@ -1841,12 +2468,16 @@ void ConstantFoldingRules::AddFoldingRules() {
         FoldFPBinaryOp(FoldMin));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450FMin}].push_back(
         FoldFPBinaryOp(FoldMin));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450NMin}].push_back(
+        FoldFPBinaryOp(FoldNMin));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450SMax}].push_back(
         FoldFPBinaryOp(FoldMax));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450UMax}].push_back(
         FoldFPBinaryOp(FoldMax));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450FMax}].push_back(
         FoldFPBinaryOp(FoldMax));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450NMax}].push_back(
+        FoldFPBinaryOp(FoldNMax));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450UClamp}].push_back(
         FoldClamp1);
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450UClamp}].push_back(
@@ -1865,22 +2496,47 @@ void ConstantFoldingRules::AddFoldingRules() {
         FoldClamp2);
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450FClamp}].push_back(
         FoldClamp3);
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450NClamp}].push_back(
+        FoldNClamp1);
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450NClamp}].push_back(
+        FoldNClamp2);
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450NClamp}].push_back(
+        FoldNClamp3);
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Sin}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::sin)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::sin)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Cos}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::cos)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::cos)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Tan}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::tan)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::tan)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Asin}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::asin)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::asin)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Acos}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::acos)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::acos)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Atan}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::atan)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::atan)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Sinh}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::sinh)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Cosh}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::cosh)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Tanh}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::tanh)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Asinh}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::asinh)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Acosh}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::acosh)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Atanh}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation([](double v) -> double {
+          // std::atanh semantics differ from GLSL.std.450 semantics at |v| = 1.
+          // C++ defines those as +-INF, while GLSL.std.450 defines NaN.
+          return v == 1.0 || v == -1.0 ? NAN : std::atanh(v);
+        })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450InverseSqrt}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(
+            [](double v) -> double { return 1.0 / sqrt(v); })));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Exp}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::exp)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::exp)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Log}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::log)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::log)));
 
 #ifdef __ANDROID__
     // Android NDK r15c targeting ABI 15 doesn't have full support for C++11
@@ -1888,22 +2544,78 @@ void ConstantFoldingRules::AddFoldingRules() {
     // available up until ABI 18 so we use a shim
     auto log2_shim = [](double v) -> double { return log(v) / log(2.0); };
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Exp2}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(::exp2)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(::exp2)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Log2}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(log2_shim)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(log2_shim)));
 #else
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Exp2}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::exp2)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::exp2)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Log2}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::log2)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::log2)));
 #endif
 
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Sqrt}].push_back(
-        FoldFPUnaryOp(FoldFTranscendentalUnary(std::sqrt)));
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::sqrt)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Atan2}].push_back(
-        FoldFPBinaryOp(FoldFTranscendentalBinary(std::atan2)));
+        FoldFPBinaryOp(FoldBinaryFloatingPointOperation(std::atan2)));
     ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Pow}].push_back(
-        FoldFPBinaryOp(FoldFTranscendentalBinary(std::pow)));
+        FoldFPBinaryOp(FoldBinaryFloatingPointOperation(std::pow)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450FAbs}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::fabs)));
+
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450SAbs}].push_back(
+        FoldUnaryOp(FoldUnaryIntegerOperation<Signed>([](uint64_t a) {
+          int64_t value = static_cast<int64_t>(a);
+          return static_cast<uint64_t>(value >= 0 ? value : -value);
+        })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Round}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::round)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Trunc}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::trunc)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Floor}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::floor)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Ceil}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(std::ceil)));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Fract}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation(
+            [](double v) -> double { return v - std::floor(v); })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450FSign}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation([](double v) -> double {
+          if (v == 0.0) return v;  // retain sign of zero
+          return v < 0 ? -1.0 : 1.0;
+        })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450SSign}].push_back(FoldUnaryOp(
+        FoldUnaryIntegerOperation<Signed>([](uint64_t a) -> uint64_t {
+          int64_t value = static_cast<int64_t>(a);
+          if (value == 0) return 0;
+          return static_cast<uint64_t>(value < 0 ? int64_t(-1) : int64_t(1));
+        })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Radians}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation([](double v) -> double {
+          constexpr double kPI = 3.141592653589793;
+          return v * kPI / 180.0;
+        })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Degrees}].push_back(
+        FoldFPUnaryOp(FoldUnaryFloatingPointOperation([](double v) -> double {
+          constexpr double kPI = 3.141592653589793;
+          return v * 180.0 / kPI;
+        })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Step}].push_back(
+        FoldFPBinaryOp(FoldBinaryFloatingPointOperation(
+            [](double edge, double x) -> double {
+              return x < edge ? 0.0 : 1.0;
+            })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450SmoothStep}].push_back(
+        FoldFPTernaryOp(FoldTernaryFloatingPointOperation(
+            [](double edge0, double edge1, double x) -> double {
+              double t = std::clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+              return t * t * (3.0 - 2.0 * t);
+            })));
+    ext_rules_[{ext_inst_glslstd450_id, GLSLstd450Fma}].push_back(
+        FoldFPTernaryOp(FoldTernaryFloatingPointOperation(
+            [](double a, double b, double c) -> double {
+              return std::fma(a, b, c);
+            })));
   }
 }
 }  // namespace opt

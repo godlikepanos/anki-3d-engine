@@ -645,6 +645,11 @@ Optimizer::PassToken CreateLoopPeelingPass();
 // Works best after LICM and local multi store elimination pass.
 Optimizer::PassToken CreateLoopUnswitchPass();
 
+// Creates a pass to legalize multidimensional arrays for Vulkan.
+// This pass will replace multidimensional arrays of resources with a single
+// dimensional array. Combine-access-chains should be run before this pass.
+Optimizer::PassToken CreateLegalizeMultidimArrayPass();
+
 // Create global value numbering pass.
 // This pass will look for instructions where the same value is computed on all
 // paths leading to the instruction.  Those instructions are deleted.
@@ -716,6 +721,8 @@ Optimizer::PassToken CreateSSARewritePass();
 // eliminations are run. Also best if followed by instruction simplification,
 // redundancy elimination and DCE.
 Optimizer::PassToken CreateConvertRelaxedToHalfPass();
+
+Optimizer::PassToken CreateConvertToUntypedPass();
 
 // Create relax float ops pass.
 // This pass decorates all float32 result instructions with RelaxedPrecision
@@ -953,6 +960,39 @@ Optimizer::PassToken CreateTrimCapabilitiesPass();
 Optimizer::PassToken CreateStructPackingPass(const char* structToPack,
                                              const char* packingRule);
 
+// Creates an opt-in pass that converts one Uniform variable pointing directly
+// to a Block-decorated struct to PushConstant storage. Selects the variable by
+// its OpName or the OpName of its block type. The selection must be
+// unambiguous. Binding, DescriptorSet, and redundant NonWritable decorations
+// are removed from the selected variable; block layout, names, and other
+// variables sharing its types are preserved. Access chains and pointer copies
+// are updated without changing loaded values.
+//
+// Fails with a diagnostic if no unique UBO matches, a push constant variable
+// already exists, the selected variable has an initializer or NonReadable
+// decoration, the block contains a runtime array or requires missing push
+// constant capabilities, or a pointer has an unsupported use. Supported uses
+// are OpAccessChain, OpInBoundsAccessChain, OpCopyObject, OpLoad, and the
+// source of OpCopyMemory. Memory operands are preserved, but NonPrivatePointer
+// is not supported for loads or either copy-memory mask. The latter restriction
+// also applies to target-only flags because of current validator limitations.
+// Pointer arguments to functions must be inlined before running this pass.
+//
+// Intended for Vulkan shaders. Explicit OpenGL target environments are
+// rejected. Universal target environments are accepted, but the caller must
+// ensure that the runtime environment supports push constants. The pass does
+// not add capabilities or change block member offsets. The caller must update
+// the pipeline layout and supply push constant data within device limits. This
+// interface-changing pass is not part of optimization presets.
+Optimizer::PassToken CreateConvertUBOToPushConstantPass(
+    const std::string& name);
+
+// Same transformation, selecting a UBO by DescriptorSet and Binding
+// decorations. This overload does not require debug names, and supports
+// decoration groups.
+Optimizer::PassToken CreateConvertUBOToPushConstantPass(uint32_t descriptor_set,
+                                                        uint32_t binding);
+
 // Creates a switch-descriptorset pass.
 // This pass changes any DescriptorSet decorations with the value |ds_from| to
 // use the new value |ds_to|.
@@ -968,6 +1008,16 @@ Optimizer::PassToken CreateInvocationInterlockPlacementPass();
 // Creates a pass to add/remove maximal reconvergence execution mode.
 // This pass either adds or removes maximal reconvergence from all entry points.
 Optimizer::PassToken CreateModifyMaximalReconvergencePass(bool add);
+
+// Creates a pass that propagates NonWritable from a buffer's members to the
+// buffer variable.  Some producers decorate every member of a buffer's struct
+// NonWritable rather than decorating the variable, which hides the decoration
+// from consumers that read it off the variable.  Where every member of a
+// buffer's struct is NonWritable, this decorates the variable as well and
+// removes the now-redundant member decorations.  A member without the
+// decoration, whatever its type, means the variable is left alone.  Handles
+// both OpVariable and OpUntypedVariableKHR.
+Optimizer::PassToken CreateNonWritablePropagationPass();
 
 // Creates a pass to split combined image+sampler variables and function
 // parameters into separate image and sampler parts. Binding numbers and
@@ -1022,6 +1072,16 @@ Optimizer::PassToken CreateSplitCombinedImageSamplerPass();
 // This pass assumes binding numbers are not applid via decoration groups
 // (OpDecorationGroup).
 Optimizer::PassToken CreateResolveBindingConflictsPass();
+
+// Create a pass to canonicalize IDs to improve compression of SPIR-V binary
+// files. The resulting modules have an increased ID range (IDs are not as
+// tightly packed around zero), but will compress better when multiple modules
+// are compressed together, since the compressor's dictionary can find better
+// cross module commonality. This pass should be run after most optimization
+// passes except for
+// --strip-debug because this pass will use OpName to canonicalize IDs. i.e. Run
+// --strip-debug after this pass.
+Optimizer::PassToken CreateCanonicalizeIdsPass();
 }  // namespace spvtools
 
 #endif  // INCLUDE_SPIRV_TOOLS_OPTIMIZER_HPP_

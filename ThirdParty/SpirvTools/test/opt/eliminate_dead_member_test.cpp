@@ -958,7 +958,7 @@ TEST_F(EliminateDeadMemberTest, RemoveMemberPtrAccessChain) {
 ; CHECK: OpMemberDecorate %type__Globals 1 Offset 16
 ; CHECK: %type__Globals = OpTypeStruct %float %float
 ; CHECK: [[ac:%\w+]] = OpAccessChain %_ptr_Uniform_type__Globals %_Globals %uint_0
-; CHECK: OpPtrAccessChain %_ptr_Uniform_float [[ac]] %uint_1 %uint_0
+; CHECK: OpPtrAccessChain %_ptr_Uniform_float [[ac]] %uint_0 %uint_0
 ; CHECK: OpPtrAccessChain %_ptr_Uniform_float [[ac]] %uint_0 %uint_1
                OpCapability Shader
                OpCapability VariablePointersStorageBuffer
@@ -995,12 +995,13 @@ TEST_F(EliminateDeadMemberTest, RemoveMemberPtrAccessChain) {
        %main = OpFunction %void None %14
          %16 = OpLabel
          %17 = OpAccessChain %_ptr_Uniform_type__Globals %_Globals %uint_0
-         %18 = OpPtrAccessChain %_ptr_Uniform_float %17 %uint_1 %uint_0
+         %18 = OpPtrAccessChain %_ptr_Uniform_float %17 %uint_0 %uint_0
          %19 = OpPtrAccessChain %_ptr_Uniform_float %17 %uint_0 %uint_2
                OpReturn
                OpFunctionEnd
 )";
 
+  ValidatorOptions()->relax_logical_pointer = true;
   SinglePassRunAndMatch<opt::EliminateDeadMembersPass>(text, true);
 }
 
@@ -1060,6 +1061,7 @@ TEST_F(EliminateDeadMemberTest, RemoveMemberInBoundsPtrAccessChain) {
                OpFunctionEnd
 )";
 
+  ValidatorOptions()->relax_logical_pointer = true;
   SinglePassRunAndMatch<opt::EliminateDeadMembersPass>(text, true);
 }
 
@@ -1323,6 +1325,78 @@ TEST_F(EliminateDeadMemberTest, 8BitIndexWithChange) {
                OpFunctionEnd
 )";
 
+  SinglePassRunAndMatch<opt::EliminateDeadMembersPass>(text, true);
+}
+
+TEST_F(EliminateDeadMemberTest, KeepAbortMessageTypeMembers) {
+  // The Message Type operand of OpAbortKHR must keep all of its members so
+  // that it still logically matches the type of the Message operand.
+  const std::string text = R"(
+; CHECK: [[uint:%\w+]] = OpTypeInt 32 0
+; CHECK: [[float:%\w+]] = OpTypeFloat 32
+; CHECK: [[msg_type:%\w+]] = OpTypeStruct [[uint]] [[float]]
+; CHECK: OpAbortKHR [[msg_type]]
+               OpCapability Shader
+               OpCapability AbortKHR
+               OpExtension "SPV_KHR_abort"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+               OpMemberDecorate %msg_type 0 Offset 0
+               OpMemberDecorate %msg_type 1 Offset 4
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+      %float = OpTypeFloat 32
+     %uint_1 = OpConstant %uint 1
+    %float_2 = OpConstant %float 2
+   %msg_type = OpTypeStruct %uint %float
+  %msg_value = OpTypeStruct %uint %float
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+        %msg = OpCompositeConstruct %msg_value %uint_1 %float_2
+               OpAbortKHR %msg_type %msg
+               OpFunctionEnd
+)";
+
+  SetTargetEnv(SPV_ENV_VULKAN_1_3);
+  SinglePassRunAndMatch<opt::EliminateDeadMembersPass>(text, true);
+}
+
+TEST_F(EliminateDeadMemberTest, KeepUntypedAccessChainBaseTypeMembers) {
+  // The Base Type operand of OpUntypedAccessChainKHR is a type, so the struct
+  // must keep the members the access chain indexes into.
+  const std::string text = R"(
+; CHECK: [[uint:%\w+]] = OpTypeInt 32 0
+; CHECK: [[block:%\w+]] = OpTypeStruct [[uint]] [[uint]]
+; CHECK: OpUntypedAccessChainKHR {{%\w+}} [[block]] {{%\w+}} %uint_1
+               OpCapability Shader
+               OpCapability UntypedPointersKHR
+               OpExtension "SPV_KHR_untyped_pointers"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main" %var
+               OpExecutionMode %main LocalSize 1 1 1
+               OpDecorate %block Block
+               OpMemberDecorate %block 0 Offset 0
+               OpMemberDecorate %block 1 Offset 4
+               OpDecorate %var DescriptorSet 0
+               OpDecorate %var Binding 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+     %uint_1 = OpConstant %uint 1
+      %block = OpTypeStruct %uint %uint
+        %ptr = OpTypeUntypedPointerKHR StorageBuffer
+        %var = OpUntypedVariableKHR %ptr StorageBuffer %block
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+         %ac = OpUntypedAccessChainKHR %ptr %block %var %uint_1
+         %ld = OpLoad %uint %ac
+               OpReturn
+               OpFunctionEnd
+)";
+
+  SetTargetEnv(SPV_ENV_VULKAN_1_3);
   SinglePassRunAndMatch<opt::EliminateDeadMembersPass>(text, true);
 }
 

@@ -364,10 +364,12 @@ OpFunctionEnd
 
 std::string GenerateRayTraceCode(
     const std::string& body,
-    const std::string execution_model = "RayGenerationKHR") {
+    const std::string execution_model = "RayGenerationKHR",
+    const std::string& declarations = "") {
   std::ostringstream ss;
   ss << R"(
 OpCapability RayTracingKHR
+OpCapability RayTraversalPrimitiveCullingKHR
 OpCapability Float64
 OpExtension "SPV_KHR_ray_tracing"
 OpMemoryModel Logical GLSL450
@@ -402,6 +404,11 @@ OpDecorate %top_level_as Binding 0
 %var_float = OpVariable %ptr_float Private
 %ptr_f32vec3 = OpTypePointer Private %f32vec3
 %var_f32vec3 = OpVariable %ptr_f32vec3 Private
+)";
+
+  ss << declarations;
+
+  ss << R"(
 %main = OpFunction %void None %func
 %label = OpLabel
 )";
@@ -665,6 +672,284 @@ OpFunctionEnd
       getDiagnosticString(),
       HasSubstr("Entry-point has more than one variable with the "
                 "IncomingCallableDataKHR storage class in the interface"));
+}
+
+TEST_F(ValidateRayTracing, RayTracingPositionFetchCapability) {
+  const std::string spirv = R"(
+               OpCapability RayTracingKHR
+               OpCapability RayQueryPositionFetchKHR
+               OpExtension "SPV_KHR_ray_tracing"
+               OpExtension "SPV_KHR_ray_tracing_position_fetch"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint AnyHitKHR %main "main" %gl_HitTriangleVertexPositionsEXT
+               OpDecorate %gl_HitTriangleVertexPositionsEXT BuiltIn HitTriangleVertexPositionsKHR
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+      %float = OpTypeFloat 32
+    %v3float = OpTypeVector %float 3
+       %uint = OpTypeInt 32 0
+     %uint_3 = OpConstant %uint 3
+%_arr_v3float_uint_3 = OpTypeArray %v3float %uint_3
+%_ptr_Input__arr_v3float_uint_3 = OpTypePointer Input %_arr_v3float_uint_3
+%gl_HitTriangleVertexPositionsEXT = OpVariable %_ptr_Input__arr_v3float_uint_3 Input
+       %main = OpFunction %void None %3
+          %5 = OpLabel
+               OpTerminateRayKHR
+               OpFunctionEnd
+)";
+  CompileSuccessfully(spirv, SPV_ENV_VULKAN_1_3);
+  EXPECT_EQ(SPV_ERROR_INVALID_CAPABILITY,
+            ValidateInstructions(SPV_ENV_VULKAN_1_3));
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("Decorate requires one of these capabilities: "
+                        "RayTracingPositionFetchKHR"));
+}
+
+TEST_F(ValidateRayTracing, ForceOpacityMicromap2StateKHRCapabilityCheck) {
+  const std::string shader = R"(
+               OpCapability Shader
+               OpCapability RayTracingKHR
+               OpExtension "SPV_KHR_opacity_micromap"
+               OpExtension "SPV_KHR_ray_tracing"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint RayGenerationKHR %main "main" %4725 %payload
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+   %_st_4530 = OpTypeStruct %uint
+       %_ptr = OpTypePointer RayPayloadKHR %_st_4530
+      %float = OpTypeFloat 32
+    %v3float = OpTypeVector %float 3
+       %4723 = OpTypeAccelerationStructureKHR
+%_ptr_UniformConstant_4723 = OpTypePointer UniformConstant %4723
+       %4725 = OpVariable %_ptr_UniformConstant_4723 UniformConstant
+    %payload = OpVariable %_ptr RayPayloadKHR
+     %uint_1 = OpConstant %uint 1
+     %uint_2 = OpConstant %uint 2
+       %flag = OpConstant %uint 1024
+    %float_1 = OpConstant %float 1
+  %v3float_1 = OpConstantComposite %v3float %float_1 %float_1 %float_1
+       %main = OpFunction %void None %3
+ %main_label = OpLabel
+       %4726 = OpLoad %4723 %4725
+               OpTraceRayKHR %4726 %flag %uint_1 %uint_2 %uint_1 %uint_2 %v3float_1 %float_1 %v3float_1 %float_1 %payload
+               OpReturn
+               OpFunctionEnd
+)";
+  CompileSuccessfully(shader.c_str(), SPV_ENV_UNIVERSAL_1_4);
+  ASSERT_EQ(SPV_ERROR_INVALID_CAPABILITY,
+            ValidateInstructions(SPV_ENV_UNIVERSAL_1_4));
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("The ForceOpacityMicromap2StateKHR flag requires the "
+                        "RayTracingOpacityMicromapKHR and RayQueryKHR or "
+                        "RayTracingKHR capabilities"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayMinMoreThanMax) {
+  const std::string declarations = R"(
+%float_1 = OpConstant %float 1
+%float_2 = OpConstant %float 2
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_1 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_2 %v3composite %float_1 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str(),
+      SPV_ENV_VULKAN_1_1);
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-RuntimeSpirv-OpTraceRayKHR-06357"));
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("Ray TMin (2) must be less than or equal to Ray TMax (1)"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayMinNegative) {
+  const std::string declarations = R"(
+%float_n1 = OpConstant %float -1
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_1 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_n1 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str(),
+      SPV_ENV_VULKAN_1_1);
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-RuntimeSpirv-OpTraceRayKHR-06356"));
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("Ray TMin (-1) must be non-negative"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayMaxNegative) {
+  // TMin is not known, but TMax alone is still negative
+  const std::string declarations = R"(
+%float_n1 = OpConstant %float -1
+)";
+
+  const std::string body = R"(
+%tmin = OpLoad %float %var_float
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_1 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %tmin %v3composite %float_n1 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str(),
+      SPV_ENV_VULKAN_1_1);
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+  EXPECT_THAT(getDiagnosticString(),
+              AnyVUID("VUID-RuntimeSpirv-OpTraceRayKHR-06356"));
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("Ray TMax (-1) must be non-negative"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayMinMaxNull) {
+  // OpConstantNull is zero, which is a valid TMin and TMax
+  const std::string declarations = R"(
+%float_null = OpConstantNull %float
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_1 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_null %v3composite %float_null %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str(),
+      SPV_ENV_VULKAN_1_1);
+  EXPECT_EQ(SPV_SUCCESS, ValidateInstructions(SPV_ENV_VULKAN_1_1));
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsBothSkipPrimitiveCulling) {
+  // SkipTrianglesKHR | SkipAABBsKHR
+  const std::string declarations = R"(
+%uint_768 = OpConstant %uint 768
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_768 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("contains both SkipTrianglesKHR and SkipAABBsKHR"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsSkipAABBs) {
+  // only SkipAABBsKHR
+  const std::string declarations = R"(
+%uint_512 = OpConstant %uint 512
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_512 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_SUCCESS, ValidateInstructions());
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsSkipTriangleCullBack) {
+  // SkipTrianglesKHR | CullBackFacingTrianglesKHR
+  const std::string declarations = R"(
+%uint_272 = OpConstant %uint 272
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_272 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("contains more than one of SkipTrianglesKHR, "
+                "CullBackFacingTrianglesKHR, and CullFrontFacingTrianglesKHR"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsSkipTriangleCullFrontAndBack) {
+  // SkipTrianglesKHR | CullFrontFacingTrianglesKHR |
+  // CullBackFacingTrianglesKHR
+  const std::string declarations = R"(
+%uint_304 = OpConstant %uint 304
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_304 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
+  EXPECT_THAT(
+      getDiagnosticString(),
+      HasSubstr("contains more than one of SkipTrianglesKHR, "
+                "CullBackFacingTrianglesKHR, and CullFrontFacingTrianglesKHR"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsSkipAABBCullBack) {
+  // SkipAABBsKHR | CullBackFacingTrianglesKHR (legal)
+  const std::string declarations = R"(
+%uint_528 = OpConstant %uint 528
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_528 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_SUCCESS, ValidateInstructions());
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsOpaqueAndCullNoOpaque) {
+  // OpaqueKHR | CullNoOpaqueKHR
+  const std::string declarations = R"(
+%uint_129 = OpConstant %uint 129
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_129 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_ERROR_INVALID_DATA, ValidateInstructions());
+  EXPECT_THAT(getDiagnosticString(),
+              HasSubstr("contains more than one of OpaqueKHR, NoOpaqueKHR, "
+                        "CullOpaqueKHR, and CullNoOpaqueKHR"));
+}
+
+TEST_F(ValidateRayTracing, TraceRayRayFlagsOpaqueAndCullBack) {
+  // OpaqueKHR | CullBackFacingTrianglesKHR (legal)
+  const std::string declarations = R"(
+%uint_17 = OpConstant %uint 17
+)";
+
+  const std::string body = R"(
+%as = OpLoad %type_as %top_level_as
+OpTraceRayKHR %as %uint_17 %uint_1 %uint_1 %uint_1 %uint_1 %v3composite %float_0 %v3composite %float_0 %payload
+)";
+
+  CompileSuccessfully(
+      GenerateRayTraceCode(body, "RayGenerationKHR", declarations).c_str());
+  EXPECT_EQ(SPV_SUCCESS, ValidateInstructions());
 }
 
 }  // namespace
