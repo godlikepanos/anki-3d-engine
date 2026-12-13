@@ -7,74 +7,59 @@
 #include <Tests/Gr/GrCommon.h>
 #include <AnKi/Gr.h>
 
-ANKI_TEST(Gr, TextureBuffer)
+ANKI_TEST(Gr, TexelBuffers)
 {
-	g_cvarGrValidation = true;
-
-	initWindow();
-	initGrManager();
+	commonInit();
 
 	{
-		const CString shaderSrc = R"(
-layout(binding = 0) uniform textureBuffer u_tbuff;
-layout(binding = 1) buffer b_buff
-{
-	Vec4 u_buff[];
-};
+		constexpr Format kFormat = Format::kR8G8B8A8_Unorm;
 
-void main()
+		const Array<U8Vec4, 4> texels = {U8Vec4(1, 2, 3, 255), U8Vec4(11, 22, 33, 254), U8Vec4(21, 42, 63, 253), U8Vec4(31, 62, 93, 252)};
+
+		BufferPtr readBuff = createBuffer(BufferUsageBit::kSrvCompute, ConstWeakArray(texels), "In");
+		BufferPtr writeBuff = createBuffer(BufferUsageBit::kUavCompute, U8Vec4(U8(0)), texels.getSize(), "Out");
+
+		constexpr const char* kSrc = R"(
+Buffer<float4> g_in : register(t0);
+RWBuffer<float4> g_out : register(u0);
+
+[numthreads(4, 1, 1)]
+void main(uint svDispatchThreadId : SV_DISPATCHTHREADID)
 {
-	u_buff[0] = texelFetch(u_tbuff, I32(gl_GlobalInvocationID.x));
+	g_out[svDispatchThreadId] = g_in[svDispatchThreadId];
 }
-	)";
+)";
+		ShaderPtr compShader = createShader(kSrc, ShaderType::kCompute);
 
-		ShaderPtr shader = createShader(shaderSrc, ShaderType::kCompute);
-
-		ShaderProgramInitInfo progInit;
-		progInit.m_computeShader = shader.get();
+		ShaderProgramInitInfo progInit("Program");
+		progInit.m_computeShader = compShader.get();
 		ShaderProgramPtr prog = GrManager::getSingleton().newShaderProgram(progInit);
 
-		BufferInitInfo buffInit;
-		buffInit.m_mapAccess = BufferMapAccessBit::kWrite;
-		buffInit.m_size = sizeof(U8) * 4;
-		buffInit.m_usage = BufferUsageBit::kAllUav | BufferUsageBit::kAllSrv;
-		BufferPtr texBuff = GrManager::getSingleton().newBuffer(buffInit);
-
-		I8* data = static_cast<I8*>(texBuff->map(0, kMaxPtrSize));
-		const Vec4 values(-1.0f, -0.25f, 0.1345f, 0.8952f);
-		for(U32 i = 0; i < 4; ++i)
-		{
-			data[i] = I8(values[i] * 127.0f);
-		}
-
-		texBuff->unmap();
-
-		buffInit.m_mapAccess = BufferMapAccessBit::kRead;
-		buffInit.m_size = sizeof(F32) * 4;
-		buffInit.m_usage = BufferUsageBit::kAllUav | BufferUsageBit::kAllSrv;
-		BufferPtr storageBuff = GrManager::getSingleton().newBuffer(buffInit);
-
 		CommandBufferInitInfo cmdbInit;
-		cmdbInit.m_flags = CommandBufferFlag::kSmallBatch | CommandBufferFlag::kGeneralWork;
+		cmdbInit.m_flags |= CommandBufferFlag::kSmallBatch;
+
 		CommandBufferPtr cmdb = GrManager::getSingleton().newCommandBuffer(cmdbInit);
 
-		cmdb->bindSrv(0, 0, BufferView(texBuff.get()), Format::kR8G8B8A8_Snorm);
-		cmdb->bindUav(0, 0, BufferView(storageBuff.get()));
+		// Record
 		cmdb->bindShaderProgram(prog.get());
+		cmdb->bindSrv(0, 0, BufferView(readBuff.get()), kFormat);
+		cmdb->bindUav(0, 0, BufferView(writeBuff.get()), kFormat);
 		cmdb->dispatchCompute(1, 1, 1);
 		cmdb->endRecording();
-		GrManager::getSingleton().submit(cmdb.get());
-		GrManager::getSingleton().finish();
 
-		const Vec4* inData = static_cast<const Vec4*>(storageBuff->map(0, kMaxPtrSize));
-		for(U32 i = 0; i < 4; ++i)
+		FencePtr signalFence;
+		GrManager::getSingleton().submit(cmdb.get(), {}, &signalFence);
+
+		signalFence->clientWait(kMaxSecond);
+
+		// Check results
+		DynamicArray<U8Vec4> outTexels;
+		readBuffer(writeBuff, outTexels);
+		for(U32 i = 0; i < texels.getSize(); ++i)
 		{
-			ANKI_TEST_EXPECT_NEAR(values[i], (*inData)[i], 0.01f);
+			ANKI_TEST_EXPECT_EQ(outTexels[i], texels[i]);
 		}
-
-		storageBuff->unmap();
 	}
 
-	GrManager::freeSingleton();
-	NativeWindow::freeSingleton();
+	commonDestroy();
 }

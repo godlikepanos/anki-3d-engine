@@ -921,7 +921,7 @@ Error GrManagerImpl::initDevice()
 				m_extensions |= VulkanExtensions::kKHR_compute_shader_derivatives;
 				extensionsToEnable[extensionsToEnableCount++] = extensionName.cstr();
 			}
-			else if(extensionName == VK_KHR_RAY_TRACING_MAINTENANCE_1_EXTENSION_NAME)
+			else if(extensionName == VK_KHR_RAY_TRACING_MAINTENANCE_1_EXTENSION_NAME && g_cvarGrRayTracing)
 			{
 				m_extensions |= VulkanExtensions::kKHR_ray_tracing_maintenance1;
 				extensionsToEnable[extensionsToEnableCount++] = extensionName.cstr();
