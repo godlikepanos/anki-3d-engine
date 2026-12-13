@@ -108,8 +108,7 @@ ANKI_SRV(StructuredBuffer<GpuSceneMeshletInstance>, g_meshletInstances, 17, cmdb
 		 args.m_mesh.m_meshletInstancesBuffer)
 
 ANKI_SRV(StructuredBuffer<MeshletBoundingVolume>, g_meshletBoundingVolumes, 18, cmdb, UnifiedGeometryBuffer::getSingleton().getBufferView(), true)
-ANKI_SRV(StructuredBuffer<MeshletGeometryDescriptor>, g_meshletGeometryDescriptors, 19, cmdb, UnifiedGeometryBuffer::getSingleton().getBufferView(),
-		 true)
+ANKI_SRV(StructuredBuffer<MeshletGeometryDesc>, g_meshletGeometryDescriptors, 19, cmdb, UnifiedGeometryBuffer::getSingleton().getBufferView(), true)
 
 // Only for forward:
 ANKI_SRV(Texture2D<Vec4>, g_gbufferDepthTex, 20, rgraphCtx, getDepthDownscale().getDepthRt(), bForwardShading)

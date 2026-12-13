@@ -83,7 +83,9 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 	const U32 constantsOffset = instance.m_constantsOffset;
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
 
-	const MeshletGeometryDescriptor meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
+	const GpuSceneMeshLod meshLod = g_meshLods[instance.m_meshLodIndex];
+
+	const MeshletGeometryDesc meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
 	const U32 primCount = meshlet.m_primitiveCount;
 	const U32 vertCount = meshlet.m_vertexCount;
 
@@ -99,7 +101,7 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 		{
 			MeshPerVertOut output;
 
-			const UnpackedMeshVertex vert = loadVertexLocalIndex(meshlet, idx, false);
+			const UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx, false);
 
 			const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
 			const Vec3 worldPos = mul(worldTransform, Vec4(vert.m_position, 1.0));

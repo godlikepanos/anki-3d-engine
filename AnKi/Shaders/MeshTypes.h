@@ -84,7 +84,7 @@ struct UnpackedMeshVertex
 	Vec4 m_boneWeights;
 };
 
-/// Contains the meshlet data accessed by the task shaders (or whomever does meshlet visibility).
+// Contains the meshlet data accessed by the task shaders (or whomever does meshlet visibility).
 struct MeshletBoundingVolume
 {
 	Vec3 m_aabbMin;
@@ -97,18 +97,14 @@ struct MeshletBoundingVolume
 	U32 m_coneDirection_R8G8B8_Snorm_cosHalfAngle_R8_Snorm;
 };
 
-/// Contains all the geometry related info of a meshlet. Accessed by the mesh shaders.
-struct MeshletGeometryDescriptor
+// Contains all the geometry related info of a meshlet. Accessed by the mesh shaders.
+struct MeshletGeometryDesc
 {
-	U32 m_vertexOffsets[(U32)VertexStreamId::kMeshRelatedCount];
+	U32 m_relativeFirstVertex;
 	U32 m_firstPrimitive; // In size of kMeshletPrimitiveFormat
-	U32 m_primitiveCount : 16;
-	U32 m_vertexCount : 16;
-	F32 m_positionScale;
-
-	Vec3 m_positionTranslation;
-	F32 m_padding;
+	U32 m_primitiveCount;
+	U32 m_vertexCount;
 };
-static_assert(isAligned(16, sizeof(MeshletGeometryDescriptor)));
+static_assert(isAligned(16, sizeof(MeshletGeometryDesc)));
 
 ANKI_END_NAMESPACE

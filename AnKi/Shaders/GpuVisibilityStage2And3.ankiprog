@@ -286,6 +286,7 @@ Bool cullMeshlet(GpuSceneRenderable renderable, const MeshletBoundingVolume mesh
 			instance.m_constantsOffset = renderable.m_constantsOffset;
 			instance.m_boneTransformsOffset = renderable.m_boneTransformsOffset;
 			instance.m_meshletGeometryDescriptorIndex = meshLod.m_firstMeshletGeometryDescriptor + meshletIdx;
+			instance.m_meshLodIndex = renderable.m_meshLodsIndex + lod;
 
 			SBUFF(g_meshletInstances, SBUFF(g_meshletPrefixSums, renderStateBucket) + instanceIdx) = instance;
 		}

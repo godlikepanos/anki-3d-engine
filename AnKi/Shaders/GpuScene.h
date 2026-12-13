@@ -51,6 +51,7 @@ struct GpuSceneMeshletInstance
 	U32 m_worldTransformsIndex;
 	U32 m_constantsOffset;
 	U32 m_meshletGeometryDescriptorIndex; // Index in the UGB.
+	U32 m_meshLodIndex; // Points to the GpuSceneMeshLod
 	U32 m_boneTransformsOffset;
 };
 
@@ -101,13 +102,13 @@ struct GpuSceneMeshLod
 	U32 m_firstIndex; // In sizeof(indexType)
 	U32 m_lod;
 
-	U32 m_firstMeshletBoundingVolume; // In sizeof(MeshletBoundingVolume)
-	U32 m_firstMeshletGeometryDescriptor; // In sizeof(MeshletGeometryDescriptor)
-	U32 m_meshletCount; // Can be zero if the mesh doesn't support mesh shading (or mesh shading is off)
-	U32 m_padding1;
-
 	Vec3 m_positionTranslation;
 	F32 m_positionScale;
+
+	U32 m_firstMeshletBoundingVolume; // In sizeof(MeshletBoundingVolume)
+	U32 m_firstMeshletGeometryDescriptor; // In sizeof(MeshletGeometryDesc)
+	U32 m_meshletCount; // Can be zero if the mesh doesn't support mesh shading (or mesh shading is off)
+	U32 m_padding1;
 
 	UVec2 m_blasAddress;
 	U32 m_tlasInstanceMask; // Mask that goes to AccelerationStructureInstance::m_mask

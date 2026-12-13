@@ -288,9 +288,10 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 	const U32 constantsOffset = instance.m_constantsOffset;
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
 	const U32 boneTransformsOffset = instance.m_boneTransformsOffset;
-	ANKI_MAYBE_UNUSED(boneTransformsOffset);
 
-	const MeshletGeometryDescriptor meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
+	const GpuSceneMeshLod meshLod = g_meshLods[instance.m_meshLodIndex];
+
+	const MeshletGeometryDesc meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
 	const U32 primCount = meshlet.m_primitiveCount;
 	const U32 vertCount = meshlet.m_vertexCount & 0xFFFFu;
 
@@ -306,7 +307,7 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 		{
 			MeshPerVertOut output;
 
-			UnpackedMeshVertex vert = loadVertexLocalIndex(meshlet, idx, ANKI_BONES);
+			UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx, ANKI_BONES);
 
 			const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
 			const Mat3x4 prevWorldTransform = g_transforms[worldTransformsIndex + 1u];

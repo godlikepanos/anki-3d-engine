@@ -148,9 +148,9 @@ Error MeshResource::load(CString filepath, Bool async)
 			const PtrSize meshletBoundingVolumesSize = header.m_meshletCounts[l] * sizeof(MeshletBoundingVolume);
 			lod.m_meshletBoundingVolumes = UnifiedGeometryBuffer::getSingleton().allocate(meshletBoundingVolumesSize, sizeof(MeshletBoundingVolume));
 
-			const PtrSize meshletGeomDescriptorsSize = header.m_meshletCounts[l] * sizeof(MeshletGeometryDescriptor);
+			const PtrSize meshletGeomDescriptorsSize = header.m_meshletCounts[l] * sizeof(MeshletGeometryDesc);
 			lod.m_meshletGeometryDescriptors =
-				UnifiedGeometryBuffer::getSingleton().allocate(meshletGeomDescriptorsSize, sizeof(MeshletGeometryDescriptor));
+				UnifiedGeometryBuffer::getSingleton().allocate(meshletGeomDescriptorsSize, sizeof(MeshletGeometryDesc));
 
 			lod.m_meshletCount = header.m_meshletCounts[l];
 		}
@@ -323,35 +323,23 @@ Error MeshResource::loadAsync(MeshBinaryLoader& loader) const
 			ResourceDynamicArray<MeshletBoundingVolume> outMeshletBoundingVolumes;
 			outMeshletBoundingVolumes.resize(loader.getHeader().m_meshletCounts[lodIdx]);
 
-			ResourceDynamicArray<MeshletGeometryDescriptor> outMeshletGeomDescriptors;
+			ResourceDynamicArray<MeshletGeometryDesc> outMeshletGeomDescriptors;
 			outMeshletGeomDescriptors.resize(loader.getHeader().m_meshletCounts[lodIdx]);
 
 			for(U32 i = 0; i < binaryMeshlets.getSize(); ++i)
 			{
 				const MeshBinaryMeshlet& inMeshlet = binaryMeshlets[i];
-				MeshletGeometryDescriptor& outMeshletGeom = outMeshletGeomDescriptors[i];
+				MeshletGeometryDesc& outMeshletGeom = outMeshletGeomDescriptors[i];
 				MeshletBoundingVolume& outMeshletBoundingVolume = outMeshletBoundingVolumes[i];
 
 				outMeshletBoundingVolume = {};
 				outMeshletGeom = {};
-				for(VertexStreamId stream : EnumIterable(VertexStreamId::kMeshRelatedFirst, VertexStreamId::kMeshRelatedCount))
-				{
-					if(!(m_presentVertStreams & VertexStreamMask(1u << stream)))
-					{
-						continue;
-					}
 
-					outMeshletGeom.m_vertexOffsets[U32(stream)] =
-						lod.m_vertexBuffersAllocationToken[stream].getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[stream]).m_texelSize
-						+ inMeshlet.m_firstVertex;
-				}
-
+				outMeshletGeom.m_relativeFirstVertex = inMeshlet.m_firstVertex;
 				outMeshletGeom.m_firstPrimitive =
 					lod.m_meshletIndices.getOffset() / getFormatInfo(kMeshletPrimitiveFormat).m_texelSize + inMeshlet.m_firstPrimitive;
 				outMeshletGeom.m_primitiveCount = inMeshlet.m_primitiveCount;
 				outMeshletGeom.m_vertexCount = inMeshlet.m_vertexCount;
-				outMeshletGeom.m_positionTranslation = m_positionsTranslation;
-				outMeshletGeom.m_positionScale = m_positionsScale;
 
 				outMeshletBoundingVolume.m_aabbMin = inMeshlet.m_boundingVolume.m_aabbMin;
 				outMeshletBoundingVolume.m_aabbMax = inMeshlet.m_boundingVolume.m_aabbMax;
