@@ -41,13 +41,12 @@ VertOut main(VertIn input)
 	const GpuSceneMeshLod meshLod = SBUFF(g_meshLods, instance.m_meshLodIndex);
 
 	const Vec3 localPos =
-		g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_vertexOffsets[(U32)VertexStreamId::kPosition] + input.m_svVertexId] * meshLod.m_positionScale
-		+ meshLod.m_positionTranslation;
+		g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPosition + input.m_svVertexId] * meshLod.m_positionScale + meshLod.m_positionTranslation;
 
 	U32 offset = particles.m_aliveParticleIndicesOffset + input.m_svInstanceId * sizeof(U32);
 	const U32 particleId = BAB_LOAD(g_gpuScene, U32, offset);
 
-	output.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_vertexOffsets[(U32)VertexStreamId::kUv] + input.m_svVertexId];
+	output.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_firstUv + input.m_svVertexId];
 
 	// Compute pos
 	{

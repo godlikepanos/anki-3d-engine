@@ -19,7 +19,8 @@ void UnifiedGeometryBuffer::init()
 
 	const Array classes = {1_KB, 8_KB, 32_KB, 128_KB, 512_KB, 4_MB, 8_MB, 16_MB, poolSize};
 
-	BufferUsageBit buffUsage = BufferUsageBit::kVertexOrIndex | BufferUsageBit::kCopyDestination | BufferUsageBit::kAllSrv;
+	BufferUsageBit buffUsage =
+		BufferUsageBit::kVertexOrIndex | BufferUsageBit::kCopyDestination | BufferUsageBit::kAllSrv | BufferUsageBit::kUavCompute;
 
 	if(GrManager::getSingleton().getDeviceCapabilities().m_rayTracing)
 	{

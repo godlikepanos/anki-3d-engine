@@ -27,7 +27,10 @@ public:
 		*this = std::move(b);
 	}
 
-	~UnifiedGeometryBufferAllocation();
+	~UnifiedGeometryBufferAllocation()
+	{
+		deferredFree();
+	}
 
 	UnifiedGeometryBufferAllocation& operator=(const UnifiedGeometryBufferAllocation&) = delete;
 
@@ -64,6 +67,8 @@ public:
 		ANKI_ASSERT(!!(*this));
 		return m_fakeAllocatedSize;
 	}
+
+	void deferredFree();
 
 private:
 	SegregatedListsSingleBufferGpuMemoryPoolAllocation m_alloc;
@@ -148,7 +153,7 @@ private:
 	void updateStats() const;
 };
 
-inline UnifiedGeometryBufferAllocation::~UnifiedGeometryBufferAllocation()
+inline void UnifiedGeometryBufferAllocation::deferredFree()
 {
 	UnifiedGeometryBuffer::getSingleton().deferredFree(*this);
 }

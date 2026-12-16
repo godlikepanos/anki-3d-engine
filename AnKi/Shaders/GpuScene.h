@@ -23,14 +23,13 @@ struct GpuSceneRenderable
 	U32 m_worldTransformsIndex; // First index points to the crnt transform and the 2nd to the previous.
 	U32 m_constantsOffset;
 	U32 m_meshLodsIndex; // Points to the array of GpuSceneMeshLod. kMaxLodCount are reserved for each renderable.
-	U32 m_boneTransformsOffset; // Array of Mat3x4 or 0 if its not a skin.
 	U32 m_particleEmitterIndex2; // Index to the GpuSceneParticleEmitter2 array or kMaxU32 if it's not an emitter.
 	U32 m_rtMaterialFetchShaderHandleIndex; // The index of the shader handle in the array of library's handles.
 	U32 m_uuid; // A UUID specific for this renderable. Not related to the scene object
 	U32 m_sceneNodeUuid;
 
 	U32 m_diffuseColor : 24; // The average diffuse color of the renderable. It's RGBA with A in the low bits.
-	U32 m_padding : 8;
+	U32 m_hasSkinning : 8;
 };
 
 // Almost similar to GpuSceneRenderable but with only what the material shaders need. Make it as small as possible
@@ -40,10 +39,9 @@ struct GpuScenePerDraw
 	U32 m_particleEmitterIndex : 11;
 	U32 m_isParticleEmitter : 1;
 	U32 m_constantsOffset;
-	U32 m_meshLodIndex; // Points to a single GpuSceneMeshLod in the mesh lods.
-	U32 m_boneTransformsOffset;
+	U32 m_meshLodIndex; // Points to a single GpuSceneMeshLod in the mesh lods
 };
-static_assert(sizeof(GpuScenePerDraw) == sizeof(UVec4));
+static_assert(sizeof(GpuScenePerDraw) == sizeof(UVec3));
 
 // Minimal data passed to the mesh shaders in the case of meshlet rendering.
 struct GpuSceneMeshletInstance
@@ -52,7 +50,6 @@ struct GpuSceneMeshletInstance
 	U32 m_constantsOffset;
 	U32 m_meshletGeometryDescriptorIndex; // Index in the UGB.
 	U32 m_meshLodIndex; // Points to the GpuSceneMeshLod
-	U32 m_boneTransformsOffset;
 };
 
 // Used in visibility testing.
@@ -97,10 +94,15 @@ inline GpuSceneRenderableBoundingVolume initGpuSceneRenderableBoundingVolume(Vec
 // Represents the geometry data of a single LOD of an indexed mesh.
 struct GpuSceneMeshLod
 {
-	U32 m_vertexOffsets[(U32)VertexStreamId::kMeshRelatedCount];
+	U32 m_firstPosition;
+	U32 m_firstNormal;
+	U32 m_firstUv;
+	U32 m_firstPreviousPosition; // Only deformables have this and it's kMaxU32 for everyone else
+
 	U32 m_indexCount;
 	U32 m_firstIndex; // In sizeof(indexType)
 	U32 m_lod;
+	U32 m_padding1;
 
 	Vec3 m_positionTranslation;
 	F32 m_positionScale;
@@ -108,13 +110,36 @@ struct GpuSceneMeshLod
 	U32 m_firstMeshletBoundingVolume; // In sizeof(MeshletBoundingVolume)
 	U32 m_firstMeshletGeometryDescriptor; // In sizeof(MeshletGeometryDesc)
 	U32 m_meshletCount; // Can be zero if the mesh doesn't support mesh shading (or mesh shading is off)
-	U32 m_padding1;
+	U32 m_padding2;
 
 	UVec2 m_blasAddress;
 	U32 m_tlasInstanceMask; // Mask that goes to AccelerationStructureInstance::m_mask
 	U32 m_padding3;
 };
 static_assert(sizeof(GpuSceneMeshLod) == sizeof(Vec4) * 5);
+
+// Contains all the info required for skinning. Every mesh has kMaxLodCount number of GpuSceneSkin
+struct GpuSceneSkin
+{
+	U32 m_boneTransformsOffset;
+	U32 m_vertexCount;
+	U32 m_padding1;
+	U32 m_padding2;
+
+	U32 m_firstBoneWeights;
+	U32 m_firstBoneIndices;
+	U32 m_firstPosition; // Vertex position in default pose
+	U32 m_firstNormal; // Vertex normal in default pose
+
+	U32 m_firstOutPosition;
+	U32 m_firstOutNormal;
+	U32 m_firstOutPrevPosition;
+	U32 m_padding3;
+
+	Vec3 m_positionTranslation;
+	F32 m_positionScale;
+};
+static_assert(sizeof(GpuSceneSkin) == sizeof(Vec4) * 4);
 
 // Contains common properties for all particle emitters. Primary use is for the simulation
 struct GpuSceneParticleEmitter2

@@ -112,7 +112,6 @@ RWStructuredBuffer<U32> g_outOfMemoryBuffer : register(u3);
 		perDraw.m_particleEmitterIndex = renderable.m_particleEmitterIndex2;
 		perDraw.m_constantsOffset = renderable.m_constantsOffset;
 		perDraw.m_meshLodIndex = meshLodIndex;
-		perDraw.m_boneTransformsOffset = renderable.m_boneTransformsOffset;
 		SBUFF(g_perDraw, instanceIndex) = perDraw;
 	}
 }
@@ -165,7 +164,7 @@ Bool cullMeshlet(GpuSceneRenderable renderable, const MeshletBoundingVolume mesh
 {
 	meshletCulledByHzb = false;
 
-	const Bool bSkin = renderable.m_boneTransformsOffset != 0u;
+	const Bool bSkin = renderable.m_hasSkinning != 0u;
 	if(PASSTHROUGH || bSkin)
 	{
 		return false;
@@ -284,7 +283,6 @@ Bool cullMeshlet(GpuSceneRenderable renderable, const MeshletBoundingVolume mesh
 			GpuSceneMeshletInstance instance;
 			instance.m_worldTransformsIndex = renderable.m_worldTransformsIndex;
 			instance.m_constantsOffset = renderable.m_constantsOffset;
-			instance.m_boneTransformsOffset = renderable.m_boneTransformsOffset;
 			instance.m_meshletGeometryDescriptorIndex = meshLod.m_firstMeshletGeometryDescriptor + meshletIdx;
 			instance.m_meshLodIndex = renderable.m_meshLodsIndex + lod;
 

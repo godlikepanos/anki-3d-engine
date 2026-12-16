@@ -74,7 +74,6 @@ ANKI_FAST_CONSTANTS(SbtBuildConstants, g_consts)
 	perDraw.m_isParticleEmitter = renderable.m_particleEmitterIndex2 != kMaxU32;
 	perDraw.m_constantsOffset = renderable.m_constantsOffset;
 	perDraw.m_meshLodIndex = renderable.m_meshLodsIndex + lod;
-	perDraw.m_boneTransformsOffset = 0;
 	BAB_STORE(g_sbtBuffer, GpuScenePerDraw, sbtDwordOffset * 4, perDraw);
 }
 #endif

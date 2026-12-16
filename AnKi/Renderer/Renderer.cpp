@@ -55,6 +55,7 @@
 #include <AnKi/Renderer/ScreenshotPass.h>
 #include <AnKi/Renderer/ReSTIRDI.h>
 #include <AnKi/Renderer/ImageStreaming.h>
+#include <AnKi/Renderer/Skinning.h>
 #include <AnKi/Renderer/Utils/Drawer.h>
 #include <AnKi/Renderer/Utils/GpuVisibility.h>
 #include <AnKi/Renderer/Utils/MipmapGenerator.h>
@@ -330,6 +331,7 @@ Error Renderer::populateRenderGraph()
 
 	// Populate render graph. WARNING Watch the order
 	gpuSceneCopy();
+	m_skinning->populateRenderGraph();
 	m_primaryNonRenderableVisibility->populateRenderGraph();
 	if(m_accelerationStructureBuilder)
 	{

@@ -21,7 +21,6 @@ class XmlElement;
 enum class BuiltinMutatorId : U8
 {
 	kNone = 0,
-	kBones,
 	kVelocity,
 
 	kCount,
@@ -207,11 +206,6 @@ public:
 		return m_vars;
 	}
 
-	Bool supportsSkinning() const
-	{
-		return m_supportsSkinning;
-	}
-
 	RenderingTechniqueBit getRenderingTechniques() const
 	{
 		ANKI_ASSERT(!!m_techniquesMask);
@@ -261,7 +255,7 @@ private:
 
 	ShaderProgramResourcePtr m_prog;
 
-	mutable Array4d<MaterialVariant, U(RenderingTechnique::kCount), 2, 2, 2> m_variantMatrix; // [technique][skinned][vel][meshletRendering]
+	mutable Array3d<MaterialVariant, U(RenderingTechnique::kCount), 2, 2> m_variantMatrix; // [technique][vel][meshletRendering]
 	mutable RWMutex m_variantMatrixMtx;
 
 	ResourceDynamicArray<PartialMutation> m_partialMutation; // Only with the non-builtins.
@@ -273,7 +267,6 @@ private:
 
 	U32 m_presentBuildinMutatorMask = 0;
 
-	Bool m_supportsSkinning = false;
 	RenderingTechniqueBit m_techniquesMask = RenderingTechniqueBit::kNone;
 	Array<ShaderTechniqueBit, U32(RenderingTechnique::kCount)> m_shaderTechniques = {};
 

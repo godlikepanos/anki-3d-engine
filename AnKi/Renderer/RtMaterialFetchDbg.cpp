@@ -27,7 +27,7 @@ Error RtMaterialFetchDbg::init()
 	m_missShaderGroupIdx = m_missProg.getShaderGroupHandleIndex();
 
 	m_sbtRecordSize = getAlignedRoundUp(GrManager::getSingleton().getDeviceCapabilities().m_sbtRecordAlignment,
-										GrManager::getSingleton().getDeviceCapabilities().m_shaderGroupHandleSize + U32(sizeof(UVec4)));
+										GrManager::getSingleton().getDeviceCapabilities().m_shaderGroupHandleSize + U32(sizeof(GpuScenePerDraw)));
 
 	m_rtDesc = getRenderer().create2DRenderTargetDescription(getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y,
 															 getRenderer().getHdrFormat(), "RtMaterialFetch");

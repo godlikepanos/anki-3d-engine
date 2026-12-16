@@ -31,6 +31,7 @@ ANKI_CVAR(NumericCVar<U32>, Scene, MinGpuSceneGlobalIlluminationProbes, 128, 8, 
 ANKI_CVAR(NumericCVar<U32>, Scene, MinGpuSceneDecals, 2 * 1024, 8, 100 * 1024, "The min number of decals stored in the GPU scene")
 ANKI_CVAR(NumericCVar<U32>, Scene, MinGpuSceneFogDensityVolumes, 512, 8, 100 * 1024, "The min number fog density volumes stored in the GPU scene")
 ANKI_CVAR(NumericCVar<U32>, Scene, MinGpuSceneRenderables, 10 * 1024, 8, 100 * 1024, "The min number of renderables stored in the GPU scene")
+ANKI_CVAR(NumericCVar<U32>, Scene, MinGpuSceneSkins, 1024, 8, 100 * 1024, "The min number of skins in the GPU scene")
 
 // The scenegraph consists of multiple scenes. Scenes are containers of nodes.
 class Scene

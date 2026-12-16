@@ -691,7 +691,7 @@ void SkinComponent::updateRagdoll(SceneComponentUpdateInfo& info, Bool prevPoseV
 	ANKI_ASSERT(m_node->getIgnoreParentTransform() && "Set in the constructor. World and local are the same");
 	const Transform nodeTrf = m_node->getLocalTransform();
 
-	const Vec3 nodeScale = nodeTrf.getScale().xyz;
+	[[maybe_unused]] const Vec3 nodeScale = nodeTrf.getScale().xyz;
 	ANKI_ASSERT(absolute(nodeScale.x - 1.0f) < 0.001f && absolute(nodeScale.y - 1.0f) < 0.001f && absolute(nodeScale.z - 1.0f) < 0.001f
 				&& "Ragdolls can't be scaled. Set the scale of the node to 1");
 

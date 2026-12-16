@@ -26,7 +26,6 @@
 #include <AnKi/Physics/PhysicsWorld.h>
 #include <AnKi/GpuMemory/GpuVisibleTransientMemoryPool.h>
 #include <AnKi/GpuMemory/UnifiedGeometryBuffer.h>
-#include <AnKi/GpuMemory/GpuSceneBuffer.h>
 #include <AnKi/Shaders/GpuVisibilityTypes.h>
 #include <AnKi/Window/Input.h>
 
@@ -1177,9 +1176,6 @@ void Editor::populateRenderObjectPicking()
 			cmdb.bindSrv(2, 0, GpuSceneArrays::MeshLod::getSingleton().getBufferView());
 			cmdb.bindSrv(3, 0, GpuSceneArrays::Transform::getSingleton().getBufferView());
 			cmdb.bindSrv(4, 0, UnifiedGeometryBuffer::getSingleton().getBufferView(), Format::kR16G16B16A16_Unorm);
-			cmdb.bindSrv(5, 0, UnifiedGeometryBuffer::getSingleton().getBufferView(), Format::kR8G8B8A8_Uint);
-			cmdb.bindSrv(6, 0, UnifiedGeometryBuffer::getSingleton().getBufferView(), Format::kR8G8B8A8_Snorm);
-			cmdb.bindSrv(7, 0, GpuSceneBuffer::getSingleton().getBufferView());
 
 			cmdb.setFastConstants(&getRenderingContext().m_matrices.m_viewProjection, sizeof(getRenderingContext().m_matrices.m_viewProjection));
 

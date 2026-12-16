@@ -10,7 +10,7 @@
 
 namespace anki {
 
-inline constexpr Array<CString, U32(BuiltinMutatorId::kCount)> kBuiltinMutatorNames = {{"NONE", "ANKI_BONES", "ANKI_VELOCITY"}};
+inline constexpr Array<CString, U32(BuiltinMutatorId::kCount)> kBuiltinMutatorNames = {{"NONE", "ANKI_VELOCITY"}};
 
 static Bool mutatorValueExists(const ShaderBinaryMutator& m, MutatorValue val)
 {
@@ -257,32 +257,6 @@ Error MaterialResource::findBuiltinMutators()
 {
 	U builtinMutatorCount = 0;
 
-	// ANKI_BONES
-	CString bonesMutatorName = kBuiltinMutatorNames[BuiltinMutatorId::kBones];
-	const ShaderBinaryMutator* bonesMutator = m_prog->tryFindMutator(bonesMutatorName);
-	if(bonesMutator)
-	{
-		if(bonesMutator->m_values.getSize() != 2)
-		{
-			ANKI_RESOURCE_LOGE("Mutator {} should have 2 values in the program", bonesMutatorName);
-			return Error::kUserData;
-		}
-
-		for(U32 i = 0; i < bonesMutator->m_values.getSize(); ++i)
-		{
-			if(bonesMutator->m_values[i] != MutatorValue(i))
-			{
-				ANKI_RESOURCE_LOGE("Values of the {} mutator in the program are not the expected", bonesMutatorName);
-				return Error::kUserData;
-			}
-		}
-
-		++builtinMutatorCount;
-
-		m_supportsSkinning = true;
-		m_presentBuildinMutatorMask |= U32(1 << BuiltinMutatorId::kBones);
-	}
-
 	// VELOCITY
 	CString velocityMutatorName = kBuiltinMutatorNames[BuiltinMutatorId::kVelocity];
 	const ShaderBinaryMutator* velocityMutator = m_prog->tryFindMutator(velocityMutatorName);
@@ -465,7 +439,7 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 	RenderingKey key = key_;
 
 	// Sanitize the key
-	if(!(m_presentBuildinMutatorMask & U32(BuiltinMutatorId::kVelocity)) && key.getVelocity())
+	if(!(m_presentBuildinMutatorMask & U32(1u << BuiltinMutatorId::kVelocity)) && key.getVelocity())
 	{
 		// Particles set their own velocity
 		key.setVelocity(false);
@@ -481,10 +455,9 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 				&& "Can't be asking for meshlet rendering if mesh shaders are not supported");
 	ANKI_ASSERT(!key.getMeshletRendering() || !!(m_shaderTechniques[key.getRenderingTechnique()] & ShaderTechniqueBit::kMeshShaders));
 
-	ANKI_ASSERT(!key.getSkinned() || !!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kBones)));
 	ANKI_ASSERT(!key.getVelocity() || !!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kVelocity)));
 
-	MaterialVariant& variant = m_variantMatrix[key.getRenderingTechnique()][key.getSkinned()][key.getVelocity()][key.getMeshletRendering()];
+	MaterialVariant& variant = m_variantMatrix[key.getRenderingTechnique()][key.getVelocity()][key.getMeshletRendering()];
 
 	// Check if it's initialized
 	{
@@ -509,11 +482,6 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 	for(const PartialMutation& m : m_partialMutation)
 	{
 		initInfo.addMutation(m.m_mutator->m_name.getBegin(), m.m_value);
-	}
-
-	if(!!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kBones)))
-	{
-		initInfo.addMutation(kBuiltinMutatorNames[BuiltinMutatorId::kBones], MutatorValue(key.getSkinned()));
 	}
 
 	if(!!(m_presentBuildinMutatorMask & U32(1 << BuiltinMutatorId::kVelocity)))

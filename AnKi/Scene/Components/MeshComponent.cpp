@@ -4,6 +4,7 @@
 // http://www.anki3d.org/LICENSE
 
 #include <AnKi/Scene/Components/MeshComponent.h>
+#include <AnKi/Scene/Components/SkinComponent.h>
 #include <AnKi/Resource/ResourceManager.h>
 #include <AnKi/Resource/MeshResource.h>
 #include <AnKi/GpuMemory/CopyEngine.h>
@@ -447,12 +448,12 @@ void MeshComponent::update([[maybe_unused]] SceneComponentUpdateInfo& info, Bool
 {
 	if(!isValid()) [[unlikely]]
 	{
-		for(GpuSceneArrays::MeshLod::Allocation& alloc : m_gpuSceneMeshLods)
-		{
-			alloc.free();
-		}
+		m_gpuSceneMeshLods.destroy();
+		m_skin.destroy();
 		return;
 	}
+
+	m_dirty = m_dirty || (m_skin.m_skinc && m_skin.m_skinc->isValid() && m_skin.m_skinc->gpuSceneReallocationsThisFrame());
 
 	m_dirtyThisFrame = m_dirty;
 	if(!m_dirty) [[likely]]
@@ -479,6 +480,91 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 	const MeshResource& mesh = *m_resource;
 	const U32 submeshCount = mesh.getSubMeshCount();
 
+	// Do the skinning related stuff
+	const Bool doesSkinning = m_skin.m_skinc && m_skin.m_skinc->isValid() && m_resource->isVertexStreamPresent(VertexStreamId::kBoneIds);
+	if(doesSkinning)
+	{
+		m_skin.m_lods.resize(mesh.getLodCount());
+		Array<GpuSceneSkin, kMaxLodCount> skins;
+
+		for(U32 l = 0; l < mesh.getLodCount(); ++l)
+		{
+			Lod& lod = m_skin.m_lods[l];
+
+			PtrSize unused;
+			U32 vertCount;
+			m_resource->getVertexBufferInfo(l, VertexStreamId::kPosition, unused, vertCount);
+			lod.m_vertCount = vertCount;
+
+			// Allocate vertices
+			if(!lod.m_positions
+			   || lod.m_positions.getAllocatedSize()
+					  != getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize * vertCount)
+			{
+				lod.m_positions.deferredFree();
+				lod.m_positions =
+					UnifiedGeometryBuffer::getSingleton().allocateFormat(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition], vertCount);
+
+				lod.m_prevPositions.deferredFree();
+				lod.m_prevPositions =
+					UnifiedGeometryBuffer::getSingleton().allocateFormat(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition], vertCount);
+
+				lod.m_normals.deferredFree();
+				lod.m_normals =
+					UnifiedGeometryBuffer::getSingleton().allocateFormat(kMeshRelatedVertexStreamFormats[VertexStreamId::kNormal], vertCount);
+			}
+
+			GpuSceneSkin& gpuSceneSkin = skins[l];
+			gpuSceneSkin = {};
+
+			gpuSceneSkin.m_boneTransformsOffset = m_skin.m_skinc->getBoneTransformsGpuSceneOffset();
+			gpuSceneSkin.m_vertexCount = vertCount;
+
+			PtrSize offset;
+			U32 unused_;
+			m_resource->getVertexBufferInfo(l, VertexStreamId::kBoneWeights, offset, unused_);
+			gpuSceneSkin.m_firstBoneWeights = U32(offset / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kBoneWeights]).m_texelSize);
+
+			m_resource->getVertexBufferInfo(l, VertexStreamId::kBoneIds, offset, unused_);
+			gpuSceneSkin.m_firstBoneIndices = U32(offset / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kBoneIds]).m_texelSize);
+
+			m_resource->getVertexBufferInfo(l, VertexStreamId::kPosition, offset, unused_);
+			gpuSceneSkin.m_firstPosition = U32(offset / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize);
+
+			m_resource->getVertexBufferInfo(l, VertexStreamId::kNormal, offset, unused_);
+			gpuSceneSkin.m_firstNormal = U32(offset / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kNormal]).m_texelSize);
+
+			gpuSceneSkin.m_firstOutPosition =
+				U32(lod.m_positions.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize);
+
+			gpuSceneSkin.m_firstOutNormal =
+				U32(lod.m_normals.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kNormal]).m_texelSize);
+
+			gpuSceneSkin.m_firstOutPrevPosition =
+				U32(lod.m_prevPositions.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize);
+
+			gpuSceneSkin.m_positionTranslation = m_resource->getPositionsTranslation();
+			gpuSceneSkin.m_positionScale = m_resource->getPositionsScale();
+		}
+
+		// Copy the last LOD to the rest just in case
+		for(U32 l = mesh.getLodCount(); l < kMaxLodCount; ++l)
+		{
+			skins[l] = skins[l - 1];
+		}
+
+		if(!m_skin.m_gpuSceneSkins)
+		{
+			m_skin.m_gpuSceneSkins.allocate();
+		}
+		m_skin.m_gpuSceneSkins.uploadToGpuScene(skins);
+	}
+	else
+	{
+		m_skin.destroy();
+	}
+
+	// Do GpuSceneMeshLod
 	if(m_gpuSceneMeshLods.getSize() != submeshCount)
 	{
 		m_gpuSceneMeshLods.destroy();
@@ -500,6 +586,12 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 			meshLod = {};
 			meshLod.m_positionScale = mesh.getPositionsScale();
 			meshLod.m_positionTranslation = mesh.getPositionsTranslation();
+			if(doesSkinning)
+			{
+				// Undo what the GPU skinning shader does
+				meshLod.m_positionScale *= kSkinningPositionPreScale;
+				meshLod.m_positionTranslation -= mesh.getPositionsScale() * (kSkinningPositionPreScale - 1.0f) * 0.5f;
+			}
 
 			U32 firstIndex, indexCount, firstMeshlet, meshletCount;
 			Aabb aabb;
@@ -510,8 +602,7 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 			PtrSize indexUgbOffset;
 			mesh.getIndexBufferInfo(l, indexUgbOffset, totalIndexCount, indexType);
 
-			for(VertexStreamId stream = VertexStreamId::kMeshRelatedFirst; stream < VertexStreamId::kMeshRelatedCount; ++stream)
-			{
+			auto updateMeshLodFirst = [&](VertexStreamId stream, U32& first) {
 				if(mesh.isVertexStreamPresent(stream))
 				{
 					U32 vertCount;
@@ -519,12 +610,37 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 					mesh.getVertexBufferInfo(l, stream, ugbOffset, vertCount);
 					const PtrSize elementSize = getFormatInfo(kMeshRelatedVertexStreamFormats[stream]).m_texelSize;
 					ANKI_ASSERT(ugbOffset % elementSize == 0);
-					meshLod.m_vertexOffsets[U32(stream)] = U32(ugbOffset / elementSize);
+					first = U32(ugbOffset / elementSize);
 				}
 				else
 				{
-					meshLod.m_vertexOffsets[U32(stream)] = kMaxU32;
+					first = kMaxU32;
 				}
+			};
+
+			updateMeshLodFirst(VertexStreamId::kUv, meshLod.m_firstUv);
+
+			if(doesSkinning)
+			{
+				PtrSize ugbOffset = m_skin.m_lods[l].m_positions.getOffset();
+				PtrSize elementSize = getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize;
+				ANKI_ASSERT(ugbOffset % elementSize == 0);
+				meshLod.m_firstPosition = U32(ugbOffset / elementSize);
+
+				ugbOffset = m_skin.m_lods[l].m_prevPositions.getOffset();
+				ANKI_ASSERT(ugbOffset % elementSize == 0);
+				meshLod.m_firstPreviousPosition = U32(ugbOffset / elementSize);
+
+				ugbOffset = m_skin.m_lods[l].m_normals.getOffset();
+				elementSize = getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kNormal]).m_texelSize;
+				ANKI_ASSERT(ugbOffset % elementSize == 0);
+				meshLod.m_firstNormal = U32(ugbOffset / elementSize);
+			}
+			else
+			{
+				updateMeshLodFirst(VertexStreamId::kPosition, meshLod.m_firstPosition);
+				updateMeshLodFirst(VertexStreamId::kNormal, meshLod.m_firstNormal);
+				meshLod.m_firstPreviousPosition = kMaxU32;
 			}
 
 			meshLod.m_indexCount = indexCount;
@@ -545,7 +661,7 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 
 			meshLod.m_lod = l;
 
-			if(GrManager::getSingleton().getDeviceCapabilities().m_rayTracing)
+			if(GrManager::getSingleton().getDeviceCapabilities().m_rayTracing && !doesSkinning)
 			{
 				const U64 address = mesh.getBottomLevelAccelerationStructure(l, submeshIdx)->getGpuAddress();
 				memcpy(&meshLod.m_blasAddress[0], &address, sizeof(meshLod.m_blasAddress));
@@ -563,7 +679,12 @@ void MeshComponent::updateTypeMeshResource([[maybe_unused]] SceneComponentUpdate
 		m_gpuSceneMeshLods[submeshIdx].uploadToGpuScene(meshLods);
 	}
 
-	m_primitiveGometry = nullptr;
+	if(m_primitiveGometry)
+	{
+		PrimitivesGeometryCache::Geometry* geometry = static_cast<PrimitivesGeometryCache::Geometry*>(m_primitiveGometry);
+		PrimitivesGeometryCache::getSingleton().removeUser(geometry);
+		m_primitiveGometry = nullptr;
+	}
 }
 
 void MeshComponent::updateTypePrimitive(SceneComponentUpdateInfo& info)
@@ -599,17 +720,12 @@ void MeshComponent::updateTypePrimitive(SceneComponentUpdateInfo& info)
 		GpuSceneMeshLod& meshLod = meshLods[0];
 		meshLod = {};
 
-		for(U32& id : meshLod.m_vertexOffsets)
-		{
-			id = kMaxU32;
-		}
-
-		meshLod.m_vertexOffsets[U32(VertexStreamId::kPosition)] =
+		meshLod.m_firstPosition =
 			geometry->m_positionBuffer.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize;
-		meshLod.m_vertexOffsets[U32(VertexStreamId::kNormal)] =
+		meshLod.m_firstNormal =
 			geometry->m_normalsBuffer.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kNormal]).m_texelSize;
-		meshLod.m_vertexOffsets[U32(VertexStreamId::kUv)] =
-			geometry->m_uvsBuffer.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kUv]).m_texelSize;
+		meshLod.m_firstUv = geometry->m_uvsBuffer.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kUv]).m_texelSize;
+		meshLod.m_firstPreviousPosition = kMaxU32;
 
 		meshLod.m_indexCount = indexCount;
 		meshLod.m_firstIndex = geometry->m_indexBuffer.getOffset() / getIndexSize(IndexType::kU16);
@@ -630,6 +746,8 @@ void MeshComponent::updateTypePrimitive(SceneComponentUpdateInfo& info)
 
 		m_gpuSceneMeshLods[0].uploadToGpuScene(meshLods);
 	}
+
+	m_skin.destroy();
 }
 
 Error MeshComponent::serialize(SceneSerializer& serializer)
@@ -649,6 +767,17 @@ PhysicsCollisionShape* MeshComponent::getPrimitiveCollisionShape() const
 	ANKI_ASSERT(m_primitiveGometry);
 
 	return static_cast<PrimitivesGeometryCache::Geometry*>(m_primitiveGometry)->m_collisionShape.get();
+}
+
+void MeshComponent::onOtherComponentRemovedOrAdded(SceneComponent* other, Bool added)
+{
+	ANKI_ASSERT(other);
+
+	if(other->getType() == SceneComponentType::kSkin)
+	{
+		bookkeepComponent(m_skin.m_skinc, other, added);
+		m_dirty = true;
+	}
 }
 
 } // end namespace anki

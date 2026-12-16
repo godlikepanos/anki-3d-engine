@@ -187,11 +187,6 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 	const Bool prioritizeEmitter = !!m_emitterComponent;
 	const MaterialResource& mtl = *m_resource;
 
-	if(m_skinComponent)
-	{
-		dirty = dirty || m_skinComponent->gpuSceneReallocationsThisFrame();
-	}
-
 	if(m_emitterComponent)
 	{
 		dirty = dirty || m_emitterComponent->gpuSceneReallocationsThisFrame();
@@ -321,8 +316,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 				RenderingKey key;
 				key.setLod(0); // Materials don't care
 				key.setRenderingTechnique(t);
-				key.setSkinned(m_skinComponent != nullptr);
-				key.setVelocity(moved);
+				key.setVelocity(moved || m_skinComponent);
 				key.setMeshletRendering(usesMeshShaders(t));
 
 				const MaterialVariant& mvariant = mtl.getOrCreateVariant(key);
@@ -361,11 +355,11 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		gpuRenderable.m_constantsOffset = U32(m_gpuSceneConstants.getOffset());
 		gpuRenderable.m_meshLodsIndex =
 			(prioritizeEmitter) ? m_emitterComponent->getGpuSceneMeshLodIndex(m_submeshIdx) : m_meshComponent->getGpuSceneMeshLodsIndex(m_submeshIdx);
-		gpuRenderable.m_boneTransformsOffset = (m_skinComponent) ? m_skinComponent->getBoneTransformsGpuSceneOffset() : 0;
+		gpuRenderable.m_hasSkinning = !!m_skinComponent;
 		gpuRenderable.m_particleEmitterIndex2 = (prioritizeEmitter) ? m_emitterComponent->getGpuSceneParticleEmitter2Index() : kMaxU32;
 		if(!!(mtl.getRenderingTechniques() & RenderingTechniqueBit::kRtMaterialFetch))
 		{
-			const RenderingKey key(RenderingTechnique::kRtMaterialFetch, 0, false, false, false);
+			const RenderingKey key(RenderingTechnique::kRtMaterialFetch, 0, false, false);
 			const MaterialVariant& variant = mtl.getOrCreateVariant(key);
 			gpuRenderable.m_rtMaterialFetchShaderHandleIndex = variant.getRtShaderGroupHandleIndex();
 		}
@@ -398,8 +392,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		RenderingKey key;
 		key.setLod(0); // Materials don't care
 		key.setRenderingTechnique(t);
-		key.setSkinned(m_skinComponent != nullptr);
-		key.setVelocity(moved);
+		key.setVelocity(moved || m_skinComponent);
 		key.setMeshletRendering(usesMeshShaders(t));
 
 		const MaterialVariant& mvariant = mtl.getOrCreateVariant(key);

@@ -141,6 +141,19 @@ public:
 
 	ANKI_INTERNAL PhysicsCollisionShape* getPrimitiveCollisionShape() const;
 
+	ANKI_INTERNAL Bool canDoGpuSkinning() const
+	{
+		return m_skin.m_lods.getSize();
+	}
+
+	ANKI_INTERNAL U32 getGpuSkinIndex(U32 lod, U32& vertCount) const
+	{
+		ANKI_ASSERT(canDoGpuSkinning() && lod < kMaxLodCount);
+		lod = min(lod, m_skin.m_lods.getSize() - 1);
+		vertCount = m_skin.m_lods[lod].m_vertCount;
+		return m_skin.m_gpuSceneSkins.getIndex() * kMaxLodCount + lod;
+	}
+
 private:
 	class PrimitivesGeometryCache;
 
@@ -156,11 +169,38 @@ private:
 	void* m_primitiveGometry = nullptr;
 	U32 m_sphereSubdivision = 1;
 
+	// Skin related
+	class Lod
+	{
+	public:
+		UnifiedGeometryBufferAllocation m_positions;
+		UnifiedGeometryBufferAllocation m_normals;
+		UnifiedGeometryBufferAllocation m_prevPositions;
+
+		U32 m_vertCount = 0;
+	};
+
+	class
+	{
+	public:
+		GpuSceneArrays::Skin::Allocation m_gpuSceneSkins;
+		SceneDynamicArray<Lod> m_lods;
+		SkinComponent* m_skinc = nullptr;
+
+		void destroy()
+		{
+			m_gpuSceneSkins.free();
+			m_lods.destroy();
+		}
+	} m_skin;
+
 	void update(SceneComponentUpdateInfo& info, Bool& updated) override;
 	void updateTypeMeshResource(SceneComponentUpdateInfo& info);
 	void updateTypePrimitive(SceneComponentUpdateInfo& info);
 
 	Error serialize(SceneSerializer& serializer) override;
+
+	void onOtherComponentRemovedOrAdded(SceneComponent* other, Bool added) override;
 };
 
 } // end namespace anki

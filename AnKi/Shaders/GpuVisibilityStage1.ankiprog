@@ -268,7 +268,7 @@ Bool isVisible(GpuSceneRenderableBoundingVolume bvolume)
 
 			InterlockedXor(SBUFF(g_hash, 0).m_renderablesHash, hash);
 
-			const Bool deformable = isParticleEmitter || renderable.m_boneTransformsOffset != 0;
+			const Bool deformable = isParticleEmitter || renderable.m_hasSkinning != 0;
 			if(deformable)
 			{
 				SBUFF(g_hash, 0).m_containsDeformable = 1;

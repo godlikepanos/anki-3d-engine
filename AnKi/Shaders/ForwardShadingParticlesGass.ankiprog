@@ -55,11 +55,10 @@ VertOut main(VertIn input)
 
 	VertOut output;
 
-	output.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_vertexOffsets[(U32)VertexStreamId::kUv] + input.m_svVertexId];
+	output.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_firstUv + input.m_svVertexId];
 
 	const Vec3 localPos =
-		g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_vertexOffsets[(U32)VertexStreamId::kPosition] + input.m_svVertexId] * meshLod.m_positionScale
-		+ meshLod.m_positionTranslation;
+		g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPosition + input.m_svVertexId] * meshLod.m_positionScale + meshLod.m_positionTranslation;
 
 	// Apply the particle scale, rotate the mesh to face the camera (billboard) and finally apply the particle position
 	output.m_worldPos = mul(g_globalConstants.m_cameraTransform, Vec4(localPos * particleScale, 0.0)) + particlePos;

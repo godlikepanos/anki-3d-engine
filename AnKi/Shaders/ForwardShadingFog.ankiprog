@@ -34,7 +34,7 @@ VertOut main(VertIn input)
 	const GpuScenePerDraw perDraw = getGpuScenePerDraw();
 	const GpuSceneMeshLod mesh = g_meshLods[perDraw.m_meshLodIndex];
 	const Mat3x4 worldTransform = g_transforms[perDraw.m_worldTransformsIndex];
-	const UnpackedMeshVertex vertex = loadVertex(mesh, input.m_svVertexId, false);
+	const UnpackedMeshVertex vertex = loadVertex(mesh, input.m_svVertexId);
 
 	const Vec3 worldPos = mul(worldTransform, Vec4(vertex.m_position, 1.0));
 	output.m_svPosition = mul(g_globalConstants.m_viewProjectionMatrix, Vec4(worldPos, 1.0));

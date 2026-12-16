@@ -12,10 +12,13 @@
 // Trick because macros are alergic to commas inside templates
 #define ANKI_TRF_ARR Array<Mat3x4, 2>
 #define ANKI_MESH_ARR Array<GpuSceneMeshLod, kMaxLodCount>
+#define ANKI_SKIN_ARR Array<GpuSceneSkin, kMaxLodCount>
 
 ANKI_CAT_TYPE(Transform, ANKI_TRF_ARR, 0, g_cvarSceneMinGpuSceneTransforms)
 ANKI_CAT_SEPARATOR
 ANKI_CAT_TYPE(MeshLod, ANKI_MESH_ARR, 0, g_cvarSceneMinGpuSceneMeshes)
+ANKI_CAT_SEPARATOR
+ANKI_CAT_TYPE(Skin, ANKI_SKIN_ARR, 0, g_cvarSceneMinGpuSceneSkins)
 ANKI_CAT_SEPARATOR
 ANKI_CAT_TYPE(ParticleEmitter2, GpuSceneParticleEmitter2, 0, g_cvarSceneMinGpuSceneParticleEmitters)
 ANKI_CAT_SEPARATOR
@@ -43,6 +46,7 @@ ANKI_CAT_TYPE(RenderableBoundingVolumeRt, GpuSceneRenderableBoundingVolume, 3, g
 
 #undef ANKI_TRF_ARR
 #undef ANKI_MESH_ARR
+#undef ANKI_SKIN_ARR
 
 #undef ANKI_CAT_TYPE
 #undef ANKI_CAT_SEPARATOR

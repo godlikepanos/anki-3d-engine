@@ -4,7 +4,6 @@
 // http://www.anki3d.org/LICENSE
 
 #pragma anki mutator ANKI_VELOCITY 0 1
-#pragma anki mutator ANKI_BONES 0 1
 #pragma anki mutator DIFFUSE_TEX 0 1
 #pragma anki mutator SPECULAR_TEX 0 1
 #pragma anki mutator ROUGHNESS_METALNESS_TEX 0 1
@@ -14,16 +13,16 @@
 
 #pragma anki skip_mutation ALPHA_TEST 1 DIFFUSE_TEX 0
 
-#pragma anki technique GBufferLegacy vert mutators ANKI_VELOCITY ANKI_BONES NORMAL_TEX
+#pragma anki technique GBufferLegacy vert mutators ANKI_VELOCITY NORMAL_TEX
 #pragma anki technique GBufferLegacy pixel
 
-#pragma anki technique ShadowsLegacy vert mutators ANKI_VELOCITY ANKI_BONES DIFFUSE_TEX ALPHA_TEST
+#pragma anki technique ShadowsLegacy vert mutators ANKI_VELOCITY DIFFUSE_TEX ALPHA_TEST
 #pragma anki technique ShadowsLegacy pixel
 
-#pragma anki technique GBufferMeshShaders mesh mutators ANKI_VELOCITY ANKI_BONES DIFFUSE_TEX NORMAL_TEX ALPHA_TEST
+#pragma anki technique GBufferMeshShaders mesh mutators ANKI_VELOCITY DIFFUSE_TEX NORMAL_TEX ALPHA_TEST
 #pragma anki technique GBufferMeshShaders pixel
 
-#pragma anki technique ShadowsMeshShaders mesh mutators ANKI_VELOCITY ANKI_BONES DIFFUSE_TEX ALPHA_TEST
+#pragma anki technique ShadowsMeshShaders mesh mutators ANKI_VELOCITY DIFFUSE_TEX ALPHA_TEST
 #pragma anki technique ShadowsMeshShaders pixel
 
 #pragma anki technique RtMaterialFetch chit mutators DIFFUSE_TEX EMISSIVE_TEX ROUGHNESS_METALNESS_TEX ALPHA_TEST
@@ -48,16 +47,12 @@
 #	define ANKI_VELOCITY 0
 #endif
 
-#if !defined(ANKI_BONES)
-#	define ANKI_BONES 0
-#endif
-
 // General defines
 #define GBUFFER (ANKI_TECHNIQUE_GBufferLegacy || ANKI_TECHNIQUE_GBufferMeshShaders)
 #define SHADOWS (ANKI_TECHNIQUE_ShadowsLegacy || ANKI_TECHNIQUE_ShadowsMeshShaders)
 #define REALLY_ALPHA_TEST (ALPHA_TEST && DIFFUSE_TEX)
 #define UVS (GBUFFER || REALLY_ALPHA_TEST)
-#define REALLY_VELOCITY ((ANKI_VELOCITY || ANKI_BONES) && GBUFFER)
+#define REALLY_VELOCITY (ANKI_VELOCITY && GBUFFER)
 #define NORMAL_MAPPING (GBUFFER && NORMAL_TEX)
 #define MESH_SHADING (ANKI_TECHNIQUE_GBufferMeshShaders || ANKI_TECHNIQUE_ShadowsMeshShaders)
 
@@ -151,62 +146,10 @@ struct MeshPerPrimitiveOut
 	ANKI_PER_PRIMITIVE_MEMBER Bool m_cullPrimitive : SV_CULLPRIMITIVE;
 };
 
-struct Mat3x4_2
-{
-	Mat3x4 m_a;
-	Mat3x4 m_b;
-};
-
-#if ANKI_BONES
-Mat3x4_2 loadBoneTransforms(UnpackedMeshVertex vert, U32 boneTransformsOffset, U32 index)
-{
-	const U32 boneIdx = vert.m_boneIndices[index];
-	U32 byteOffset = boneTransformsOffset;
-	byteOffset += boneIdx * sizeof(Mat3x4) * 2;
-	return g_gpuScene.Load<Mat3x4_2>(byteOffset);
-}
-
-void skinning(UnpackedMeshVertex vert, U32 boneTransformsOffset, inout Vec3 pos, inout Vec3 prevPos, inout Vec3 normal)
-{
-	Mat3x4_2 mats = loadBoneTransforms(vert, boneTransformsOffset, 0);
-
-	Mat3x4 skinMat = mats.m_a * vert.m_boneWeights[0];
-	Mat3x4 prevSkinMat = mats.m_b * vert.m_boneWeights[0];
-
-	[unroll] for(U32 i = 1u; i < 4u; ++i)
-	{
-		mats = loadBoneTransforms(vert, boneTransformsOffset, i);
-
-		skinMat = skinMat + mats.m_a * vert.m_boneWeights[i];
-		prevSkinMat = prevSkinMat + mats.m_b * vert.m_boneWeights[i];
-	}
-
-#	if GBUFFER
-	prevPos = mul(prevSkinMat, Vec4(pos, 1.0)).xyz;
-	normal = mul(skinMat, Vec4(normal, 0.0)).xyz;
-#	endif
-	ANKI_MAYBE_UNUSED(prevPos);
-	ANKI_MAYBE_UNUSED(normal);
-
-	pos = mul(skinMat, Vec4(pos, 1.0)).xyz;
-}
-#endif
-
 #if REALLY_VELOCITY
-void velocity(Mat3x4 worldTransform, Mat3x4 prevWorldTransform, Vec3 prevLocalPos, Vec4 svPosition, out Vec3 prevClipXyw, out Vec3 crntClipXyw)
+void velocity(Mat3x4 prevWorldTransform, Vec3 prevLocalPos, Vec4 svPosition, out Vec3 prevClipXyw, out Vec3 crntClipXyw)
 {
-	ANKI_MAYBE_UNUSED(prevWorldTransform);
-	ANKI_MAYBE_UNUSED(worldTransform);
-
-#	if ANKI_VELOCITY
-	// Object is also moving
-	const Mat3x4 trf = prevWorldTransform;
-#	else
-	// Object is a skin that is not moving
-	const Mat3x4 trf = worldTransform;
-#	endif
-
-	Vec4 v4 = Vec4(mul(trf, Vec4(prevLocalPos, 1.0)), 1.0);
+	Vec4 v4 = Vec4(mul(prevWorldTransform, Vec4(prevLocalPos, 1.0)), 1.0);
 	v4 = mul(g_globalConstants.m_previousViewProjectionMatrix, v4);
 
 	prevClipXyw = v4.xyw;
@@ -225,29 +168,20 @@ VertOut main(VertIn input)
 
 	const GpuScenePerDraw instance = getGpuScenePerDraw();
 	const GpuSceneMeshLod mesh = g_meshLods[instance.m_meshLodIndex];
-	UnpackedMeshVertex vert = loadVertex(mesh, input.m_svVertexId, ANKI_BONES);
+	const UnpackedMeshVertex vert = loadVertex(mesh, input.m_svVertexId);
 
 	const U32 constantsOffset = instance.m_constantsOffset;
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
-	const U32 boneTransformsOffset = instance.m_boneTransformsOffset;
-	ANKI_MAYBE_UNUSED(boneTransformsOffset);
 
 	const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
 	const Mat3x4 prevWorldTransform = g_transforms[worldTransformsIndex + 1u];
-	ANKI_MAYBE_UNUSED(prevWorldTransform);
 
 #	if UVS
 	output.m_uv = vert.m_uv;
 #	endif
-	Vec3 prevPos = vert.m_position;
-	ANKI_MAYBE_UNUSED(prevPos);
 	output.m_constantsOffset = constantsOffset;
 
 	// Do stuff
-#	if ANKI_BONES
-	skinning(vert, boneTransformsOffset, vert.m_position, prevPos, vert.m_normal);
-#	endif
-
 	const Vec3 worldPos = mul(worldTransform, Vec4(vert.m_position, 1.0));
 	output.m_svPosition = mul(g_globalConstants.m_viewProjectionMatrix, Vec4(worldPos, 1.0));
 
@@ -260,7 +194,7 @@ VertOut main(VertIn input)
 #	endif
 
 #	if REALLY_VELOCITY
-	velocity(worldTransform, prevWorldTransform, prevPos, output.m_svPosition, output.m_prevClipXyw, output.m_crntClipXyw);
+	velocity(prevWorldTransform, vert.m_previousPosition, output.m_svPosition, output.m_prevClipXyw, output.m_crntClipXyw);
 #	endif
 
 	return output;
@@ -287,7 +221,6 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 	const GpuSceneMeshletInstance instance = g_meshletInstances[instanceIdx];
 	const U32 constantsOffset = instance.m_constantsOffset;
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
-	const U32 boneTransformsOffset = instance.m_boneTransformsOffset;
 
 	const GpuSceneMeshLod meshLod = g_meshLods[instance.m_meshLodIndex];
 
@@ -307,21 +240,13 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 		{
 			MeshPerVertOut output;
 
-			UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx, ANKI_BONES);
+			const UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx);
 
 			const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
 			const Mat3x4 prevWorldTransform = g_transforms[worldTransformsIndex + 1u];
-			ANKI_MAYBE_UNUSED(prevWorldTransform);
 
 #	if UVS
 			output.m_uv = vert.m_uv;
-#	endif
-			Vec3 prevPos = vert.m_position;
-			ANKI_MAYBE_UNUSED(prevPos);
-
-			// Do stuff
-#	if ANKI_BONES
-			skinning(vert, boneTransformsOffset, vert.m_position, prevPos, vert.m_normal);
 #	endif
 
 			const Vec3 worldPos = mul(worldTransform, Vec4(vert.m_position, 1.0));
@@ -340,7 +265,7 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 #	endif
 
 #	if REALLY_VELOCITY
-			velocity(worldTransform, prevWorldTransform, prevPos, output.m_svPosition, output.m_prevClipXyw, output.m_crntClipXyw);
+			velocity(prevWorldTransform, vert.m_previousPosition, output.m_svPosition, output.m_prevClipXyw, output.m_crntClipXyw);
 #	endif
 
 			verts[idx] = output;
@@ -517,7 +442,7 @@ EARLYZ GBufferPixelOut main(
 	const HVec3 emission = localConstants.m_emissionScale;
 #		endif
 
-#		if ANKI_VELOCITY || ANKI_BONES
+#		if REALLY_VELOCITY
 	const Vec2 prevNdc = vertInput.m_prevClipXyw.xy / vertInput.m_prevClipXyw.z;
 	const Vec2 crntNdc = vertInput.m_crntClipXyw.xy / vertInput.m_crntClipXyw.z;
 
@@ -591,9 +516,9 @@ ANKI_SHADER_RECORD_CONSTANTS(GpuScenePerDraw, g_record)
 		const GpuSceneMeshLod mesh = g_meshLods[g_record.m_meshLodIndex];
 
 		const U16Vec3 indices = g_unifiedGeom.Load<U16Vec3>(mesh.m_firstIndex * sizeof(U16) + PrimitiveIndex() * sizeof(U16Vec3));
-		const UnpackedMeshVertex vert0 = loadVertex(mesh, indices[0], false);
-		const UnpackedMeshVertex vert1 = loadVertex(mesh, indices[1], false);
-		const UnpackedMeshVertex vert2 = loadVertex(mesh, indices[2], false);
+		const UnpackedMeshVertex vert0 = loadVertex(mesh, indices[0]);
+		const UnpackedMeshVertex vert1 = loadVertex(mesh, indices[1]);
+		const UnpackedMeshVertex vert2 = loadVertex(mesh, indices[2]);
 
 		uv = vert0.m_uv * bary.x + vert1.m_uv * bary.y + vert2.m_uv * bary.z;
 

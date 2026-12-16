@@ -40,41 +40,49 @@ GpuScenePerDraw getGpuScenePerDraw()
 #endif
 
 // Used in vert shading.
-UnpackedMeshVertex loadVertex(GpuSceneMeshLod mlod, U32 svVertexId, Bool bones)
+UnpackedMeshVertex loadVertex(GpuSceneMeshLod meshLod, U32 svVertexId)
 {
 	UnpackedMeshVertex v;
-	v.m_position = g_unifiedGeom_R16G16B16A16_Unorm[mlod.m_vertexOffsets[(U32)VertexStreamId::kPosition] + svVertexId];
-	v.m_position = v.m_position * mlod.m_positionScale + mlod.m_positionTranslation;
+	v.m_position = g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPosition + svVertexId];
+	v.m_position = v.m_position * meshLod.m_positionScale + meshLod.m_positionTranslation;
 
-	v.m_normal = g_unifiedGeom_R8G8B8A8_Snorm[mlod.m_vertexOffsets[(U32)VertexStreamId::kNormal] + svVertexId].xyz;
-	v.m_uv = g_unifiedGeom_R32G32_Sfloat[mlod.m_vertexOffsets[(U32)VertexStreamId::kUv] + svVertexId];
-
-	if(bones)
+	if(meshLod.m_firstPreviousPosition != kMaxU32)
 	{
-		v.m_boneIndices = g_unifiedGeom_R8G8B8A8_Uint[mlod.m_vertexOffsets[(U32)VertexStreamId::kBoneIds] + svVertexId];
-		v.m_boneWeights = g_unifiedGeom_R8G8B8A8_Snorm[mlod.m_vertexOffsets[(U32)VertexStreamId::kBoneWeights] + svVertexId];
+		v.m_previousPosition = g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPreviousPosition + svVertexId];
+		v.m_previousPosition = v.m_previousPosition * meshLod.m_positionScale + meshLod.m_positionTranslation;
 	}
+	else
+	{
+		v.m_previousPosition = v.m_position;
+	}
+
+	v.m_normal = g_unifiedGeom_R8G8B8A8_Snorm[meshLod.m_firstNormal + svVertexId].xyz;
+	v.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_firstUv + svVertexId];
 
 	return v;
 }
 
 // Used in mesh shading.
-UnpackedMeshVertex loadVertexLocalIndex(GpuSceneMeshLod meshLod, MeshletGeometryDesc meshlet, U32 localIdx, Bool bones)
+UnpackedMeshVertex loadVertexLocalIndex(GpuSceneMeshLod meshLod, MeshletGeometryDesc meshlet, U32 localIdx)
 {
 	const U32 idx = localIdx + meshlet.m_relativeFirstVertex;
 
 	UnpackedMeshVertex v;
-	v.m_position = g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_vertexOffsets[(U32)VertexStreamId::kPosition] + idx];
+	v.m_position = g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPosition + idx];
 	v.m_position = v.m_position * meshLod.m_positionScale + meshLod.m_positionTranslation;
 
-	v.m_normal = g_unifiedGeom_R8G8B8A8_Snorm[meshLod.m_vertexOffsets[(U32)VertexStreamId::kNormal] + idx].xyz;
-	v.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_vertexOffsets[(U32)VertexStreamId::kUv] + idx];
-
-	if(bones)
+	if(meshLod.m_firstPreviousPosition != kMaxU32)
 	{
-		v.m_boneIndices = g_unifiedGeom_R8G8B8A8_Uint[meshLod.m_vertexOffsets[(U32)VertexStreamId::kBoneIds] + idx];
-		v.m_boneWeights = g_unifiedGeom_R8G8B8A8_Snorm[meshLod.m_vertexOffsets[(U32)VertexStreamId::kBoneWeights] + idx];
+		v.m_previousPosition = g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPreviousPosition + idx];
+		v.m_previousPosition = v.m_previousPosition * meshLod.m_positionScale + meshLod.m_positionTranslation;
 	}
+	else
+	{
+		v.m_previousPosition = v.m_position;
+	}
+
+	v.m_normal = g_unifiedGeom_R8G8B8A8_Snorm[meshLod.m_firstNormal + idx].xyz;
+	v.m_uv = g_unifiedGeom_R32G32_Sfloat[meshLod.m_firstUv + idx];
 
 	return v;
 }

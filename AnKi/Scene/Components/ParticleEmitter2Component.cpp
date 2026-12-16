@@ -134,10 +134,9 @@ public:
 			m_uploadedToGpuScene = true;
 
 			GpuSceneMeshLod meshLod = {};
-			meshLod.m_vertexOffsets[U32(VertexStreamId::kPosition)] =
+			meshLod.m_firstPosition =
 				m_quadPositions.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kPosition]).m_texelSize;
-			meshLod.m_vertexOffsets[U32(VertexStreamId::kUv)] =
-				m_quadUvs.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kUv]).m_texelSize;
+			meshLod.m_firstUv = m_quadUvs.getOffset() / getFormatInfo(kMeshRelatedVertexStreamFormats[VertexStreamId::kUv]).m_texelSize;
 			meshLod.m_indexCount = 6;
 			meshLod.m_firstIndex = m_quadIndices.getOffset() / sizeof(U16);
 			meshLod.m_positionScale = 1.0f;

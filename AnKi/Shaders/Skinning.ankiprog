@@ -1,0 +1,91 @@
+// Copyright (C) 2009-present, Panagiotis Christopoulos Charitos and contributors.
+// All rights reserved.
+// Code licensed under the BSD License.
+// http://www.anki3d.org/LICENSE
+
+#pragma anki technique Skinning comp
+
+#include <AnKi/Shaders/GpuScene.h>
+#include <AnKi/Shaders/Common.hlsl>
+
+struct Consts
+{
+	U32 m_skinIdx;
+	U32 m_padding1;
+	U32 m_padding2;
+	U32 m_padding3;
+};
+
+ANKI_FAST_CONSTANTS(Consts, g_consts)
+
+// GPU scene stuff:
+ByteAddressBuffer g_gpuScene : register(t0);
+StructuredBuffer<GpuSceneSkin> g_skins : register(t1);
+
+// UGB stuff:
+Buffer<Vec4> g_positions : register(t2);
+Buffer<Vec4> g_normals : register(t3);
+Buffer<UVec4> g_boneIndices : register(t4);
+Buffer<Vec4> g_boneWeights : register(t5);
+RWBuffer<Vec4> g_outPositions : register(u0);
+RWBuffer<Vec4> g_outPrevPositions : register(u1);
+RWBuffer<Vec4> g_outNormals : register(u2);
+
+struct Mat3x4_2
+{
+	Mat3x4 m_a;
+	Mat3x4 m_b;
+};
+
+Mat3x4_2 loadBoneTransforms(U32 boneIdx, U32 boneTransformsOffset)
+{
+	U32 byteOffset = boneTransformsOffset;
+	byteOffset += boneIdx * sizeof(Mat3x4) * 2;
+	return g_gpuScene.Load<Mat3x4_2>(byteOffset);
+}
+
+[numthreads(64, 1, 1)] void main(COMPUTE_ARGS)
+{
+	const GpuSceneSkin skin = g_skins[g_consts.m_skinIdx];
+	const U32 vertIdx = svDispatchThreadId.x;
+
+	if(vertIdx >= skin.m_vertexCount)
+	{
+		return;
+	}
+
+	// Read vertices
+	const Vec3 vertPos = g_positions[skin.m_firstPosition + vertIdx] * skin.m_positionScale + skin.m_positionTranslation;
+
+	Vec3 normal = g_normals[skin.m_firstNormal + vertIdx];
+
+	const Vec4 boneWeights = g_boneWeights[skin.m_firstBoneWeights + vertIdx];
+	const UVec4 boneIndices = g_boneIndices[skin.m_firstBoneIndices + vertIdx];
+
+	// Compute the skinning matrices
+	Mat3x4_2 mats = loadBoneTransforms(boneIndices[0], skin.m_boneTransformsOffset);
+
+	Mat3x4 skinMat = mats.m_a * boneWeights[0];
+	Mat3x4 prevSkinMat = mats.m_b * boneWeights[0];
+
+	[unroll] for(U32 i = 1u; i < 4u; ++i)
+	{
+		mats = loadBoneTransforms(boneIndices[i], skin.m_boneTransformsOffset);
+
+		skinMat = skinMat + mats.m_a * boneWeights[i];
+		prevSkinMat = prevSkinMat + mats.m_b * boneWeights[i];
+	}
+
+	// Do skinning
+	const Vec3 pos = mul(skinMat, Vec4(vertPos, 1.0)).xyz;
+	const Vec3 prevPos = mul(prevSkinMat, Vec4(vertPos, 1.0)).xyz;
+	normal = mul(skinMat, Vec4(normal, 0.0)).xyz;
+
+	// Writeout
+	const F32 positionScale = skin.m_positionScale * kSkinningPositionPreScale; // Squash the positions to better fit to UNORM buffer
+	const Vec3 positionTranslation =
+		skin.m_positionTranslation - skin.m_positionScale * (kSkinningPositionPreScale - 1.0) * 0.5; // Have equal room on both sides
+	g_outPositions[skin.m_firstOutPosition + vertIdx] = Vec4((pos - positionTranslation) / positionScale, 0.0);
+	g_outPrevPositions[skin.m_firstOutPrevPosition + vertIdx] = Vec4((prevPos - positionTranslation) / positionScale, 0.0);
+	g_outNormals[skin.m_firstOutNormal + vertIdx] = Vec4(normalize(normal), 0.0);
+}

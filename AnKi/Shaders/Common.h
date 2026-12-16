@@ -143,6 +143,10 @@ constexpr Vec3 kIndirectDiffuseClipmapForwardBias = Vec3(20.0f, 2.0f, 20.0f);
 constexpr F32 kShadowsPolygonOffsetFactor = 1.25f;
 constexpr F32 kShadowsPolygonOffsetUnits = 2.75f;
 
+// Mesh resource position scale moves from UNORM to mesh space. But GPU skinning may push outside [0, 1]. That's why we need a prescale.
+// The value of the prescale is somewhat arbitrary
+constexpr F32 kSkinningPositionPreScale = 2.0f;
+
 #if defined(__HLSL_VERSION)
 constexpr U32 kMaxMipsSinglePassDownsamplerCanProduce = 12u;
 #else

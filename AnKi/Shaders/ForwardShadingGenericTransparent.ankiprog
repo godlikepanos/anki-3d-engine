@@ -52,7 +52,7 @@ VertOut main(VertIn input)
 	const GpuScenePerDraw instance = getGpuScenePerDraw();
 	const GpuSceneMeshLod mesh = g_meshLods[instance.m_meshLodIndex];
 	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
-	const UnpackedMeshVertex vertex = loadVertex(mesh, input.m_svVertexId, false);
+	const UnpackedMeshVertex vertex = loadVertex(mesh, input.m_svVertexId);
 
 	const U32 constantsOffset = instance.m_constantsOffset;
 
@@ -101,7 +101,7 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 		{
 			MeshPerVertOut output;
 
-			const UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx, false);
+			const UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx);
 
 			const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
 			const Vec3 worldPos = mul(worldTransform, Vec4(vert.m_position, 1.0));

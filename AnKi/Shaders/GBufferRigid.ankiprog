@@ -190,7 +190,7 @@ VertOut main(VertIn input)
 
 	const GpuScenePerDraw instance = getGpuScenePerDraw();
 	const GpuSceneMeshLod mesh = g_meshLods[instance.m_meshLodIndex];
-	UnpackedMeshVertex vert = loadVertex(mesh, input.m_svVertexId, false);
+	UnpackedMeshVertex vert = loadVertex(mesh, input.m_svVertexId);
 
 #	if CONST_OFFSET_DEF
 	output.m_constantsOffset = instance.m_constantsOffset;
@@ -420,9 +420,9 @@ ANKI_SHADER_RECORD_CONSTANTS(GpuScenePerDraw, g_record)
 		const GpuSceneMeshLod mesh = g_meshLods[g_record.m_meshLodIndex];
 
 		const U16Vec3 indices = g_unifiedGeom.Load<U16Vec3>(mesh.m_firstIndex * sizeof(U16) + PrimitiveIndex() * sizeof(U16Vec3));
-		const UnpackedMeshVertex vert0 = loadVertex(mesh, indices[0], false);
-		const UnpackedMeshVertex vert1 = loadVertex(mesh, indices[1], false);
-		const UnpackedMeshVertex vert2 = loadVertex(mesh, indices[2], false);
+		const UnpackedMeshVertex vert0 = loadVertex(mesh, indices[0]);
+		const UnpackedMeshVertex vert1 = loadVertex(mesh, indices[1]);
+		const UnpackedMeshVertex vert2 = loadVertex(mesh, indices[2]);
 
 #	if USE_POSITION_FETCH_NORMALS
 		const Vec3 pos0 = gl_HitTriangleVertexPositions[0];
