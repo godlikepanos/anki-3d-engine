@@ -1,6 +1,7 @@
 build*/*
 out/*
 .*
+!.vscode/
 CMakeSettings.json
 *.TMP
 AndroidProject_*

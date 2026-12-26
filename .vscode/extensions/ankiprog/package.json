@@ -1,0 +1,26 @@
+{
+	"name": "ankiprog",
+	"displayName": "AnKi shader programs",
+	"description": "Syntax highlighting for AnKi's .ankiprog files",
+	"version": "1.0.0",
+	"publisher": "anki",
+	"engines": { "vscode": "^1.89.0" },
+	"categories": ["Programming Languages"],
+	"contributes": {
+		"languages": [
+			{
+				"id": "ankiprog",
+				"aliases": ["AnKi shader program", "ankiprog"],
+				"extensions": [".ankiprog"],
+				"configuration": "./language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "ankiprog",
+				"scopeName": "source.ankiprog",
+				"path": "./syntaxes/ankiprog.tmLanguage.json"
+			}
+		]
+	}
+}

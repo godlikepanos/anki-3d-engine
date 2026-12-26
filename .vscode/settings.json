@@ -1,0 +1,6 @@
+{
+	"files.associations": {
+		"*.ankiprog": "ankiprog",
+		"*.hlsl": "ankiprog"
+	}
+}

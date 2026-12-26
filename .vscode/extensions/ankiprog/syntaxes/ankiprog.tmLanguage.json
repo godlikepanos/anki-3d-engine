@@ -1,0 +1,353 @@
+{
+	"name": "AnKi shader program",
+	"comment": "HLSL plus the AnKi additions. The scope names follow VSCode's C++ grammar so that themes color the shaders like C++",
+	"scopeName": "source.ankiprog",
+	"patterns": [
+		{ "include": "#comments" },
+		{ "include": "#anki-pragmas" },
+		{ "include": "#preprocessor" },
+		{ "include": "#code" }
+	],
+	"repository": {
+		"comments": {
+			"patterns": [
+				{ "name": "comment.block.ankiprog", "begin": "/\\*", "end": "\\*/" },
+				{ "name": "comment.line.double-slash.ankiprog", "match": "//.*$" }
+			]
+		},
+		"anki-pragmas": {
+			"patterns": [
+				{
+					"comment": "#pragma anki technique [name] stages... [mutators [*] [[!]name]...]",
+					"begin": "^\\s*(#\\s*pragma)\\s+(anki)\\s+(technique)\\b(?:\\s+(?!(?:vert|hull|domain|geom|ampl|mesh|pixel|comp|rgen|ahit|chit|miss|int|call)\\b)(\\w+))?",
+					"end": "$",
+					"beginCaptures": {
+						"1": { "name": "keyword.control.directive.pragma.ankiprog" },
+						"2": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"3": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"4": { "name": "entity.name.function.technique.ankiprog" }
+					},
+					"patterns": [
+						{ "include": "#comments" },
+						{
+							"begin": "\\bmutators\\b",
+							"end": "(?=//|$)",
+							"beginCaptures": { "0": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" } },
+							"patterns": [
+								{ "name": "keyword.operator.ankiprog", "match": "[*!]" },
+								{ "include": "#macro-name" }
+							]
+						},
+						{
+							"name": "constant.language.stage.ankiprog",
+							"match": "\\b(vert|hull|domain|geom|ampl|mesh|pixel|comp|rgen|ahit|chit|miss|int|call)\\b"
+						}
+					]
+				},
+				{
+					"comment": "#pragma anki mutator NAME values... and #pragma anki skip_mutation [NAME value]...",
+					"begin": "^\\s*(#\\s*pragma)\\s+(anki)\\s+(mutator|skip_mutation)\\b",
+					"end": "$",
+					"beginCaptures": {
+						"1": { "name": "keyword.control.directive.pragma.ankiprog" },
+						"2": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"3": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" }
+					},
+					"patterns": [{ "include": "#comments" }, { "include": "#pragma-number" }, { "include": "#macro-name" }]
+				},
+				{
+					"comment": "#pragma anki struct Name",
+					"match": "^\\s*(#\\s*pragma)\\s+(anki)\\s+(struct)\\s+(\\w+)",
+					"captures": {
+						"1": { "name": "keyword.control.directive.pragma.ankiprog" },
+						"2": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"3": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"4": { "name": "entity.name.type.struct.ankiprog" }
+					}
+				},
+				{
+					"comment": "#pragma anki member [tex] type name [default values...]",
+					"begin": "^\\s*(#\\s*pragma)\\s+(anki)\\s+(member)\\b(?:\\s+(tex)\\b)?(?:\\s+(\\w+))?(?:\\s+(\\w+))?",
+					"end": "$",
+					"beginCaptures": {
+						"1": { "name": "keyword.control.directive.pragma.ankiprog" },
+						"2": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"3": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"4": { "name": "storage.modifier.ankiprog" },
+						"5": { "name": "entity.name.type.ankiprog" },
+						"6": { "name": "variable.other.member.ankiprog" }
+					},
+					"patterns": [{ "include": "#comments" }, { "include": "#pragma-number" }]
+				},
+				{
+					"comment": "#pragma anki extra_compiler_args args...",
+					"begin": "^\\s*(#\\s*pragma)\\s+(anki)\\s+(extra_compiler_args)\\b",
+					"end": "$",
+					"beginCaptures": {
+						"1": { "name": "keyword.control.directive.pragma.ankiprog" },
+						"2": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" },
+						"3": { "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog" }
+					},
+					"patterns": [
+						{ "include": "#comments" },
+						{ "name": "string.unquoted.ankiprog", "match": "(?!//)\\S+" }
+					]
+				}
+			]
+		},
+		"preprocessor": {
+			"patterns": [
+				{
+					"name": "meta.preprocessor.pragma.ankiprog",
+					"begin": "^\\s*(#\\s*pragma)\\b",
+					"end": "$",
+					"beginCaptures": { "1": { "name": "keyword.control.directive.pragma.ankiprog" } },
+					"patterns": [
+						{ "include": "#comments" },
+						{ "name": "entity.other.attribute-name.pragma.preprocessor.ankiprog", "match": "\\w+" }
+					]
+				},
+				{
+					"name": "meta.preprocessor.include.ankiprog",
+					"begin": "^\\s*(#\\s*include)\\b",
+					"end": "$",
+					"beginCaptures": { "1": { "name": "keyword.control.directive.include.ankiprog" } },
+					"patterns": [
+						{ "include": "#comments" },
+						{ "name": "string.quoted.other.lt-gt.include.ankiprog", "match": "<[^>]*>" },
+						{ "include": "#strings" }
+					]
+				},
+				{
+					"name": "meta.preprocessor.macro.ankiprog",
+					"begin": "^\\s*(#\\s*define)\\s+(\\w+)(?:(\\()([^)]*)(\\)))?",
+					"end": "(?<!\\\\)$",
+					"beginCaptures": {
+						"1": { "name": "keyword.control.directive.define.ankiprog" },
+						"2": { "name": "entity.name.function.preprocessor.ankiprog" },
+						"3": { "name": "punctuation.definition.parameters.begin.preprocessor.ankiprog" },
+						"4": { "name": "variable.parameter.preprocessor.ankiprog" },
+						"5": { "name": "punctuation.definition.parameters.end.preprocessor.ankiprog" }
+					},
+					"patterns": [
+						{ "include": "#comments" },
+						{ "name": "keyword.operator.concatenation.ankiprog", "match": "##?" },
+						{ "include": "#code" }
+					]
+				},
+				{
+					"name": "meta.preprocessor.conditional.ankiprog",
+					"begin": "^\\s*(#\\s*(?:ifdef|ifndef|if|elif|undef))\\b",
+					"end": "(?<!\\\\)$",
+					"beginCaptures": { "1": { "name": "keyword.control.directive.conditional.ankiprog" } },
+					"patterns": [
+						{ "include": "#comments" },
+						{ "name": "keyword.control.directive.conditional.defined.ankiprog", "match": "\\bdefined\\b" },
+						{ "include": "#numbers" },
+						{ "include": "#operators" },
+						{ "include": "#macro-name" }
+					]
+				},
+				{
+					"match": "^\\s*(#\\s*(?:else|endif|line))\\b",
+					"captures": { "1": { "name": "keyword.control.directive.ankiprog" } }
+				},
+				{
+					"match": "^\\s*(#\\s*(?:error|warning))\\b(.*)$",
+					"captures": {
+						"1": { "name": "keyword.control.directive.diagnostic.ankiprog" },
+						"2": { "name": "string.unquoted.ankiprog" }
+					}
+				}
+			]
+		},
+		"code": {
+			"patterns": [
+				{ "include": "#strings" },
+				{ "include": "#numbers" },
+				{ "include": "#attributes" },
+				{ "include": "#type-aliases" },
+				{ "include": "#template-arguments" },
+				{ "include": "#keywords" },
+				{ "include": "#types" },
+				{ "include": "#names" },
+				{ "include": "#operators" }
+			]
+		},
+		"attributes": {
+			"patterns": [
+				{
+					"comment": "[[name]], [[namespace::name(args)]]",
+					"name": "support.other.attribute.ankiprog",
+					"begin": "\\[\\[",
+					"end": "\\]\\]",
+					"patterns": [
+						{ "include": "#comments" },
+						{ "include": "#attribute-arguments" },
+						{ "name": "entity.name.namespace.ankiprog", "match": "\\b[A-Za-z_]\\w*(?=\\s*::)" },
+						{ "name": "entity.other.attribute.ankiprog", "match": "\\b[A-Za-z_]\\w*\\b" }
+					]
+				},
+				{
+					"comment": "HLSL's [name] and [name(args)]. Match known names, not preceded by an expression, to avoid array indexing",
+					"match": "(?<![\\w\\])])\\[\\s*(?i:(numthreads|unroll|loop|fastopt|allow_uav_condition|branch|flatten|forcecase|call|earlydepthstencil|shader|wavesize|waveopsincludehelperlanes|rootsignature|raypayload|outputtopology|domain|partitioning|outputcontrolpoints|patchconstantfunc|maxtessfactor|maxvertexcount|instance|clipplanes|noinline|nodiscard|nodelaunch|nodeid|nodeisprogramentry|nodelocalrootargumentstableindex|nodeshareinputof|nodedispatchgrid|nodemaxdispatchgrid|nodemaxrecursiondepth|nodetrackrwinputsharing|maxrecords|maxrecordssharedwith|nodearraysize|allowsparsenodes|unboundedsparsenodes))(?=\\s*[(\\]])",
+					"captures": { "1": { "name": "entity.other.attribute.ankiprog" } }
+				}
+			]
+		},
+		"type-aliases": {
+			"patterns": [
+				{
+					"comment": "typedef Type Name;",
+					"begin": "\\btypedef\\b",
+					"end": "(?=;)|(?<!\\\\)$",
+					"beginCaptures": { "0": { "name": "keyword.other.typedef.ankiprog" } },
+					"patterns": [{ "include": "#type-expression" }]
+				},
+				{
+					"comment": "using Name = Type;",
+					"begin": "\\b(using)\\s+(\\w+)\\s*(=)",
+					"end": "(?=;)|(?<!\\\\)$",
+					"beginCaptures": {
+						"1": { "name": "keyword.other.using.ankiprog" },
+						"2": { "name": "entity.name.type.ankiprog" },
+						"3": { "name": "keyword.operator.ankiprog" }
+					},
+					"patterns": [{ "include": "#type-expression" }]
+				}
+			]
+		},
+		"template-arguments": {
+			"comment": "The < should touch the previous name and have a matching > in the same line. That's what tells it apart from a comparison",
+			"begin": "(?<=\\w)<(?=[\\w\\s,:<>=]*>)",
+			"end": ">",
+			"patterns": [
+				{ "include": "#template-arguments" },
+				{ "comment": "Name of a non-type parameter", "name": "variable.other.ankiprog", "match": "(?<=\\w\\s)(?<!typename\\s)[A-Za-z_]\\w*\\b" },
+				{ "include": "#type-expression" }
+			]
+		},
+		"type-expression": {
+			"patterns": [
+				{ "include": "#comments" },
+				{ "include": "#numbers" },
+				{ "include": "#template-arguments" },
+				{ "include": "#keywords" },
+				{ "include": "#types" },
+				{ "name": "entity.name.scope-resolution.ankiprog", "match": "\\b[A-Za-z_]\\w*(?=\\s*::)" },
+				{ "name": "variable.other.ankiprog", "match": "(?<=::)[A-Za-z_]\\w*\\b" },
+				{ "name": "entity.name.type.ankiprog", "match": "\\b[A-Za-z_]\\w*\\b" }
+			]
+		},
+		"attribute-arguments": {
+			"begin": "\\(",
+			"end": "\\)",
+			"patterns": [{ "include": "#attribute-arguments" }, { "include": "#comments" }, { "include": "#code" }]
+		},
+		"strings": {
+			"name": "string.quoted.double.ankiprog",
+			"begin": "\"",
+			"end": "\"|$",
+			"patterns": [{ "name": "constant.character.escape.ankiprog", "match": "\\\\." }]
+		},
+		"numbers": {
+			"patterns": [
+				{ "name": "constant.numeric.hexadecimal.ankiprog", "match": "\\b0[xX][0-9a-fA-F]+[uUlL]*\\b" },
+				{
+					"name": "constant.numeric.decimal.ankiprog",
+					"match": "(?<![\\w.])([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][-+]?[0-9]+)?[fFhHuUlL]*(?!\\w)"
+				}
+			]
+		},
+		"pragma-number": {
+			"name": "constant.numeric.ankiprog",
+			"match": "[-+]?(\\b[0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][-+]?[0-9]+)?[fF]?"
+		},
+		"keywords": {
+			"patterns": [
+				{ "name": "constant.language.ankiprog", "match": "\\b(true|false|NULL)\\b" },
+				{
+					"name": "keyword.control.ankiprog",
+					"match": "\\b(break|case|continue|default|discard|do|else|for|if|return|switch|while)\\b"
+				},
+				{ "name": "keyword.other.ankiprog", "match": "\\b(operator|sizeof)\\b" },
+				{ "name": "keyword.other.using.ankiprog", "match": "\\busing\\b" },
+				{ "name": "variable.language.this.ankiprog", "match": "\\bthis\\b" },
+				{
+					"comment": "Type declarations",
+					"match": "\\b(struct|class|enum(?:\\s+class)?|interface|namespace|cbuffer|tbuffer)\\b(?:\\s+(\\w+))?",
+					"captures": {
+						"1": { "name": "storage.type.struct.ankiprog" },
+						"2": { "name": "entity.name.type.struct.ankiprog" }
+					}
+				},
+				{
+					"match": "\\btypename\\s+(\\w+)",
+					"name": "storage.type.template.ankiprog",
+					"captures": { "1": { "name": "entity.name.type.template.ankiprog" } }
+				},
+				{ "name": "storage.type.template.ankiprog", "match": "\\btemplate\\b" },
+				{
+					"name": "storage.modifier.ankiprog",
+					"match": "\\b(column_major|const|constexpr|export|extern|globallycoherent|groupshared|inline|inout|in|out|precise|row_major|static|uniform|volatile|snorm|unorm|packoffset|register|centroid|nointerpolation|noperspective)\\b"
+				},
+				{
+					"comment": "Modifiers that are also common variable names. Accept them only in front of a type",
+					"name": "storage.modifier.ankiprog",
+					"match": "\\b(shared|linear|sample|line|lineadj|point|triangle|triangleadj|vertices|indices|primitives|payload)(?=\\s+[A-Za-z_])"
+				},
+				{
+					"name": "support.variable.semantic.ankiprog",
+					"match": "\\b(?i:SV_\\w+)\\b|(?<=[^:]:|[^:]:\\s)(POSITION|NORMAL|TANGENT|BINORMAL|COLOR|TEXCOORD)[0-9]*\\b"
+				}
+			]
+		},
+		"types": {
+			"patterns": [
+				{
+					"name": "storage.type.built-in.primitive.ankiprog",
+					"match": "\\b(void|unsigned|dword|matrix|vector|(bool|half|float|double|int|uint|min10float|min12int|min16float|min16int|min16uint|float(16|32|64)_t|u?int(16|32|64)_t)([1-4](x[1-4])?)?)\\b"
+				},
+				{
+					"comment": "AnKi types",
+					"name": "entity.name.type.ankiprog",
+					"match": "\\b(Bool|[UI](8|16|32|64)|F(16|32|64)|[UIHB]?Vec[234]|[UI](8|16|64)Vec[234]|T?Mat(3x4|3|4))\\b"
+				},
+				{
+					"comment": "HLSL objects",
+					"name": "entity.name.type.ankiprog",
+					"match": "\\b((RW|RasterizerOrdered|Append|Consume)?(StructuredBuffer|ByteAddressBuffer|Buffer|Texture(1D|2D|3D|Cube|2DMS)(Array)?)|ConstantBuffer|Sampler(Comparison)?State|InputPatch|OutputPatch|(Line|Point|Triangle)Stream|RayDesc|RayQuery|RaytracingAccelerationStructure|BuiltInTriangleIntersectionAttributes)\\b"
+				}
+			]
+		},
+		"names": {
+			"patterns": [
+				{ "name": "entity.name.scope-resolution.ankiprog", "match": "\\b[A-Za-z_]\\w*(?=\\s*::)" },
+				{
+					"name": "entity.name.function.ankiprog",
+					"match": "\\b[A-Za-z_]\\w*(?=\\s*(<[\\w\\s,:]*>\\s*)?\\()"
+				},
+				{
+					"comment": "User types. A name that is followed by another name",
+					"name": "entity.name.type.ankiprog",
+					"match": "\\b[A-Za-z_]\\w*(?=(\\s*<[\\w\\s,:<>]*>)?\\s+[A-Za-z_]\\w*\\s*([;,=()\\[{:<]|$))"
+				},
+				{
+					"comment": "Casts: (Type)x. There shouldn't be a name before the parenthesis, that's a call or an if",
+					"name": "entity.name.type.ankiprog",
+					"match": "(?<=[^\\w)\\]>]\\(|^\\()[A-Za-z_]\\w*(?=\\s*(<[\\w\\s,:<>]*>)?\\s*\\)\\s*[\\w(])"
+				},
+				{ "name": "variable.other.property.ankiprog", "match": "(?<=\\.)[A-Za-z_]\\w*\\b" },
+				{ "name": "variable.other.ankiprog", "match": "\\b[A-Za-z_]\\w*\\b" }
+			]
+		},
+		"operators": {
+			"name": "keyword.operator.ankiprog",
+			"match": "<<=|>>=|&&|\\|\\||<<|>>|[-+*/%&|^=!<>]=|\\+\\+|--|[-+*/%&|^~!=<>?]"
+		},
+		"macro-name": {
+			"name": "entity.name.function.preprocessor.ankiprog",
+			"match": "\\b[A-Za-z_]\\w*\\b"
+		}
+	}
+}
