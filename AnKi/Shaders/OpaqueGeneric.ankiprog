@@ -1,0 +1,588 @@
+// Copyright (C) 2009-present, Panagiotis Christopoulos Charitos and contributors.
+// All rights reserved.
+// Code licensed under the BSD License.
+// http://www.anki3d.org/LICENSE
+
+#pragma anki mutator ANKI_VELOCITY 0 1
+#pragma anki mutator DIFFUSE_TEX 0 1
+#pragma anki mutator SPECULAR_TEX 0 1
+#pragma anki mutator ROUGHNESS_METALNESS_TEX 0 1
+#pragma anki mutator NORMAL_TEX 0 1
+#pragma anki mutator EMISSIVE_TEX 0 1
+#pragma anki mutator ALPHA_TEST 0 1
+
+#pragma anki skip_mutation ALPHA_TEST 1 DIFFUSE_TEX 0
+
+#pragma anki technique VBufferLegacy vert mutators ALPHA_TEST
+#pragma anki technique VBufferLegacy pixel mutators ALPHA_TEST
+
+#pragma anki technique ShadowsLegacy vert mutators ALPHA_TEST
+#pragma anki technique ShadowsLegacy pixel mutators ALPHA_TEST
+
+#pragma anki technique VBufferMeshShaders mesh mutators ALPHA_TEST
+#pragma anki technique VBufferMeshShaders pixel mutators ALPHA_TEST
+
+#pragma anki technique ShadowsMeshShaders mesh mutators ALPHA_TEST
+#pragma anki technique ShadowsMeshShaders pixel mutators ALPHA_TEST
+
+#pragma anki technique GBuffer comp mutators ANKI_VELOCITY DIFFUSE_TEX SPECULAR_TEX ROUGHNESS_METALNESS_TEX NORMAL_TEX EMISSIVE_TEX
+
+#pragma anki technique RtMaterialFetch chit mutators DIFFUSE_TEX EMISSIVE_TEX ROUGHNESS_METALNESS_TEX ALPHA_TEST
+
+#include <AnKi/Shaders/GpuScene.h>
+#include <AnKi/Shaders/PackFunctions.hlsl>
+#include <AnKi/Shaders/Functions.hlsl>
+#include <AnKi/Shaders/MaterialShadersCommon.hlsl>
+#include <AnKi/Shaders/RtMaterialFetch.hlsl>
+#include <AnKi/Shaders/ImportanceSampling.hlsl>
+
+#define MESH_SHADERS (ANKI_TECHNIQUE_VBufferMeshShaders || ANKI_TECHNIQUE_ShadowsMeshShaders)
+#define SHADOWS (ANKI_TECHNIQUE_ShadowsMeshShaders || ANKI_TECHNIQUE_ShadowsLegacy)
+#define VBUFFER (ANKI_TECHNIQUE_VBufferMeshShaders || ANKI_TECHNIQUE_VBufferLegacy)
+
+#define PRIMITIVE_BACKFACE_CULLING 1
+#define PRIMITIVE_NO_SAMPLING_POINTS_CULLING 1
+#define PRIMITIVE_ANY_CULLING (PRIMITIVE_BACKFACE_CULLING || PRIMITIVE_NO_SAMPLING_POINTS_CULLING)
+
+#if !defined(ALPHA_TEST)
+#	define REALLY_ALPHA_TEST 0
+#else
+#	define REALLY_ALPHA_TEST ALPHA_TEST
+#endif
+
+#pragma anki struct AnKiLocalConstants
+
+#pragma anki member tex U32 m_diffuseTex 0
+#pragma anki member tex U32 m_normalTex 0
+#pragma anki member tex U32 m_roughnessMetalnessTex 0
+#pragma anki member tex U32 m_specularTex 0
+#pragma anki member tex U32 m_emissiveTex 0
+
+#pragma anki member Vec4 m_diffuseScale 1.0 1.0 1.0 1.0
+#pragma anki member F32 m_roughnessScale 1.0
+#pragma anki member F32 m_metalnessScale 1.0
+#pragma anki member Vec3 m_specularScale 1.0 1.0 1.0
+#pragma anki member Vec3 m_emissionScale 1.0 1.0 1.0
+#pragma anki member F32 m_subsurface 0.0
+
+#pragma anki struct_end
+
+struct VertIn
+{
+	U32 m_svVertexId : SV_VERTEXID;
+};
+
+struct VertOut
+{
+	Vec4 m_svPosition : SV_POSITION;
+
+#if REALLY_ALPHA_TEST
+	Vec2 m_uv : TEXCOORD;
+	nointerpolation U32 m_constantsOffset : CONSTS_OFFSET;
+#endif
+
+	nointerpolation U32 m_renderableIndexAndLod : RENDERABLE_IDX;
+};
+
+struct MeshPerVertOut
+{
+	Vec4 m_svPosition : SV_POSITION;
+
+#if REALLY_ALPHA_TEST
+	Vec2 m_uv : TEXCOORD;
+#endif
+};
+
+struct MeshPerPrimitiveOut
+{
+	ANKI_PER_PRIMITIVE_MEMBER Bool m_cullPrimitive : SV_CULLPRIMITIVE;
+
+	ANKI_PER_PRIMITIVE_MEMBER U32 m_renderableIndexAndLod : RENDERABLE_IDX;
+
+	ANKI_PER_PRIMITIVE_MEMBER U32 m_meshletIndexAndPrimitiveId : MESHLET_IDX;
+
+#if REALLY_ALPHA_TEST
+	ANKI_PER_PRIMITIVE_MEMBER U32 m_constantsOffset : CONSTS_OFFSET;
+#endif
+};
+
+// ===========================================================================
+// Vert                                                                      =
+// ===========================================================================
+#if ANKI_VERTEX_SHADER
+
+VertOut main(VertIn input)
+{
+	VertOut output;
+
+	const GpuScenePerDraw instance = getGpuScenePerDraw();
+
+	const GpuSceneRenderable renderable = g_renderables[instance.m_renderableIndex];
+	const GpuSceneMeshLod mesh = g_meshLods[renderable.m_meshLodsIndex + instance.m_lod];
+	UnpackedMeshVertex vert = loadVertex(mesh, input.m_svVertexId);
+
+	const Mat3x4 worldTransform = g_transforms[renderable.m_worldTransformsIndex];
+
+	const Vec3 worldPos = mul(worldTransform, Vec4(vert.m_position, 1.0));
+	output.m_svPosition = mul(g_globalConstants.m_viewProjectionMatrix, Vec4(worldPos, 1.0));
+
+	output.m_renderableIndexAndLod = (instance.m_renderableIndex << 3u) | instance.m_lod;
+
+#	if REALLY_ALPHA_TEST
+	output.m_uv = vert.m_uv;
+	output.m_constantsOffset = renderable.m_constantsOffset;
+#	endif
+
+	return output;
+}
+#endif
+
+// ===========================================================================
+// Mesh                                                                      =
+// ===========================================================================
+#if ANKI_MESH_SHADER
+#	if PRIMITIVE_ANY_CULLING
+groupshared Vec2 s_windowCoords[kMaxVerticesPerMeshlet];
+groupshared F32 s_clipW[kMaxVerticesPerMeshlet];
+#	endif
+
+[numthreads(kMeshShaderThreadCount, 1, 1)] [outputtopology("triangle")] void
+main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices MeshPerVertOut verts[kMaxVerticesPerMeshlet],
+	 out primitives MeshPerPrimitiveOut primitives[kMaxPrimitivesPerMeshlet], out indices UVec3 indices[kMaxPrimitivesPerMeshlet])
+{
+	const U32 instanceIdx = g_firstMeshlet[g_consts.m_bucketIndex] + svGroupId;
+
+	const GpuSceneMeshletInstance instance = g_meshletInstances[instanceIdx];
+	const GpuSceneRenderable renderable = g_renderables[instance.m_renderableIndex];
+
+	const GpuSceneMeshLod meshLod = g_meshLods[renderable.m_meshLodsIndex + instance.m_lod];
+
+	const MeshletGeometryDesc meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
+	const U32 primCount = meshlet.m_primitiveCount;
+	const U32 vertCount = meshlet.m_vertexCount & 0xFFFFu;
+
+	SetMeshOutputCounts(vertCount, primCount);
+
+	// Write the verts
+	const U32 vertLoopCount = kMaxVerticesPerMeshlet / kMeshShaderThreadCount;
+	[unroll] for(U32 l = 0; l < vertLoopCount; ++l)
+	{
+		const U32 idx = l * kMeshShaderThreadCount + svGroupIndex;
+
+		if(idx < vertCount)
+		{
+			MeshPerVertOut output;
+
+			const UnpackedMeshVertex vert = loadVertexLocalIndex(meshLod, meshlet, idx);
+
+			const Mat3x4 worldTransform = g_transforms[renderable.m_worldTransformsIndex];
+			const Mat3x4 prevWorldTransform = g_transforms[renderable.m_worldTransformsIndex + 1u];
+
+#	if REALLY_ALPHA_TEST
+			output.m_uv = vert.m_uv;
+#	endif
+
+			const Vec3 worldPos = mul(worldTransform, Vec4(vert.m_position, 1.0));
+			output.m_svPosition = mul(g_globalConstants.m_viewProjectionMatrix, Vec4(worldPos, 1.0f));
+#	if PRIMITIVE_ANY_CULLING
+			s_windowCoords[idx] = ndcToUv(output.m_svPosition.xy / output.m_svPosition.w) * g_globalConstants.m_viewport.zw;
+			s_clipW[idx] = output.m_svPosition.w;
+#	endif
+
+			verts[idx] = output;
+		}
+	}
+
+#	if PRIMITIVE_ANY_CULLING
+	GroupMemoryBarrierWithGroupSync();
+#	endif
+
+	// Write the primitive data
+	const U32 primLoopCount = (kMaxPrimitivesPerMeshlet + kMeshShaderThreadCount - 1u) / kMeshShaderThreadCount;
+	[unroll] for(U32 l = 0; l < primLoopCount; ++l)
+	{
+		const U32 idx = l * kMeshShaderThreadCount + svGroupIndex;
+
+		if(idx < primCount)
+		{
+			const UVec3 prim = g_unifiedGeom_R8G8B8A8_Uint[meshlet.m_firstPrimitive + idx].xyz;
+			indices[idx] = prim;
+
+#	if PRIMITIVE_ANY_CULLING
+			Bool cull = false;
+
+			const Vec2 a = s_windowCoords[prim.x];
+			const Vec2 b = s_windowCoords[prim.y];
+			const Vec2 c = s_windowCoords[prim.z];
+#	endif
+
+#	if PRIMITIVE_BACKFACE_CULLING
+			const Vec2 eb = c - a;
+			const Vec2 ec = b - a;
+
+			cull = cull || (eb.x * ec.y < eb.y * ec.x);
+#	endif
+
+#	if PRIMITIVE_NO_SAMPLING_POINTS_CULLING
+			const Vec2 windowCoordsMin = min3(a, b, c);
+			const Vec2 windowCoordsMax = max3(a, b, c);
+
+			cull = cull || any(round(windowCoordsMin) == round(windowCoordsMax));
+#	endif
+
+#	if PRIMITIVE_ANY_CULLING
+			// The computations above are only valid if all vertices are in front of perspective plane
+			cull = cull && min3(s_clipW[prim.x], s_clipW[prim.y], s_clipW[prim.z]) > 0.0;
+
+			primitives[idx].m_cullPrimitive = cull;
+#	endif
+
+#	if REALLY_ALPHA_TEST
+			primitives[idx].m_constantsOffset = renderable.m_constantsOffset;
+#	endif
+			primitives[idx].m_renderableIndexAndLod = (instance.m_renderableIndex << 3u) | instance.m_lod;
+			primitives[idx].m_meshletIndexAndPrimitiveId =
+				(idx << 24u) | (instance.m_meshletGeometryDescriptorIndex - meshLod.m_firstMeshletGeometryDescriptor);
+		}
+	}
+}
+#endif
+
+// ===========================================================================
+// Pixel                                                                     =
+// ===========================================================================
+#if ANKI_PIXEL_SHADER
+
+void main(
+#	if MESH_SHADERS
+	MeshPerVertOut vertOut, ANKI_PER_PRIMITIVE_VAR MeshPerPrimitiveOut primOut
+#	else
+	VertOut vertOut, U32 svPrimitiveId
+	: SV_PRIMITIVEID
+#	endif
+
+#	if VBUFFER
+	,
+	out UVec2 pixelOut : SV_TARGET0
+#	endif
+)
+{
+	// Alpha test
+#	if REALLY_ALPHA_TEST
+#		if MESH_SHADERS
+	const U32 constantsOffset = primOut.m_constantsOffset;
+#		else
+	const U32 constantsOffset = vertOut.m_constantsOffset;
+#		endif
+
+	const AnKiLocalConstants localConstants = loadAnKiLocalConstants(g_gpuScene, constantsOffset);
+
+	const Vec2 uv = vertOut.m_uv;
+	const F32 texBias = g_globalConstants.m_textureBias;
+	const F32 texAniso = g_globalConstants.m_textureAnisotropy;
+
+	initImageStreaming(vertOut.m_svPosition);
+
+	WhiteNoiseRandomGenerator randg = createWhiteNoiseRandomGenerator(vertOut.m_svPosition.xy, g_globalRendererConstants.m_frame);
+	const F32 randFactor = rand(randg);
+
+#		if SHADOWS
+	// Use cheap isotropic for shadows
+	Vec4 diffColorA = sampleTexture2D(localConstants.m_diffuseTex, g_trilinearRepeatSampler, uv, randFactor);
+#		else
+	Vec4 diffColorA = sampleTexture2DAniso(localConstants.m_diffuseTex, g_trilinearRepeatSampler, uv, texAniso, randFactor, texBias);
+#		endif // SHADOWS
+
+	diffColorA *= Vec4(localConstants.m_diffuseScale);
+
+	if(diffColorA.a < 0.5)
+	{
+		discard;
+	}
+#	endif // REALLY_ALPHA_TEST
+
+	// VBuffer out
+#	if VBUFFER
+	VBuffer vbuff;
+#		if MESH_SHADERS
+	vbuff.m_renderableIndex = primOut.m_renderableIndexAndLod >> 3u;
+	vbuff.m_lod = primOut.m_renderableIndexAndLod & 7u;
+	vbuff.m_meshletIndex = primOut.m_meshletIndexAndPrimitiveId & 0xFFFFFFu;
+	vbuff.m_primitiveId = primOut.m_meshletIndexAndPrimitiveId >> 24u;
+	vbuff.m_meshShaders = true;
+#		else
+	vbuff.m_renderableIndex = vertOut.m_renderableIndexAndLod >> 3u;
+	vbuff.m_lod = vertOut.m_renderableIndexAndLod & 7u;
+	vbuff.m_primitiveId = svPrimitiveId;
+	vbuff.m_meshShaders = false;
+#		endif // MESH_SHADERS
+	pixelOut = packVBuffer(vbuff);
+#	endif // VBUFFER
+}
+#endif
+
+// ===========================================================================
+// Compute                                                                   =
+// ===========================================================================
+#if ANKI_COMPUTE_SHADER
+
+[numthreads(kGBufferComputeThreadCount, 1, 1)] void main(COMPUTE_ARGS)
+{
+	if(svDispatchThreadId.x >= g_bucketPixelCounts[g_consts.m_bucketIndex])
+	{
+		return;
+	}
+
+	const U32 pixelOffset = g_bucketPixelOffsets[g_consts.m_bucketIndex];
+	const U32 packedPixelCoord = g_pixels[pixelOffset + svDispatchThreadId.x];
+	const UVec2 coord = UVec2(packedPixelCoord >> 16u, packedPixelCoord & 0xFFFF);
+	const Vec2 viewportSize = g_globalConstants.m_viewport.zw;
+	const Vec2 ndc = uvToNdc((coord + 0.5) / viewportSize);
+
+	const VBuffer vbuff = unpackVBuffer(TEX(g_vbuffer, coord));
+
+	const GpuSceneRenderable renderable = SBUFF(g_renderables, vbuff.m_renderableIndex);
+	const GpuSceneMeshLod meshLod = SBUFF(g_meshLods, renderable.m_meshLodsIndex + vbuff.m_lod);
+	const Mat3x4 worldTransform = SBUFF(g_transforms, renderable.m_worldTransformsIndex);
+	const Mat3x4 prevWorldTransform = SBUFF(g_transforms, renderable.m_worldTransformsIndex + 1);
+
+	const AnKiLocalConstants localConstants = loadAnKiLocalConstants(g_gpuScene, renderable.m_constantsOffset);
+
+	const F32 texBias = g_globalConstants.m_textureBias;
+	const F32 texAniso = g_globalConstants.m_textureAnisotropy;
+
+	initImageStreaming(coord);
+
+	WhiteNoiseRandomGenerator randg = createWhiteNoiseRandomGenerator(coord, g_globalRendererConstants.m_frame);
+	const F32 randFactor = rand(randg);
+
+	// Read the vertex
+	UnpackedMeshVertex verts[3];
+	if(vbuff.m_meshShaders)
+	{
+		const MeshletGeometryDesc meshlet = g_meshletGeometryDescriptors[meshLod.m_firstMeshletGeometryDescriptor + vbuff.m_meshletIndex];
+		const UVec3 indices = g_unifiedGeom_R8G8B8A8_Uint[meshlet.m_firstPrimitive + vbuff.m_primitiveId].xyz;
+		[unroll] for(U32 i = 0; i < 3; ++i)
+		{
+			verts[i] = loadVertexLocalIndex(meshLod, meshlet, indices[i]);
+		}
+	}
+	else
+	{
+		const U16Vec3 indices = g_unifiedGeom.Load<U16Vec3>(meshLod.m_firstIndex * sizeof(U16) + vbuff.m_primitiveId * sizeof(U16Vec3));
+		[unroll] for(U32 i = 0; i < 3; ++i)
+		{
+			verts[i] = loadVertex(meshLod, indices[i]);
+		}
+	}
+
+	Vec3 prevLocalPositions[3];
+	[unroll] for(U32 i = 0; i < 3; ++i)
+	{
+		prevLocalPositions[i] = verts[i].m_previousPosition;
+	}
+
+	Vec3 worldPositions[3];
+	Vec4 clipPositions[3];
+	[unroll] for(U32 i = 0; i < 3; ++i)
+	{
+		worldPositions[i] = mul(worldTransform, Vec4(verts[i].m_position, 1.0));
+		clipPositions[i] = mul(g_globalConstants.m_viewProjectionMatrix, Vec4(worldPositions[i], 1.0));
+	}
+
+	const BarycentricsAndDerivatives baryDeriv =
+		computeBarycentricsAndDerivatives(clipPositions[0], clipPositions[1], clipPositions[2], ndc, viewportSize);
+	const Vec3 bary = baryDeriv.m_barycentrics;
+
+	// Interpolate
+	const Vec3 prevLocalPos = prevLocalPositions[0] * bary.x + prevLocalPositions[1] * bary.y + prevLocalPositions[2] * bary.z;
+	const Vec3 worldPos = worldPositions[0] * bary.x + worldPositions[1] * bary.y + worldPositions[2] * bary.z;
+	const Vec3 vertNormal = verts[0].m_normal * bary.x + verts[1].m_normal * bary.y + verts[2].m_normal * bary.z;
+	const Vec3 worldNormal = normalize(mul(worldTransform, Vec4(vertNormal, 0.0)));
+	const Vec2 uv = verts[0].m_uv * bary.x + verts[1].m_uv * bary.y + verts[2].m_uv * bary.z;
+	const Vec2 uvDdx =
+		verts[0].m_uv * baryDeriv.m_dBarycentricsDx.x + verts[1].m_uv * baryDeriv.m_dBarycentricsDx.y + verts[2].m_uv * baryDeriv.m_dBarycentricsDx.z;
+	const Vec2 uvDdy =
+		verts[0].m_uv * baryDeriv.m_dBarycentricsDy.x + verts[1].m_uv * baryDeriv.m_dBarycentricsDy.y + verts[2].m_uv * baryDeriv.m_dBarycentricsDy.z;
+
+	// Velocity
+#	if ANKI_VELOCITY
+	const Vec3 prevWorldPos = mul(prevWorldTransform, Vec4(prevLocalPos, 1.0));
+	const Vec4 prevClipPos = mul(g_globalConstants.m_previousViewProjectionMatrix, Vec4(prevWorldPos, 1.0));
+	const Vec2 prevNdc = prevClipPos.xy / prevClipPos.w;
+
+	const Vec2 velocity = ndcToUv(prevNdc) - ndcToUv(ndc);
+#	else
+	const Vec2 velocity = Vec2(1.0, 1.0);
+#	endif
+
+	// Diffuse
+#	if DIFFUSE_TEX
+	Vec3 diffColor =
+		sampleTexture2DAnisoGrad(localConstants.m_diffuseTex, g_trilinearRepeatSampler, uv, uvDdx, uvDdy, texAniso, randFactor, texBias).xyz;
+#	else
+	Vec3 diffColor = 1.0;
+#	endif
+	diffColor *= localConstants.m_diffuseScale.xyz;
+
+	// Specular
+#	if SPECULAR_TEX
+	Vec3 specColor =
+		sampleTexture2DAnisoGrad(localConstants.m_specularTex, g_trilinearRepeatSampler, uv, uvDdx, uvDdy, texAniso, randFactor, texBias).xyz;
+#	else
+	Vec3 specColor = 1.0;
+#	endif
+	specColor *= Vec3(localConstants.m_specularScale);
+
+	// Normal
+#	if NORMAL_TEX
+	const Vec3 ntex =
+		sampleTexture2DAnisoGrad(localConstants.m_normalTex, g_trilinearRepeatSampler, uv, uvDdx, uvDdy, texAniso, randFactor, texBias).xyz;
+	const Vec3 nAtTangentspace = normalize((ntex - 0.5) * 2.0);
+	const Vec3 viewDir = -normalize(g_globalConstants.m_cameraTransform.getTranslationPart() - worldPos);
+
+	const Vec3 posDdx = worldPositions[0] * baryDeriv.m_dBarycentricsDx.x + worldPositions[1] * baryDeriv.m_dBarycentricsDx.y
+						+ worldPositions[2] * baryDeriv.m_dBarycentricsDx.z;
+	const Vec3 posDdy = worldPositions[0] * baryDeriv.m_dBarycentricsDy.x + worldPositions[1] * baryDeriv.m_dBarycentricsDy.y
+						+ worldPositions[2] * baryDeriv.m_dBarycentricsDy.z;
+	const Vec3 normal = perturbNormal(nAtTangentspace, posDdx, posDdy, uvDdx, uvDdy, worldNormal);
+#	else
+	const Vec3 normal = worldNormal;
+#	endif
+
+	// Emission
+#	if EMISSIVE_TEX
+	Vec3 emission =
+		sampleTexture2DAnisoGrad(localConstants.m_emissiveTex, g_trilinearRepeatSampler, uv, uvDdx, uvDdy, texAniso, randFactor, texBias).xyz;
+#	else
+	Vec3 emission = 1.0;
+#	endif
+	emission *= Vec3(localConstants.m_emissionScale);
+
+	// Roughness + metallic
+#	if ROUGHNESS_METALNESS_TEX
+	const Vec3 comp =
+		sampleTexture2DAnisoGrad(localConstants.m_roughnessMetalnessTex, g_trilinearRepeatSampler, uv, uvDdx, uvDdy, texAniso, randFactor, texBias)
+			.xyz;
+	F32 roughness = comp.g;
+	F32 metallic = comp.b;
+#	else
+	F32 roughness = 1.0;
+	F32 metallic = 1.0;
+#	endif
+	roughness *= localConstants.m_roughnessScale;
+	metallic *= localConstants.m_metalnessScale;
+
+	// Writout
+	GbufferInfo<F32> g;
+	g.m_diffuse = diffColor;
+	g.m_normal = normal;
+	g.m_f0 = specColor;
+	g.m_roughness = roughness;
+	g.m_subsurface = localConstants.m_subsurface;
+	g.m_emission = emission;
+	g.m_metallic = metallic;
+	g.m_velocity = velocity;
+
+	GBufferPixelOut pixelOut = packGBuffer(g);
+	g_gbufferRt0[coord] = pixelOut.m_rt0;
+	g_gbufferRt1[coord] = pixelOut.m_rt1;
+	g_gbufferRt2[coord] = pixelOut.m_rt2;
+	g_gbufferRt3[coord] = pixelOut.m_rt3;
+}
+#endif
+
+// ===========================================================================
+// RT material fetch                                                         =
+// ===========================================================================
+#if ANKI_TECHNIQUE_RtMaterialFetch
+
+#	define USE_POSITION_FETCH_NORMALS ANKI_GR_BACKEND_VULKAN
+
+ANKI_SHADER_RECORD_CONSTANTS(GpuScenePerDraw, g_record);
+
+[shader("closesthit")] void main(inout RtMaterialFetchRayPayload payload : SV_RayPayload, in Barycentrics barycentrics : SV_IntersectionAttributes)
+{
+	const GpuSceneRenderable renderable = g_renderables[g_record.m_renderableIndex];
+	const AnKiLocalConstants localConstants = loadAnKiLocalConstants(g_gpuScene, renderable.m_constantsOffset);
+
+	const Bool skipVerts = USE_POSITION_FETCH_NORMALS && payload.m_textureLod > 100.0;
+
+	Vec3 vertNormal;
+	Vec2 uv;
+	if(!skipVerts)
+	{
+		const Vec3 bary = Vec3(1.0f - barycentrics.m_value.x - barycentrics.m_value.y, barycentrics.m_value.x, barycentrics.m_value.y);
+
+		const GpuSceneMeshLod mesh = g_meshLods[renderable.m_meshLodsIndex + g_record.m_lod];
+
+		const U16Vec3 indices = g_unifiedGeom.Load<U16Vec3>(mesh.m_firstIndex * sizeof(U16) + PrimitiveIndex() * sizeof(U16Vec3));
+		const UnpackedMeshVertex vert0 = loadVertex(mesh, indices[0]);
+		const UnpackedMeshVertex vert1 = loadVertex(mesh, indices[1]);
+		const UnpackedMeshVertex vert2 = loadVertex(mesh, indices[2]);
+
+		uv = vert0.m_uv * bary.x + vert1.m_uv * bary.y + vert2.m_uv * bary.z;
+
+#	if USE_POSITION_FETCH_NORMALS
+		const Vec3 pos0 = gl_HitTriangleVertexPositions[0];
+		const Vec3 pos1 = gl_HitTriangleVertexPositions[1];
+		const Vec3 pos2 = gl_HitTriangleVertexPositions[2];
+		vertNormal = cross(pos1 - pos0, pos2 - pos1);
+#	else
+		vertNormal = vert0.m_normal * bary.x + vert1.m_normal * bary.y + vert2.m_normal * bary.z;
+#	endif
+	}
+	else
+	{
+#	if USE_POSITION_FETCH_NORMALS
+		const Vec3 pos0 = gl_HitTriangleVertexPositions[0];
+		const Vec3 pos1 = gl_HitTriangleVertexPositions[1];
+		const Vec3 pos2 = gl_HitTriangleVertexPositions[2];
+		vertNormal = cross(pos1 - pos0, pos2 - pos1);
+#	else
+		vertNormal = 0.0;
+#	endif
+
+		uv = 0.5; // Center
+	}
+
+	// Metallness
+#	if ROUGHNESS_METALNESS_TEX
+	const HVec3 comp =
+		sampleTexture2DLod(SBUFF(g_imageDescriptors, localConstants.m_roughnessMetalnessTex), g_trilinearRepeatSampler, uv, payload.m_textureLod).xyz;
+	const F16 metallic = comp.b * F16(localConstants.m_metalnessScale);
+#	else
+	const F16 metallic = localConstants.m_metalnessScale;
+#	endif
+
+	// Diffuse
+#	if DIFFUSE_TEX
+	HVec3 diffColor =
+		sampleTexture2DLod(SBUFF(g_imageDescriptors, localConstants.m_diffuseTex), g_trilinearRepeatSampler, uv, payload.m_textureLod).xyz;
+#	else
+	HVec3 diffColor = 1.0;
+#	endif
+	diffColor *= HVec4(localConstants.m_diffuseScale);
+	payload.m_diffuseColor = diffColor * (1.0h - metallic);
+
+	// Emissive
+#	if EMISSIVE_TEX
+	HVec3 emission =
+		sampleTexture2DLod(SBUFF(g_imageDescriptors, localConstants.m_emissiveTex), g_trilinearRepeatSampler, uv, payload.m_textureLod).rgb;
+#	else
+	HVec3 emission = 1.0;
+#	endif
+	emission *= HVec3(localConstants.m_emissionScale);
+	payload.m_emission = emission * kPreExposure;
+
+	// Normal
+	const Mat3x4 worldTransform = g_transforms[renderable.m_worldTransformsIndex];
+	const Vec3 normal = normalize(mul(worldTransform, Vec4(vertNormal, 0.0)));
+	payload.m_worldNormal = normal;
+
+	// Ray T
+	const Bool backfacing = !ALPHA_TEST && HitKind() == HIT_KIND_TRIANGLE_FRONT_FACE;
+	payload.m_rayT = RayTCurrent() * (backfacing ? -1.0 : 1.0);
+}
+
+#endif // ANKI_TECHNIQUE_RtMaterialFetch

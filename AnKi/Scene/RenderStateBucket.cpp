@@ -157,6 +157,11 @@ void RenderStateBucketContainer::createPerfOrder(RenderingTechnique t)
 
 	std::sort(m_bucketPerfOrder[t].getBegin(), m_bucketPerfOrder[t].getBegin() + bucketCount, [&, this](U32 a, U32 b) {
 		auto getProgramHeaviness = [](const ShaderProgram& p) {
+			if(!!(p.getShaderTypes() & ShaderTypeBit::kCompute))
+			{
+				return U64(p.getShaderBinarySize(ShaderType::kCompute));
+			}
+
 			U64 size = U64(p.getShaderBinarySize(ShaderType::kPixel)) << 32u; // Fragment is more important
 			if(!!(p.getShaderTypes() & ShaderTypeBit::kVertex))
 			{
@@ -170,10 +175,14 @@ void RenderStateBucketContainer::createPerfOrder(RenderingTechnique t)
 			return size;
 		};
 
+		auto hasDiscard = [](const ShaderProgram& p) {
+			return !!(p.getShaderTypes() & ShaderTypeBit::kPixel) && p.hasDiscard();
+		};
+
 		const Bool aIsActive = m_buckets[t][a].m_program.isCreated();
 		const Bool bIsActive = m_buckets[t][b].m_program.isCreated();
-		const Bool aHasDiscard = (aIsActive) ? m_buckets[t][a].m_program->hasDiscard() : false;
-		const Bool bHasDiscard = (bIsActive) ? m_buckets[t][b].m_program->hasDiscard() : false;
+		const Bool aHasDiscard = (aIsActive) ? hasDiscard(*m_buckets[t][a].m_program) : false;
+		const Bool bHasDiscard = (bIsActive) ? hasDiscard(*m_buckets[t][b].m_program) : false;
 		const U64 aProgramHeaviness = (aIsActive) ? getProgramHeaviness(*m_buckets[t][a].m_program) : 0;
 		const U64 bProgramHeaviness = (bIsActive) ? getProgramHeaviness(*m_buckets[t][b].m_program) : 0;
 

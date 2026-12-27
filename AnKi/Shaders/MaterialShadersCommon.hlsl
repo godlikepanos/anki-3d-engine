@@ -16,12 +16,12 @@
 #include <AnKi/Shaders/ImageStreaming.hlsl>
 
 // Write the bindings
-#if ANKI_MESH_SHADER || ANKI_VERTEX_SHADER || ANKI_PIXEL_SHADER
+#if ANKI_MESH_SHADER || ANKI_VERTEX_SHADER || ANKI_PIXEL_SHADER || ANKI_COMPUTE_SHADER
 #	define ANKI_RASTER_PATH 1
 #endif
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
-#if ANKI_MESH_SHADER || ANKI_VERTEX_SHADER
+#if ANKI_MESH_SHADER || ANKI_VERTEX_SHADER || ANKI_COMPUTE_SHADER
 struct Consts
 {
 	U32 m_bucketIndex;

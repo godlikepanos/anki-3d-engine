@@ -746,6 +746,25 @@ Vec3 perturbNormal(Vec3 tangentNormal, Vec3 position, Vec2 uv, Vec3 geometricNor
 	return normalize(mul(TBN, tangentNormal));
 }
 
+// Same as perturbNormal() but with explicit derivatives. posDdx/posDdy are the screen-space derivatives of the position and uvDdx/uvDdy of the UV
+Vec3 perturbNormal(Vec3 tangentNormal, Vec3 posDdx, Vec3 posDdy, Vec2 uvDdx, Vec2 uvDdy, Vec3 geometricNormal)
+{
+	tangentNormal.y = -tangentNormal.y; // Green is up
+
+	// Solve the linear system
+	const Vec3 dp2perp = cross(posDdy, geometricNormal);
+	const Vec3 dp1perp = cross(geometricNormal, posDdx);
+	const Vec3 T = dp2perp * uvDdx.x + dp1perp * uvDdy.x;
+	const Vec3 B = dp2perp * uvDdx.y + dp1perp * uvDdy.y;
+
+	// Construct a scale-invariant frame
+	const F32 invmax = rsqrt(max(dot(T, T), dot(B, B)));
+
+	Mat3 TBN;
+	TBN.setColumns(T * invmax, B * invmax, geometricNormal);
+	return normalize(mul(TBN, tangentNormal));
+}
+
 // Project a sphere into NDC. Sphere in view space. The sphere should be in front of the near plane (-sphereCenter.z > sphereRadius + znear)
 // P00: projection matrix's [0,0]
 // P11: projection matrix's [1,1]
@@ -1028,4 +1047,44 @@ template<typename T>
 T toRad(const T degrees)
 {
 	return degrees * (kPi / T(180));
+}
+
+// Output of computeBarycentricsAndDerivatives
+struct BarycentricsAndDerivatives
+{
+	Vec3 m_barycentrics; // perspective-correct barycentrics (sum to 1)
+	Vec3 m_dBarycentricsDx; // dBarycentrics per pixel step in +x
+	Vec3 m_dBarycentricsDy; // dBarycentrics per pixel step in +y (screen down)
+};
+
+// Computes the derivatives using edge functions.
+// clip0, clip1, clip2 are the vert positions in clip space
+BarycentricsAndDerivatives computeBarycentricsAndDerivatives(Vec4 clip0, Vec4 clip1, Vec4 clip2, Vec2 ndc, Vec2 viewportSize)
+{
+	const Vec3 h0 = clip0.xyw;
+	const Vec3 h1 = clip1.xyw;
+	const Vec3 h2 = clip2.xyw;
+
+	// Pixel-relative 2D positions (scaled by w) - keeps the cross products small
+	const Vec2 d0 = h0.xy - ndc * h0.z;
+	const Vec2 d1 = h1.xy - ndc * h1.z;
+	const Vec2 d2 = h2.xy - ndc * h2.z;
+
+	const Vec3 T = Vec3(d1.x * d2.y - d1.y * d2.x, d2.x * d0.y - d2.y * d0.x, d0.x * d1.y - d0.y * d1.x);
+	const Vec3 Tdx = Vec3(d1.y * h2.z - h1.z * d2.y, d2.y * h0.z - h2.z * d0.y, d0.y * h1.z - h0.z * d1.y);
+	const Vec3 Tdy = Vec3(h1.z * d2.x - d1.x * h2.z, h2.z * d0.x - d2.x * h0.z, h0.z * d1.x - d0.x * h1.z);
+
+	const F32 S = T.x + T.y + T.z;
+	const F32 Sdx = Tdx.x + Tdx.y + Tdx.z;
+	const F32 Sdy = Tdy.x + Tdy.y + Tdy.z;
+	const F32 invS = rcp(S);
+
+	// Size of one pixel in NDC
+	const Vec2 ndcPerPixel = uvToNdc(1.0 / viewportSize) - uvToNdc(Vec2(0.0, 0.0));
+
+	BarycentricsAndDerivatives r;
+	r.m_barycentrics = T * invS;
+	r.m_dBarycentricsDx = (Tdx - r.m_barycentrics * Sdx) * (invS * ndcPerPixel.x);
+	r.m_dBarycentricsDy = (Tdy - r.m_barycentrics * Sdy) * (invS * ndcPerPixel.y);
+	return r;
 }

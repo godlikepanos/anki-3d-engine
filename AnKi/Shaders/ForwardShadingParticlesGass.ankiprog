@@ -37,9 +37,10 @@ struct VertOut
 #if ANKI_VERTEX_SHADER
 VertOut main(VertIn input)
 {
-	const GpuScenePerDraw instance = getGpuScenePerDraw();
-	const GpuSceneParticleEmitter2 particles = SBUFF(g_particleEmitters2, instance.m_particleEmitterIndex);
-	const GpuSceneMeshLod meshLod = SBUFF(g_meshLods, instance.m_meshLodIndex);
+	const GpuScenePerDraw perDraw = getGpuScenePerDraw();
+	const GpuSceneRenderable renderable = SBUFF(g_renderables, perDraw.m_renderableIndex);
+	const GpuSceneParticleEmitter2 particles = SBUFF(g_particleEmitters2, renderable.m_particleEmitterIndex2);
+	const GpuSceneMeshLod meshLod = SBUFF(g_meshLods, renderable.m_meshLodsIndex + perDraw.m_lod);
 
 	U32 offset = particles.m_aliveParticleIndicesOffset + input.m_svInstanceId * sizeof(U32);
 	const U32 particleId = BAB_LOAD(g_gpuScene, U32, offset);
@@ -66,7 +67,7 @@ VertOut main(VertIn input)
 	output.m_svPosition = mul(g_globalConstants.m_viewProjectionMatrix, Vec4(output.m_worldPos, 1.0));
 
 	output.m_alpha = particleAlpha;
-	output.m_constantsOffset = instance.m_constantsOffset;
+	output.m_constantsOffset = renderable.m_constantsOffset;
 
 	return output;
 }

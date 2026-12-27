@@ -269,3 +269,36 @@ void unpackGBufferNoVelocity(vector<T, 4> rt0, vector<T, 4> rt1, vector<T, 4> rt
 	// Compute diffuse
 	g.m_diffuse *= T(1) - g.m_metallic;
 }
+
+struct VBuffer
+{
+	U32 m_lod;
+	U32 m_renderableIndex;
+	U32 m_primitiveId;
+	U32 m_meshletIndex; // Relative to GpuSceneMeshLod::m_firstMeshletGeometryDescriptor
+	Bool m_meshShaders;
+};
+
+// x: renderable index (29 bits) | mesh shaders flag (1 bit) | LOD (2 bits)
+// y: primitive ID (8 bits) | LOD-relative meshlet index (24 bits) for mesh shaders, primitive ID (32 bits) otherwise
+UVec2 packVBuffer(VBuffer vbuff)
+{
+	ANKI_ASSERT(vbuff.m_renderableIndex < (1u << 29u) && vbuff.m_lod < 4u);
+	ANKI_ASSERT(!vbuff.m_meshShaders || (vbuff.m_primitiveId < 256u && vbuff.m_meshletIndex < (1u << 24u)));
+
+	UVec2 packed;
+	packed.x = (vbuff.m_renderableIndex << 3u) | (U32(vbuff.m_meshShaders) << 2u) | vbuff.m_lod;
+	packed.y = (vbuff.m_meshShaders) ? ((vbuff.m_primitiveId << 24u) | vbuff.m_meshletIndex) : vbuff.m_primitiveId;
+	return packed;
+}
+
+VBuffer unpackVBuffer(UVec2 packed)
+{
+	VBuffer vbuff;
+	vbuff.m_lod = packed.x & 3u;
+	vbuff.m_meshShaders = (packed.x >> 2u) & 1u;
+	vbuff.m_renderableIndex = packed.x >> 3u;
+	vbuff.m_primitiveId = (vbuff.m_meshShaders) ? (packed.y >> 24u) : packed.y;
+	vbuff.m_meshletIndex = packed.y & 0xFFFFFFu; // Garbage if !m_meshShaders
+	return vbuff;
+}

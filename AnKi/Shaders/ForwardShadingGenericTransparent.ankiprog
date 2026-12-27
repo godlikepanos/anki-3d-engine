@@ -49,14 +49,13 @@ VertOut main(VertIn input)
 {
 	VertOut output;
 
-	const GpuScenePerDraw instance = getGpuScenePerDraw();
-	const GpuSceneMeshLod mesh = g_meshLods[instance.m_meshLodIndex];
-	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
+	const GpuScenePerDraw perDraw = getGpuScenePerDraw();
+	const GpuSceneRenderable renderable = g_renderables[perDraw.m_renderableIndex];
+	const GpuSceneMeshLod mesh = g_meshLods[renderable.m_meshLodsIndex + perDraw.m_lod];
+	const Mat3x4 worldTransform = g_transforms[renderable.m_worldTransformsIndex];
 	const UnpackedMeshVertex vertex = loadVertex(mesh, input.m_svVertexId);
 
-	const U32 constantsOffset = instance.m_constantsOffset;
-
-	const Mat3x4 worldTransform = g_transforms[worldTransformsIndex];
+	const U32 constantsOffset = renderable.m_constantsOffset;
 
 	output.m_worldPosition = mul(worldTransform, Vec4(vertex.m_position, 1.0));
 
@@ -73,17 +72,18 @@ VertOut main(VertIn input)
 // Mesh                                                                      =
 // ===========================================================================
 #if ANKI_MESH_SHADER
-[numthreads(ANKI_MESH_SHADER_THREADGROUP_SIZE, 1, 1)] [outputtopology("triangle")] void
+[numthreads(kMeshShaderThreadCount, 1, 1)] [outputtopology("triangle")] void
 main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices MeshPerVertOut verts[kMaxVerticesPerMeshlet],
 	 out primitives MeshPerPrimitiveOut primitives[kMaxPrimitivesPerMeshlet], out indices UVec3 indices[kMaxPrimitivesPerMeshlet])
 {
 	const U32 instanceIdx = g_firstMeshlet[g_consts.m_bucketIndex] + svGroupId;
 
 	const GpuSceneMeshletInstance instance = g_meshletInstances[instanceIdx];
-	const U32 constantsOffset = instance.m_constantsOffset;
-	const U32 worldTransformsIndex = instance.m_worldTransformsIndex;
+	const GpuSceneRenderable renderable = g_renderables[instance.m_renderableIndex];
+	const U32 constantsOffset = renderable.m_constantsOffset;
+	const U32 worldTransformsIndex = renderable.m_worldTransformsIndex;
 
-	const GpuSceneMeshLod meshLod = g_meshLods[instance.m_meshLodIndex];
+	const GpuSceneMeshLod meshLod = g_meshLods[renderable.m_meshLodsIndex + instance.m_lod];
 
 	const MeshletGeometryDesc meshlet = g_meshletGeometryDescriptors[instance.m_meshletGeometryDescriptorIndex];
 	const U32 primCount = meshlet.m_primitiveCount;
@@ -92,10 +92,10 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 	SetMeshOutputCounts(vertCount, primCount);
 
 	// Write the verts
-	const U32 vertLoopCount = kMaxVerticesPerMeshlet / ANKI_MESH_SHADER_THREADGROUP_SIZE;
+	const U32 vertLoopCount = kMaxVerticesPerMeshlet / kMeshShaderThreadCount;
 	[unroll] for(U32 l = 0; l < vertLoopCount; ++l)
 	{
-		const U32 idx = l * ANKI_MESH_SHADER_THREADGROUP_SIZE + svGroupIndex;
+		const U32 idx = l * kMeshShaderThreadCount + svGroupIndex;
 
 		if(idx < vertCount)
 		{
@@ -114,10 +114,10 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 	}
 
 	// Write the primitive data
-	const U32 primLoopCount = (kMaxPrimitivesPerMeshlet + ANKI_MESH_SHADER_THREADGROUP_SIZE - 1u) / ANKI_MESH_SHADER_THREADGROUP_SIZE;
+	const U32 primLoopCount = (kMaxPrimitivesPerMeshlet + kMeshShaderThreadCount - 1u) / kMeshShaderThreadCount;
 	[unroll] for(U32 l = 0; l < primLoopCount; ++l)
 	{
-		const U32 idx = l * ANKI_MESH_SHADER_THREADGROUP_SIZE + svGroupIndex;
+		const U32 idx = l * kMeshShaderThreadCount + svGroupIndex;
 
 		if(idx < primCount)
 		{

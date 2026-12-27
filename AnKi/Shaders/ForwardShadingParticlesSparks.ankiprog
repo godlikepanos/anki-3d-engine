@@ -36,9 +36,10 @@ VertOut main(VertIn input)
 {
 	VertOut output;
 
-	const GpuScenePerDraw instance = getGpuScenePerDraw();
-	const GpuSceneParticleEmitter2 particles = SBUFF(g_particleEmitters2, instance.m_particleEmitterIndex);
-	const GpuSceneMeshLod meshLod = SBUFF(g_meshLods, instance.m_meshLodIndex);
+	const GpuScenePerDraw perDraw = getGpuScenePerDraw();
+	const GpuSceneRenderable renderable = SBUFF(g_renderables, perDraw.m_renderableIndex);
+	const GpuSceneParticleEmitter2 particles = SBUFF(g_particleEmitters2, renderable.m_particleEmitterIndex2);
+	const GpuSceneMeshLod meshLod = SBUFF(g_meshLods, renderable.m_meshLodsIndex + perDraw.m_lod);
 
 	const Vec3 localPos =
 		g_unifiedGeom_R16G16B16A16_Unorm[meshLod.m_firstPosition + input.m_svVertexId] * meshLod.m_positionScale + meshLod.m_positionTranslation;
@@ -78,7 +79,7 @@ VertOut main(VertIn input)
 	output.m_lifeFactor = BAB_LOAD(g_gpuScene, F32, offset);
 	output.m_lifeFactor = saturate(output.m_lifeFactor);
 
-	output.m_constantsOffset = instance.m_constantsOffset;
+	output.m_constantsOffset = renderable.m_constantsOffset;
 
 	return output;
 }

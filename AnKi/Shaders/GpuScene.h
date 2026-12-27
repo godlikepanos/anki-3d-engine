@@ -27,29 +27,26 @@ struct GpuSceneRenderable
 	U32 m_rtMaterialFetchShaderHandleIndex; // The index of the shader handle in the array of library's handles.
 	U32 m_uuid; // A UUID specific for this renderable. Not related to the scene object
 	U32 m_sceneNodeUuid;
+	U32 m_gbufferRenderStateBucket; // The GBuffer render state bucket. kMaxU32 if the material has no GBuffer technique
 
 	U32 m_diffuseColor : 24; // The average diffuse color of the renderable. It's RGBA with A in the low bits.
 	U32 m_hasSkinning : 8;
 };
 
-// Almost similar to GpuSceneRenderable but with only what the material shaders need. Make it as small as possible
+// A per draw structure for vertex shaders. It's also the SBT record of the hit shaders. Make it as small as possible
 struct GpuScenePerDraw
 {
-	U32 m_worldTransformsIndex : 20;
-	U32 m_particleEmitterIndex : 11;
-	U32 m_isParticleEmitter : 1;
-	U32 m_constantsOffset;
-	U32 m_meshLodIndex; // Points to a single GpuSceneMeshLod in the mesh lods
+	U32 m_renderableIndex : 30;
+	U32 m_lod : 2;
 };
-static_assert(sizeof(GpuScenePerDraw) == sizeof(UVec3));
+static_assert(sizeof(GpuScenePerDraw) == sizeof(U32));
 
 // Minimal data passed to the mesh shaders in the case of meshlet rendering.
 struct GpuSceneMeshletInstance
 {
-	U32 m_worldTransformsIndex;
-	U32 m_constantsOffset;
-	U32 m_meshletGeometryDescriptorIndex; // Index in the UGB.
-	U32 m_meshLodIndex; // Points to the GpuSceneMeshLod
+	U32 m_renderableIndex : 30;
+	U32 m_lod : 2;
+	U32 m_meshletGeometryDescriptorIndex; // Index in the UGB
 };
 
 // Used in visibility testing.
@@ -60,7 +57,7 @@ struct GpuSceneRenderableBoundingVolume
 
 	Vec3 m_aabbMax ANKI_CPP_CODE(= Vec3(kSomeFarDistance));
 	U32 m_renderableIndex : 20;
-	U32 m_renderStateBucket : 11;
+	U32 m_renderStateBucket : 11; // It's for VBuffer, Depth or Forward
 	U32 m_meshletRendering : 1; // The final thing that decides if meshlet rendering will be used in this renderable
 };
 static_assert(sizeof(GpuSceneRenderableBoundingVolume) == sizeof(Vec4) * 2);

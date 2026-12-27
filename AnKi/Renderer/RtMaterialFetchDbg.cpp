@@ -67,6 +67,7 @@ void RtMaterialFetchDbg::populateRenderGraph()
 			cmdb.bindShaderProgram(m_libraryProg.get());
 
 			// Space 0 globals
+			MaterialBindings bindings;
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
 			bindRgenSpace2Resources(rgraphCtx);

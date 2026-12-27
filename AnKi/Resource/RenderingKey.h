@@ -13,10 +13,11 @@ namespace anki {
 /// The AnKi passes visible to materials.
 enum class RenderingTechnique : U8
 {
-	kGBuffer = 0,
-	kDepth = 1,
-	kForward = 2,
-	kRtMaterialFetch = 3,
+	kVBuffer,
+	kGBuffer,
+	kDepth,
+	kForward,
+	kRtMaterialFetch,
 
 	kCount,
 	kFirst = 0,
@@ -29,13 +30,14 @@ ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(RenderingTechnique)
 enum class RenderingTechniqueBit : U8
 {
 	kNone = 0,
-	kGBuffer = 1 << 0,
-	kDepth = 1 << 1,
-	kForward = 1 << 2,
-	kRtMaterialFetch = 1 << 3,
+	kVBuffer = 1 << 0,
+	kGBuffer = 1 << 1,
+	kDepth = 1 << 2,
+	kForward = 1 << 3,
+	kRtMaterialFetch = 1 << 4,
 
 	kAllRt = kRtMaterialFetch,
-	kAllRaster = kGBuffer | kDepth | kForward
+	kAllRaster = kVBuffer | kGBuffer | kDepth | kForward // All non-RT techniques. GBuffer is compute but it's here as well
 };
 ANKI_ENUM_ALLOW_NUMERIC_OPERATIONS(RenderingTechniqueBit)
 

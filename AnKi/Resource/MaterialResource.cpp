@@ -67,8 +67,6 @@ Error MaterialResource::load(CString filepath, Bool async)
 	ANKI_CHECK(rootEl.getChildElement("shaderProgram", shaderProgramEl));
 	ANKI_CHECK(parseShaderProgram(shaderProgramEl, async));
 
-	ANKI_ASSERT(!!m_techniquesMask);
-
 	// <inputs>
 	BitSet<128> varsSet(false);
 	ANKI_CHECK(rootEl.getChildElementOptional("inputs", el));
@@ -119,15 +117,15 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 	// Find present techniques
 	for(const ShaderBinaryTechnique& t : m_prog->getBinary().m_techniques)
 	{
-		if(t.m_name.getBegin() == CString("GBufferLegacy"))
+		if(t.m_name.getBegin() == CString("VBufferLegacy"))
 		{
-			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques[RenderingTechnique::kGBuffer] |= ShaderTechniqueBit::kLegacy;
+			m_techniquesMask |= RenderingTechniqueBit::kVBuffer;
+			m_shaderTechniques[RenderingTechnique::kVBuffer] |= ShaderTechniqueBit::kLegacy;
 		}
-		else if(t.m_name.getBegin() == CString("GBufferMeshShaders"))
+		else if(t.m_name.getBegin() == CString("VBufferMeshShaders"))
 		{
-			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
-			m_shaderTechniques[RenderingTechnique::kGBuffer] |= ShaderTechniqueBit::kMeshShaders;
+			m_techniquesMask |= RenderingTechniqueBit::kVBuffer;
+			m_shaderTechniques[RenderingTechnique::kVBuffer] |= ShaderTechniqueBit::kMeshShaders;
 		}
 		else if(t.m_name.getBegin() == CString("ShadowsLegacy"))
 		{
@@ -149,6 +147,10 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 			m_techniquesMask |= RenderingTechniqueBit::kForward;
 			m_shaderTechniques[RenderingTechnique::kForward] |= ShaderTechniqueBit::kLegacy;
 		}
+		else if(t.m_name.getBegin() == CString("GBuffer"))
+		{
+			m_techniquesMask |= RenderingTechniqueBit::kGBuffer;
+		}
 		else if(t.m_name.getBegin() == CString("RtMaterialFetch"))
 		{
 			if(GrManager::getSingleton().getDeviceCapabilities().m_rayTracing)
@@ -163,6 +165,40 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 		}
 	}
 
+	if(!m_techniquesMask)
+	{
+		ANKI_RESOURCE_LOGE("Missing at least one technique");
+		return Error::kUserData;
+	}
+
+	const RenderingTechniqueBit allOpaque = RenderingTechniqueBit::kVBuffer | RenderingTechniqueBit::kGBuffer | RenderingTechniqueBit::kDepth;
+	if(!!(m_techniquesMask & allOpaque) && (m_techniquesMask & allOpaque) != allOpaque)
+	{
+		ANKI_RESOURCE_LOGE("VBuffer, GBuffer and Shadows need to be all present or none should be");
+		return Error::kUserData;
+	}
+
+	if(!!(m_techniquesMask & allOpaque) && !!(m_techniquesMask & RenderingTechniqueBit::kForward))
+	{
+		ANKI_RESOURCE_LOGE("Materials can't be both opaque (VBuffer, GBuffer and Shadows) and forward");
+		return Error::kUserData;
+	}
+
+	if(m_shaderTechniques[RenderingTechnique::kVBuffer] != m_shaderTechniques[RenderingTechnique::kDepth])
+	{
+		ANKI_RESOURCE_LOGE("VBuffer and Shadows should both have the same legacy and mesh shader techniques");
+		return Error::kUserData;
+	}
+
+	for(RenderingTechnique t : EnumIterable<RenderingTechnique>())
+	{
+		if(!!(m_shaderTechniques[t] & ShaderTechniqueBit::kMeshShaders) && !(m_shaderTechniques[t] & ShaderTechniqueBit::kLegacy))
+		{
+			ANKI_RESOURCE_LOGE("Techniques with mesh shaders need a legacy fallback");
+			return Error::kUserData;
+		}
+	}
+
 	// <mutation>
 	XmlElement mutatorsEl;
 	ANKI_CHECK(shaderProgramEl.getChildElementOptional("mutation", mutatorsEl));
@@ -173,6 +209,12 @@ Error MaterialResource::parseShaderProgram(XmlElement shaderProgramEl, Bool asyn
 
 	// And find the builtin mutators
 	ANKI_CHECK(findBuiltinMutators());
+
+	if(!!(m_techniquesMask & RenderingTechniqueBit::kGBuffer) && !(m_presentBuildinMutatorMask & U32(1u << BuiltinMutatorId::kVelocity)))
+	{
+		ANKI_RESOURCE_LOGE("The GBuffer technique needs the {} mutator", kBuiltinMutatorNames[BuiltinMutatorId::kVelocity]);
+		return Error::kUserData;
+	}
 
 	// Create the vars
 	ANKI_CHECK(createVars());
@@ -451,6 +493,12 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 		key.setVelocity(false);
 	}
 
+	if(key.getRenderingTechnique() == RenderingTechnique::kGBuffer && key.getMeshletRendering())
+	{
+		// GBuffer is compute only. The VBuffer stores if it was written by mesh shaders
+		key.setMeshletRendering(false);
+	}
+
 	ANKI_ASSERT(!(key.getMeshletRendering() && !GrManager::getSingleton().getDeviceCapabilities().m_meshShaders)
 				&& "Can't be asking for meshlet rendering if mesh shaders are not supported");
 	ANKI_ASSERT(!key.getMeshletRendering() || !!(m_shaderTechniques[key.getRenderingTechnique()] & ShaderTechniqueBit::kMeshShaders));
@@ -492,13 +540,16 @@ const MaterialVariant& MaterialResource::getOrCreateVariant(const RenderingKey& 
 	switch(key.getRenderingTechnique())
 	{
 	case RenderingTechnique::kGBuffer:
+		initInfo.requestTechniqueAndTypes(ShaderTypeBit::kCompute, "GBuffer");
+		break;
+	case RenderingTechnique::kVBuffer:
 		if(key.getMeshletRendering())
 		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "GBufferMeshShaders");
+			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kMesh | ShaderTypeBit::kPixel, "VBufferMeshShaders");
 		}
 		else
 		{
-			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "GBufferLegacy");
+			initInfo.requestTechniqueAndTypes(ShaderTypeBit::kVertex | ShaderTypeBit::kPixel, "VBufferLegacy");
 		}
 		break;
 	case RenderingTechnique::kDepth:

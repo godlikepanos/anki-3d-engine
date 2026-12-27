@@ -11,9 +11,6 @@
 
 namespace anki {
 
-ANKI_CVAR(BoolCVar, Render, VisualizeGiProbes, false, "Visualize GI probes")
-ANKI_CVAR(BoolCVar, Render, VisualizeReflectionProbes, false, "Visualize reflection probes")
-
 // G buffer stage. It populates the G buffer
 class GBuffer : public RendererObject
 {
@@ -80,10 +77,12 @@ private:
 	Array<RenderTargetDesc, kGBufferColorRenderTargetCount> m_colorRtDescrs;
 	Array<RendererTexture, 2> m_depthRts;
 	RendererTexture m_hzbRt;
+	RenderTargetDesc m_vbufferRtDesc;
 
-	ShaderProgramResourcePtr m_visualizeProbeProg;
-	ShaderProgramPtr m_visualizeGiProbeGrProg;
-	ShaderProgramPtr m_visualizeReflProbeGrProg;
+	RendererShaderProgram m_initProg;
+	RendererShaderProgram m_countProg;
+	RendererShaderProgram m_prefixSumProg;
+	RendererShaderProgram m_writePixelsProg;
 
 	Bool m_wireframe = false; // Render the GBuffer geometry in wireframe
 

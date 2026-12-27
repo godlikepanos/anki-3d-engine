@@ -921,16 +921,16 @@ void Editor::drawRenderableBoxes(RenderPassWorkContext& rgraphCtx) const
 
 	rgraphCtx.bindSrv(0, 0, getGBuffer().getDepthRt());
 
-	// GBuffer AABBs
-	const U32 gbufferAllAabbCount = GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getElementCount();
-	if(gbufferAllAabbCount)
+	// VBuffer AABBs
+	const U32 vbufferAllAabbCount = GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getElementCount();
+	if(vbufferAllAabbCount)
 	{
-		cmdb.bindSrv(1, 0, GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getBufferView());
+		cmdb.bindSrv(1, 0, GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getBufferView());
 
 		const GpuVisibilityOutput& visOut = getGBuffer().getVisibilityOutput();
 		cmdb.bindSrv(2, 0, visOut.m_visibleAaabbIndicesBuffer);
 
-		cmdb.drawIndexed(PrimitiveTopology::kLines, 12 * 2, gbufferAllAabbCount);
+		cmdb.drawIndexed(PrimitiveTopology::kLines, 12 * 2, vbufferAllAabbCount);
 	}
 
 	// Forward shading renderables
@@ -1113,14 +1113,14 @@ void Editor::populateRenderObjectPicking()
 			cmdb.bindUav(1, 0, drawCountBuff);
 			cmdb.bindUav(2, 0, lodAndRenderableIndicesBuff);
 
-			// Do GBuffer
+			// Do VBuffer
 			const GpuVisibilityOutput& visOut = getGBuffer().getVisibilityOutput();
 			if(visOut.containsDrawcalls())
 			{
-				cmdb.bindSrv(0, 0, GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getBufferView());
+				cmdb.bindSrv(0, 0, GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getBufferView());
 				cmdb.bindSrv(3, 0, visOut.m_visibleAaabbIndicesBuffer);
 
-				const U32 allAabbCount = GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getElementCount();
+				const U32 allAabbCount = GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getElementCount();
 				cmdb.dispatchCompute((allAabbCount + 63) / 64, 1, 1);
 			}
 

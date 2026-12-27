@@ -202,6 +202,8 @@ void ProbeReflections::populateRenderGraph()
 		return;
 	}
 
+	ANKI_ASSERT(0 && "Not supported with VBuffers. To be removed");
+
 	// Iterate the visible probes to find a candidate for update
 	WeakArray<ReflectionProbeComponent*> visibleProbes = getPrimaryNonRenderableVisibility().getInterestingVisibleComponents().m_reflectionProbes;
 	ReflectionProbeComponent* probeToRefresh = nullptr;

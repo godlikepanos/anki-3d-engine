@@ -9,12 +9,20 @@
 #include <AnKi/Renderer/Utils/Drawer.h>
 #include <AnKi/Renderer/Utils/HzbGenerator.h>
 #include <AnKi/Renderer/ImageStreaming.h>
+#include <AnKi/Renderer/DepthDownscale.h>
+#include <AnKi/Renderer/VolumetricLightingAccumulation.h>
+#include <AnKi/Renderer/ClusterBinning.h>
+#include <AnKi/Renderer/ShadowMapping.h>
+#include <AnKi/GpuMemory/UnifiedGeometryBuffer.h>
+#include <AnKi/GpuMemory/RebarTransientMemoryPool.h>
+#include <AnKi/GpuMemory/GpuSceneBuffer.h>
+#include <AnKi/Resource/StreamingImageResourceManager.h>
 #include <AnKi/Util/Logger.h>
 #include <AnKi/Util/Tracer.h>
 #include <AnKi/Util/CVarSet.h>
 #include <AnKi/Core/App.h>
-#include <AnKi/Scene/Components/GlobalIlluminationProbeComponent.h>
-#include <AnKi/Scene/Components/ReflectionProbeComponent.h>
+#include <AnKi/Scene/RenderStateBucket.h>
+#include <AnKi/GpuMemory/GpuVisibleTransientMemoryPool.h>
 
 namespace anki {
 
@@ -44,6 +52,10 @@ Error GBuffer::init()
 		m_colorRtDescrs[i].bake();
 	}
 
+	m_vbufferRtDesc = getRenderer().create2DRenderTargetDescription(getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y,
+																	Format::kR32G32_Uint, "VBuffer");
+	m_vbufferRtDesc.bake();
+
 	{
 		const TextureUsageBit usage = TextureUsageBit::kSrvCompute | TextureUsageBit::kUavCompute | TextureUsageBit::kSrvGeometry;
 
@@ -56,10 +68,10 @@ Error GBuffer::init()
 		m_hzbRt = getRenderer().createAndClearRenderTarget(texinit, TextureUsageBit::kSrvCompute, clear);
 	}
 
-	ANKI_CHECK(
-		loadShaderProgram("ShaderBinaries/GBufferVisualizeProbe.ankiprogbin", {{"PROBE_TYPE", 0}}, m_visualizeProbeProg, m_visualizeGiProbeGrProg));
-	ANKI_CHECK(
-		loadShaderProgram("ShaderBinaries/GBufferVisualizeProbe.ankiprogbin", {{"PROBE_TYPE", 1}}, m_visualizeProbeProg, m_visualizeReflProbeGrProg));
+	ANKI_CHECK(m_initProg.load("ShaderBinaries/GBufferPrepare.ankiprogbin", {}, "Init"));
+	ANKI_CHECK(m_countProg.load("ShaderBinaries/GBufferPrepare.ankiprogbin", {}, "Count"));
+	ANKI_CHECK(m_prefixSumProg.load("ShaderBinaries/GBufferPrepare.ankiprogbin", {}, "PrefixSum"));
+	ANKI_CHECK(m_writePixelsProg.load("ShaderBinaries/GBufferPrepare.ankiprogbin", {}, "WritePixels"));
 
 	return Error::kNone;
 }
@@ -90,7 +102,7 @@ void GBuffer::populateRenderGraph()
 		const Array<F32, kMaxLodCount - 1> lodDistances = {g_cvarRenderLod0MaxDistance, g_cvarRenderLod1MaxDistance};
 
 		visIn.m_passesName = "GBuffer";
-		visIn.m_technique = RenderingTechnique::kGBuffer;
+		visIn.m_technique = RenderingTechnique::kVBuffer;
 		visIn.m_viewProjectionMatrix = matrices.m_viewProjection;
 		visIn.m_lodReferencePoint = matrices.m_cameraTransform.getTranslationPart().xyz;
 		visIn.m_pointOfTest = visIn.m_lodReferencePoint;
@@ -107,23 +119,20 @@ void GBuffer::populateRenderGraph()
 	}
 
 	// Create RTs
-	Array<RenderTargetHandle, kMaxColorRenderTargets> rts;
+	Array<RenderTargetHandle, kMaxColorRenderTargets> gbufferRts;
 	for(U i = 0; i < kGBufferColorRenderTargetCount; ++i)
 	{
 		m_runCtx.m_colorRts[i] = rgraph.newRenderTarget(m_colorRtDescrs[i]);
-		rts[i] = m_runCtx.m_colorRts[i];
+		gbufferRts[i] = m_runCtx.m_colorRts[i];
 	}
+	RenderTargetHandle vbufferRt = rgraph.newRenderTarget(m_vbufferRtDesc);
 
-	// Create the GBuffer pass
-	auto genGBuffer = [&](Bool firstPass) {
-		GraphicsRenderPass& pass = rgraph.newGraphicsRenderPass((firstPass) ? "GBuffer" : "GBuffer 2nd phase");
+	// Create the VBuffer pass
+	auto genVBuffer = [&](Bool firstPass) {
+		GraphicsRenderPass& pass = rgraph.newGraphicsRenderPass((firstPass) ? "VBuffer" : "VBuffer 2nd phase");
 
 		const TextureUsageBit rtUsage = (firstPass) ? TextureUsageBit::kRtvDsvWrite : (TextureUsageBit::kRtvDsvRead | TextureUsageBit::kRtvDsvWrite);
-		for(U i = 0; i < kGBufferColorRenderTargetCount; ++i)
-		{
-			pass.newTextureDependency(m_runCtx.m_colorRts[i], rtUsage);
-		}
-
+		pass.newTextureDependency(vbufferRt, rtUsage);
 		pass.newTextureDependency(m_runCtx.m_crntFrameDepthRt, rtUsage);
 
 		pass.newBufferDependency(getRenderer().getGpuSceneBufferHandle(), BufferUsageBit::kSrvGeometry | BufferUsageBit::kSrvPixel);
@@ -136,7 +145,7 @@ void GBuffer::populateRenderGraph()
 		else
 		{
 			// Weird, make a check
-			ANKI_ASSERT(GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getElementCount() == 0);
+			ANKI_ASSERT(GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getElementCount() == 0);
 		}
 
 #define ANKI_FORWARD_SHADING 0
@@ -145,21 +154,18 @@ void GBuffer::populateRenderGraph()
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
 		const RenderTargetLoadOperation loadOp = (firstPass) ? RenderTargetLoadOperation::kClear : RenderTargetLoadOperation::kLoad;
-		Array<GraphicsRenderPassTargetDesc, kGBufferColorRenderTargetCount> colorRti;
-		for(U32 i = 0; i < 4; ++i)
-		{
-			colorRti[i].m_handle = rts[i];
-			colorRti[i].m_loadOperation = loadOp;
-		}
-		colorRti[3].m_clearValue.m_colorf = {1.0f, 1.0f, 1.0f, 1.0f};
+		GraphicsRenderPassTargetDesc colorRti;
+		colorRti.m_handle = vbufferRt;
+		colorRti.m_loadOperation = loadOp;
+		colorRti.m_clearValue.m_coloru = {kMaxU32, kMaxU32, kMaxU32, kMaxU32};
 		GraphicsRenderPassTargetDesc depthRti(m_runCtx.m_crntFrameDepthRt);
 		depthRti.m_loadOperation = loadOp;
 		depthRti.m_clearValue.m_depthStencil.m_depth = 1.0f;
 		depthRti.m_subresource.m_depthStencilAspect = DepthStencilAspectBit::kDepth;
-		pass.setRenderpassInfo(WeakArray{colorRti}, &depthRti);
+		pass.setRenderpassInfo(WeakArray<GraphicsRenderPassTargetDesc>(&colorRti, 1), &depthRti);
 
 		pass.setWork([visOut, this](RenderPassWorkContext& rgraphCtx) {
-			ANKI_TRACE_SCOPED_EVENT(GBuffer);
+			ANKI_TRACE_SCOPED_EVENT(VBuffer);
 
 			if(!visOut.containsDrawcalls()) [[unlikely]]
 			{
@@ -177,7 +183,7 @@ void GBuffer::populateRenderGraph()
 			args.m_cameraTransform = ctx.m_matrices.m_cameraTransform;
 			args.m_viewProjectionMatrix = ctx.m_matrices.m_viewProjectionJitter;
 			args.m_previousViewProjectionMatrix = ctx.m_matrices.m_jitter * ctx.m_prevMatrices.m_viewProjection;
-			args.m_renderingTechinuqe = RenderingTechnique::kGBuffer;
+			args.m_renderingTechinuqe = RenderingTechnique::kVBuffer;
 			args.m_viewport = UVec4(0, 0, getRenderer().getInternalResolution());
 			args.m_textureBias = getRenderer().getMainViewTextureBias();
 			args.m_textureAnisotropy = g_cvarRenderTextureAnisotropy;
@@ -199,69 +205,10 @@ void GBuffer::populateRenderGraph()
 				cmdb.setFillMode(FillMode::kSolid);
 				cmdb.setLineWidth(1.0f);
 			}
-
-			{
-				struct Consts
-				{
-					Mat4 m_viewProjMat;
-					Mat4 m_invViewProjMat;
-
-					Vec2 m_viewportSize;
-					U32 m_probeIdx;
-					F32 m_sphereRadius;
-
-					Vec3 m_cameraPos;
-					F32 m_pixelShift;
-				};
-
-				// Visualize GI probes
-				if(g_cvarRenderVisualizeGiProbes && GpuSceneArrays::GlobalIlluminationProbe::getSingleton().getElementCount())
-				{
-					cmdb.bindShaderProgram(m_visualizeGiProbeGrProg.get());
-					cmdb.bindSrv(0, 0, GpuSceneArrays::GlobalIlluminationProbe::getSingleton().getBufferView());
-
-					for(const auto& probe : SceneGraph::getSingleton().getComponentArray<GlobalIlluminationProbeComponent>())
-					{
-						Consts* consts = allocateAndBindConstants<Consts>(cmdb, 0, 0);
-
-						consts->m_viewProjMat = ctx.m_matrices.m_viewProjectionJitter;
-						consts->m_invViewProjMat = ctx.m_matrices.m_invertedViewProjectionJitter;
-						consts->m_viewportSize = Vec2(getRenderer().getInternalResolution());
-						consts->m_probeIdx = probe.getGpuSceneAllocation().getIndex();
-						consts->m_sphereRadius = 0.5f;
-						consts->m_cameraPos = ctx.m_matrices.m_cameraTransform.getTranslationPart().xyz;
-						consts->m_pixelShift = (getRenderer().getFrameCount() & 1) ? 1.0f : 0.0f;
-
-						cmdb.draw(PrimitiveTopology::kTriangles, 6, probe.getCellCount());
-					}
-				}
-
-				// Visualize refl probes
-				if(g_cvarRenderVisualizeReflectionProbes && GpuSceneArrays::ReflectionProbe::getSingleton().getElementCount())
-				{
-					cmdb.bindShaderProgram(m_visualizeReflProbeGrProg.get());
-					cmdb.bindSrv(0, 0, GpuSceneArrays::ReflectionProbe::getSingleton().getBufferView());
-
-					for(const auto& probe : SceneGraph::getSingleton().getComponentArray<ReflectionProbeComponent>())
-					{
-						Consts* consts = allocateAndBindConstants<Consts>(cmdb, 0, 0);
-
-						consts->m_viewProjMat = ctx.m_matrices.m_viewProjectionJitter;
-						consts->m_invViewProjMat = ctx.m_matrices.m_invertedViewProjectionJitter;
-						consts->m_viewportSize = Vec2(getRenderer().getInternalResolution());
-						consts->m_probeIdx = probe.getGpuSceneAllocation().getIndex();
-						consts->m_sphereRadius = 0.5f;
-						consts->m_cameraPos = ctx.m_matrices.m_cameraTransform.getTranslationPart().xyz;
-						consts->m_pixelShift = (getRenderer().getFrameCount() & 1) ? 1.0f : 0.0f;
-
-						cmdb.draw(PrimitiveTopology::kTriangles, 6);
-					}
-				}
-			}
 		});
 	};
 
-	genGBuffer(true);
+	genVBuffer(true);
 
 	// HZB generation for the 3rd stage or next frame
 	getRenderer().getHzbGenerator().populateRenderGraph(m_runCtx.m_crntFrameDepthRt, getRenderer().getInternalResolution(), m_runCtx.m_hzbRt,
@@ -273,12 +220,186 @@ void GBuffer::populateRenderGraph()
 		// Visibility (again)
 		getRenderer().getGpuVisibility().populateRenderGraphStage3(visIn, visOut);
 
-		// GBuffer again
-		genGBuffer(false);
+		// VBuffer again
+		genVBuffer(false);
 
 		// HZB generation for the next frame
 		getRenderer().getHzbGenerator().populateRenderGraph(m_runCtx.m_crntFrameDepthRt, getRenderer().getInternalResolution(), m_runCtx.m_hzbRt,
 															UVec2(m_hzbRt->getWidth(), m_hzbRt->getHeight()), rgraph);
+	}
+
+	// Prepare GBuffer: Init
+	// At least one bucket even if there are none so the passes still run and WritePixels clears the GBuffer
+	const U32 bucketCount = max(1u, RenderStateBucketContainer::getSingleton().getBucketCount(RenderingTechnique::kGBuffer));
+	BufferView bucketPixelCountsBuff = GpuVisibleTransientMemoryPool::getSingleton().allocateStructuredBuffer<U32>(bucketCount);
+	BufferHandle bucketPixelCountsHandle = rgraph.importBuffer(bucketPixelCountsBuff, BufferUsageBit::kNone);
+	{
+		NonGraphicsRenderPass& pass = rgraph.newNonGraphicsRenderPass("GBuffer prepare: Init");
+		pass.newBufferDependency(bucketPixelCountsHandle, BufferUsageBit::kUavCompute);
+
+		pass.setWork([this, bucketPixelCountsBuff, bucketCount](RenderPassWorkContext& rgraphCtx) {
+			ANKI_TRACE_SCOPED_EVENT(GBufferPrepareInit);
+			CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+
+			cmdb.bindShaderProgram(m_initProg.get());
+			cmdb.bindUav(0, 0, bucketPixelCountsBuff);
+			cmdb.dispatchCompute((bucketCount + 63) / 64, 1, 1);
+		});
+	}
+
+	// Prepare GBuffer: Count
+	{
+		NonGraphicsRenderPass& pass = rgraph.newNonGraphicsRenderPass("GBuffer prepare: Count");
+		pass.newTextureDependency(vbufferRt, TextureUsageBit::kSrvCompute);
+		pass.newBufferDependency(getRenderer().getGpuSceneBufferHandle(), BufferUsageBit::kSrvCompute);
+		pass.newBufferDependency(bucketPixelCountsHandle, BufferUsageBit::kUavCompute);
+
+		pass.setWork([this, vbufferRt, bucketPixelCountsBuff](RenderPassWorkContext& rgraphCtx) {
+			ANKI_TRACE_SCOPED_EVENT(GBufferPrepareCount);
+			CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+
+			cmdb.bindShaderProgram(m_countProg.get());
+			rgraphCtx.bindSrv(0, 0, vbufferRt);
+			cmdb.bindSrv(1, 0, GpuSceneArrays::Renderable::getSingleton().getBufferView());
+			cmdb.bindUav(0, 0, bucketPixelCountsBuff);
+
+			dispatchPPCompute(cmdb, 8, 8, getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y);
+		});
+	}
+
+	// Prepare GBuffer: PrefixSum
+	BufferView bucketPixelOffsetsBuff = GpuVisibleTransientMemoryPool::getSingleton().allocateStructuredBuffer<U32>(bucketCount);
+	BufferHandle bucketPixelOffsetsHandle = rgraph.importBuffer(bucketPixelOffsetsBuff, BufferUsageBit::kNone);
+	BufferView dispatchArgsBuff = GpuVisibleTransientMemoryPool::getSingleton().allocateStructuredBuffer<DispatchIndirectArgs>(bucketCount);
+	BufferHandle dispatchArgsHandle = rgraph.importBuffer(dispatchArgsBuff, BufferUsageBit::kNone);
+	{
+		NonGraphicsRenderPass& pass = rgraph.newNonGraphicsRenderPass("GBuffer prepare: PrefixSum");
+		pass.newBufferDependency(bucketPixelCountsHandle, BufferUsageBit::kUavCompute);
+		pass.newBufferDependency(bucketPixelOffsetsHandle, BufferUsageBit::kUavCompute);
+		pass.newBufferDependency(dispatchArgsHandle, BufferUsageBit::kUavCompute);
+
+		pass.setWork([this, bucketPixelCountsBuff, bucketPixelOffsetsBuff, dispatchArgsBuff](RenderPassWorkContext& rgraphCtx) {
+			ANKI_TRACE_SCOPED_EVENT(GBufferPreparePrefixSum);
+			CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+
+			cmdb.bindShaderProgram(m_prefixSumProg.get());
+			cmdb.bindUav(0, 0, bucketPixelCountsBuff);
+			cmdb.bindUav(1, 0, bucketPixelOffsetsBuff);
+			cmdb.bindUav(2, 0, dispatchArgsBuff);
+
+			cmdb.dispatchCompute(1, 1, 1);
+		});
+	}
+
+	// Prepare GBuffer: WritePixels
+	BufferView pixelsBuff = GpuVisibleTransientMemoryPool::getSingleton().allocateStructuredBuffer<U32>(getRenderer().getInternalResolution().x
+																										* getRenderer().getInternalResolution().y);
+	BufferHandle pixelsHandle = rgraph.importBuffer(pixelsBuff, BufferUsageBit::kNone);
+	{
+		NonGraphicsRenderPass& pass = rgraph.newNonGraphicsRenderPass("GBuffer prepare: WritePixels");
+		pass.newBufferDependency(bucketPixelOffsetsHandle, BufferUsageBit::kSrvCompute);
+		pass.newTextureDependency(vbufferRt, TextureUsageBit::kSrvCompute);
+		pass.newBufferDependency(getRenderer().getGpuSceneBufferHandle(), BufferUsageBit::kSrvCompute);
+		pass.newBufferDependency(bucketPixelCountsHandle, BufferUsageBit::kUavCompute);
+		pass.newBufferDependency(pixelsHandle, BufferUsageBit::kUavCompute);
+		for(U32 i = 0; i < kGBufferColorRenderTargetCount; ++i)
+		{
+			pass.newTextureDependency(m_runCtx.m_colorRts[i], TextureUsageBit::kUavCompute);
+		}
+
+		pass.setWork([this, vbufferRt, bucketPixelOffsetsBuff, bucketPixelCountsBuff, pixelsBuff](RenderPassWorkContext& rgraphCtx) {
+			ANKI_TRACE_SCOPED_EVENT(GBufferPrepareWritePixels);
+			CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+
+			cmdb.bindShaderProgram(m_writePixelsProg.get());
+			cmdb.bindSrv(0, 0, bucketPixelOffsetsBuff);
+			rgraphCtx.bindSrv(1, 0, vbufferRt);
+			cmdb.bindSrv(2, 0, GpuSceneArrays::Renderable::getSingleton().getBufferView());
+			cmdb.bindUav(0, 0, bucketPixelCountsBuff);
+			cmdb.bindUav(1, 0, pixelsBuff);
+			for(U32 i = 0; i < kGBufferColorRenderTargetCount; ++i)
+			{
+				rgraphCtx.bindUav(2 + i, 0, m_runCtx.m_colorRts[i]);
+			}
+
+			dispatchPPCompute(cmdb, 8, 8, getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y);
+		});
+	}
+
+	// Now run the GBuffer compute dispatches
+	{
+		NonGraphicsRenderPass& pass = rgraph.newNonGraphicsRenderPass("GBuffer");
+
+		for(U32 i = 0; i < kGBufferColorRenderTargetCount; ++i)
+		{
+			pass.newTextureDependency(m_runCtx.m_colorRts[i], TextureUsageBit::kUavCompute);
+		}
+
+		pass.newTextureDependency(vbufferRt, TextureUsageBit::kSrvCompute);
+		pass.newBufferDependency(bucketPixelOffsetsHandle, BufferUsageBit::kSrvCompute);
+		pass.newBufferDependency(bucketPixelCountsHandle, BufferUsageBit::kSrvCompute);
+		pass.newBufferDependency(pixelsHandle, BufferUsageBit::kSrvCompute);
+		pass.newBufferDependency(dispatchArgsHandle, BufferUsageBit::kIndirectCompute);
+		pass.newBufferDependency(getRenderer().getGpuSceneBufferHandle(), BufferUsageBit::kSrvCompute);
+		pass.newBufferDependency(getImageStreaming().getFeedbackBufferHandle(), BufferUsageBit::kUavCompute);
+
+		pass.setWork(
+			[this, vbufferRt, bucketPixelOffsetsBuff, bucketPixelCountsBuff, pixelsBuff, dispatchArgsBuff](RenderPassWorkContext& rgraphCtx) {
+				ANKI_TRACE_SCOPED_EVENT(GBuffer);
+				CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
+				RenderingContext& ctx = getRenderingContext();
+
+				MaterialBindings bindings;
+				bindings.m_misc.m_gbufferCompute = true;
+				bindings.m_gbuffer.m_bucketPixelOffsets = bucketPixelOffsetsBuff;
+				bindings.m_gbuffer.m_bucketPixelCounts = bucketPixelCountsBuff;
+				bindings.m_gbuffer.m_pixels = pixelsBuff;
+				bindings.m_gbuffer.m_vbufferRt = vbufferRt;
+				for(U32 i = 0; i < kGBufferColorRenderTargetCount; ++i)
+				{
+					bindings.m_gbuffer.m_gbufferRts[i] = m_runCtx.m_colorRts[i];
+				}
+
+				// Same matrices as the VBuffer pass
+				{
+					MaterialGlobalConstants* globalConstants;
+					bindings.m_misc.m_materialGlobalConstants = RebarTransientMemoryPool::getSingleton().allocateConstantBuffer(globalConstants);
+
+					globalConstants->m_viewProjectionMatrix = ctx.m_matrices.m_viewProjectionJitter;
+					globalConstants->m_previousViewProjectionMatrix = ctx.m_matrices.m_jitter * ctx.m_prevMatrices.m_viewProjection;
+					static_assert(sizeof(globalConstants->m_viewTransform) == sizeof(ctx.m_matrices.m_view));
+					memcpy(&globalConstants->m_viewTransform, &ctx.m_matrices.m_view, sizeof(ctx.m_matrices.m_view));
+					static_assert(sizeof(globalConstants->m_cameraTransform) == sizeof(ctx.m_matrices.m_cameraTransform));
+					memcpy(&globalConstants->m_cameraTransform, &ctx.m_matrices.m_cameraTransform, sizeof(ctx.m_matrices.m_cameraTransform));
+					globalConstants->m_viewport = Vec4(UVec4(0, 0, getRenderer().getInternalResolution()));
+					globalConstants->m_textureBias = getRenderer().getMainViewTextureBias();
+					globalConstants->m_textureAnisotropy = F32(g_cvarRenderTextureAnisotropy);
+				}
+
+#define ANKI_RASTER_PATH 1
+#include <AnKi/Shaders/MaterialBindings.def.h>
+
+				RenderStateBucketContainer::getSingleton().iterateBucketsPerformanceOrder(
+					RenderingTechnique::kGBuffer, [&](const RenderStateInfo& state, U32 bucketIdx, U32 userCount, [[maybe_unused]] U32 meshletCount) {
+						if(userCount == 0)
+						{
+							return;
+						}
+
+						cmdb.pushDebugMarker(state.m_program->getName(), Vec3(0.0f, 1.0f, 0.0f));
+
+						cmdb.bindShaderProgram(state.m_program.get());
+
+						const UVec4 consts(bucketIdx);
+						cmdb.setFastConstants(&consts, sizeof(consts));
+
+						cmdb.dispatchComputeIndirect(BufferView(dispatchArgsBuff)
+														 .incrementOffset(sizeof(DispatchIndirectArgs) * bucketIdx)
+														 .setRange(sizeof(DispatchIndirectArgs)));
+
+						cmdb.popDebugMarker();
+					});
+			});
 	}
 }
 

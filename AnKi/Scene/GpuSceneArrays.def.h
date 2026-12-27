@@ -36,7 +36,7 @@ ANKI_CAT_TYPE(FogDensityVolume, GpuSceneFogDensityVolume, 0, g_cvarSceneMinGpuSc
 ANKI_CAT_SEPARATOR
 ANKI_CAT_TYPE(Renderable, GpuSceneRenderable, 0, g_cvarSceneMinGpuSceneRenderables)
 ANKI_CAT_SEPARATOR
-ANKI_CAT_TYPE(RenderableBoundingVolumeGBuffer, GpuSceneRenderableBoundingVolume, 0, g_cvarSceneMinGpuSceneRenderables)
+ANKI_CAT_TYPE(RenderableBoundingVolumeVBuffer, GpuSceneRenderableBoundingVolume, 0, g_cvarSceneMinGpuSceneRenderables)
 ANKI_CAT_SEPARATOR
 ANKI_CAT_TYPE(RenderableBoundingVolumeForward, GpuSceneRenderableBoundingVolume, 1, g_cvarSceneMinGpuSceneRenderables)
 ANKI_CAT_SEPARATOR

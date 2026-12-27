@@ -254,4 +254,41 @@ inline U32 chooseDirectionalLightShadowCascadeDetail(U32 cascade)
 	return (cascade <= 1) ? 0 : 1;
 }
 
+// Per-pass bindings consumed by MaterialBindings.def.h. Fill the members that apply to the pass and leave the rest invalid
+class MaterialBindings
+{
+public:
+	class
+	{
+	public:
+		BufferView m_firstMeshletBuffer;
+		BufferView m_meshletInstancesBuffer;
+	} m_mesh;
+
+	class
+	{
+	public:
+		BufferView m_perDrawBuffer;
+		BufferView m_firstPerDrawBuffer;
+	} m_legacy;
+
+	class
+	{
+	public:
+		BufferView m_materialGlobalConstants;
+		Bool m_forwardShading = false;
+		Bool m_gbufferCompute = false;
+	} m_misc;
+
+	class
+	{
+	public:
+		BufferView m_bucketPixelOffsets;
+		BufferView m_bucketPixelCounts;
+		BufferView m_pixels;
+		RenderTargetHandle m_vbufferRt;
+		Array<RenderTargetHandle, kGBufferColorRenderTargetCount> m_gbufferRts;
+	} m_gbuffer;
+};
+
 } // end namespace anki

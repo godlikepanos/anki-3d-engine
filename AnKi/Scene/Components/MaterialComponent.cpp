@@ -142,7 +142,7 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 {
 	if(!isValid()) [[unlikely]]
 	{
-		m_gpuSceneRenderableAabbGBuffer.free();
+		m_gpuSceneRenderableAabbVBuffer.free();
 		m_gpuSceneRenderableAabbDepth.free();
 		m_gpuSceneRenderableAabbForward.free();
 		m_gpuSceneRenderableAabbRt.free();
@@ -224,8 +224,11 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 
 				switch(t)
 				{
+				case RenderingTechnique::kVBuffer:
+					m_gpuSceneRenderableAabbVBuffer.uploadToGpuScene(gpuVolume);
+					break;
 				case RenderingTechnique::kGBuffer:
-					m_gpuSceneRenderableAabbGBuffer.uploadToGpuScene(gpuVolume);
+					// No AABBs for GBuffer
 					break;
 				case RenderingTechnique::kDepth:
 					m_gpuSceneRenderableAabbDepth.uploadToGpuScene(gpuVolume);
@@ -346,32 +349,6 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		GpuSceneMicroPatcher::getSingleton().newCopy(m_gpuSceneConstants.getOffset(), m_gpuSceneConstants.getSize(), preallocatedConsts.getBegin());
 	}
 
-	// Update renderable
-	{
-		const MoveComponent& movec = info.m_node->getFirstComponentOfType<MoveComponent>();
-
-		GpuSceneRenderable gpuRenderable = {};
-		gpuRenderable.m_worldTransformsIndex = movec.getGpuSceneTransformsIndex();
-		gpuRenderable.m_constantsOffset = U32(m_gpuSceneConstants.getOffset());
-		gpuRenderable.m_meshLodsIndex =
-			(prioritizeEmitter) ? m_emitterComponent->getGpuSceneMeshLodIndex(m_submeshIdx) : m_meshComponent->getGpuSceneMeshLodsIndex(m_submeshIdx);
-		gpuRenderable.m_hasSkinning = !!m_skinComponent;
-		gpuRenderable.m_particleEmitterIndex2 = (prioritizeEmitter) ? m_emitterComponent->getGpuSceneParticleEmitter2Index() : kMaxU32;
-		if(!!(mtl.getRenderingTechniques() & RenderingTechniqueBit::kRtMaterialFetch))
-		{
-			const RenderingKey key(RenderingTechnique::kRtMaterialFetch, 0, false, false);
-			const MaterialVariant& variant = mtl.getOrCreateVariant(key);
-			gpuRenderable.m_rtMaterialFetchShaderHandleIndex = variant.getRtShaderGroupHandleIndex();
-		}
-		gpuRenderable.m_uuid = m_renderableUuid.fetchAdd(1);
-
-		const UVec4 u4(averageDiffuse.clamp(0.0f, 1.0f) * 63.0f);
-		gpuRenderable.m_diffuseColor = ((u4.x << 18u) | (u4.y << 12u) | (u4.z << 6) | u4.w) & 0xFFFFFF;
-		gpuRenderable.m_sceneNodeUuid = info.m_node->getUuid();
-
-		m_gpuSceneRenderable.uploadToGpuScene(gpuRenderable);
-	}
-
 	// Update scene bounds
 	{
 		const Aabb aabbWorld = computeAabb(*info.m_node);
@@ -425,8 +402,11 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 			{
 				switch(t)
 				{
+				case RenderingTechnique::kVBuffer:
+					m_gpuSceneRenderableAabbVBuffer.free();
+					break;
 				case RenderingTechnique::kGBuffer:
-					m_gpuSceneRenderableAabbGBuffer.free();
+					// No AABBs for GBuffer
 					break;
 				case RenderingTechnique::kDepth:
 					m_gpuSceneRenderableAabbDepth.free();
@@ -446,12 +426,15 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 
 				switch(t)
 				{
-				case RenderingTechnique::kGBuffer:
-					if(!m_gpuSceneRenderableAabbGBuffer.isValid())
+				case RenderingTechnique::kVBuffer:
+					if(!m_gpuSceneRenderableAabbVBuffer.isValid())
 					{
-						m_gpuSceneRenderableAabbGBuffer.allocate();
+						m_gpuSceneRenderableAabbVBuffer.allocate();
 					}
-					m_gpuSceneRenderableAabbGBuffer.uploadToGpuScene(gpuVolume);
+					m_gpuSceneRenderableAabbVBuffer.uploadToGpuScene(gpuVolume);
+					break;
+				case RenderingTechnique::kGBuffer:
+					// No AABBs for GBuffer
 					break;
 				case RenderingTechnique::kDepth:
 					if(!m_gpuSceneRenderableAabbDepth.isValid())
@@ -492,6 +475,35 @@ void MaterialComponent::update(SceneComponentUpdateInfo& info, Bool& updated)
 		{
 			m_gpuSceneRenderableAabbRt.free();
 		}
+	}
+
+	// Update renderable
+	{
+		const MoveComponent& movec = info.m_node->getFirstComponentOfType<MoveComponent>();
+
+		GpuSceneRenderable gpuRenderable = {};
+		gpuRenderable.m_worldTransformsIndex = movec.getGpuSceneTransformsIndex();
+		gpuRenderable.m_constantsOffset = U32(m_gpuSceneConstants.getOffset());
+		gpuRenderable.m_meshLodsIndex =
+			(prioritizeEmitter) ? m_emitterComponent->getGpuSceneMeshLodIndex(m_submeshIdx) : m_meshComponent->getGpuSceneMeshLodsIndex(m_submeshIdx);
+		gpuRenderable.m_hasSkinning = !!m_skinComponent;
+		gpuRenderable.m_particleEmitterIndex2 = (prioritizeEmitter) ? m_emitterComponent->getGpuSceneParticleEmitter2Index() : kMaxU32;
+		if(!!(mtl.getRenderingTechniques() & RenderingTechniqueBit::kRtMaterialFetch))
+		{
+			const RenderingKey key(RenderingTechnique::kRtMaterialFetch, 0, false, false);
+			const MaterialVariant& variant = mtl.getOrCreateVariant(key);
+			gpuRenderable.m_rtMaterialFetchShaderHandleIndex = variant.getRtShaderGroupHandleIndex();
+		}
+		gpuRenderable.m_uuid = m_renderableUuid.fetchAdd(1);
+
+		const UVec4 u4(averageDiffuse.clamp(0.0f, 1.0f) * 63.0f);
+		gpuRenderable.m_diffuseColor = ((u4.x << 18u) | (u4.y << 12u) | (u4.z << 6) | u4.w) & 0xFFFFFF;
+		gpuRenderable.m_sceneNodeUuid = info.m_node->getUuid();
+		gpuRenderable.m_gbufferRenderStateBucket = (m_renderStateBucketIndices[RenderingTechnique::kGBuffer].isValid())
+													   ? m_renderStateBucketIndices[RenderingTechnique::kGBuffer].get()
+													   : kMaxU32;
+
+		m_gpuSceneRenderable.uploadToGpuScene(gpuRenderable);
 	}
 }
 

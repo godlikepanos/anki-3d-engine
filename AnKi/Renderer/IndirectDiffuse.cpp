@@ -148,6 +148,7 @@ void IndirectDiffuse::populateRenderGraph()
 			CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
 
 			// Space 0 globals
+			MaterialBindings bindings;
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
 			bindRgenSpace2Resources(rgraphCtx);

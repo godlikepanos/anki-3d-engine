@@ -381,6 +381,7 @@ void IndirectDiffuseClipmaps::populateRenderGraph()
 				cmdb.bindShaderProgram((g_cvarRenderIdcInlineRt) ? m_probeInlineRtProg.get() : m_rtMaterialFetchProg.get());
 
 				// More globals
+				MaterialBindings bindings;
 #include <AnKi/Shaders/MaterialBindings.def.h>
 
 				bindRgenSpace2Resources(rgraphCtx);

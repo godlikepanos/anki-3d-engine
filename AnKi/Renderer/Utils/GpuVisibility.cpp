@@ -290,7 +290,9 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 	if(firstCallInFrame)
 	{
 		GpuVisLimits maxLimits;
-		for(RenderingTechnique t : EnumBitsIterable<RenderingTechnique, RenderingTechniqueBit>(RenderingTechniqueBit::kAllRaster))
+		// GBuffer is compute and has no meshlets so it would size the legacy buffers for all opaque renderables
+		for(RenderingTechnique t :
+			EnumBitsIterable<RenderingTechnique, RenderingTechniqueBit>(RenderingTechniqueBit::kAllRaster & ~RenderingTechniqueBit::kGBuffer))
 		{
 			const GpuVisLimits limits = computeLimits(t);
 			maxLimits.m_maxVisibleLegacyRenderables = max(maxLimits.m_maxVisibleLegacyRenderables, limits.m_maxVisibleLegacyRenderables);
@@ -616,9 +618,9 @@ void GpuVisibility::populateRenderGraphInternal(Bool distanceBased, BaseGpuVisib
 			U32 aabbCount = 0;
 			switch(technique)
 			{
-			case RenderingTechnique::kGBuffer:
-				aabbsBuffer = GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getBufferView();
-				aabbCount = GpuSceneArrays::RenderableBoundingVolumeGBuffer::getSingleton().getElementCount();
+			case RenderingTechnique::kVBuffer:
+				aabbsBuffer = GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getBufferView();
+				aabbCount = GpuSceneArrays::RenderableBoundingVolumeVBuffer::getSingleton().getElementCount();
 				break;
 			case RenderingTechnique::kDepth:
 				aabbsBuffer = GpuSceneArrays::RenderableBoundingVolumeDepth::getSingleton().getBufferView();

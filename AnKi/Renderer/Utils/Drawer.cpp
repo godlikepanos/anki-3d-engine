@@ -36,11 +36,17 @@ void RenderableDrawer::setState(const RenderableDrawerArguments& args, RenderPas
 {
 	CommandBuffer& cmdb = *rgraphCtx.m_commandBuffer;
 
+	MaterialBindings bindings;
+	bindings.m_mesh.m_firstMeshletBuffer = args.m_mesh.m_firstMeshletBuffer;
+	bindings.m_mesh.m_meshletInstancesBuffer = args.m_mesh.m_meshletInstancesBuffer;
+	bindings.m_legacy.m_perDrawBuffer = args.m_legacy.m_perDrawBuffer;
+	bindings.m_legacy.m_firstPerDrawBuffer = args.m_legacy.m_firstPerDrawBuffer;
+	bindings.m_misc.m_forwardShading = args.m_renderingTechinuqe == RenderingTechnique::kForward;
+
 	// Allocate, set and bind global uniforms
-	BufferView globalConstantsToken;
 	{
 		MaterialGlobalConstants* globalConstants;
-		globalConstantsToken = RebarTransientMemoryPool::getSingleton().allocateConstantBuffer(globalConstants);
+		bindings.m_misc.m_materialGlobalConstants = RebarTransientMemoryPool::getSingleton().allocateConstantBuffer(globalConstants);
 
 		globalConstants->m_viewProjectionMatrix = args.m_viewProjectionMatrix;
 		globalConstants->m_previousViewProjectionMatrix = args.m_previousViewProjectionMatrix;
@@ -58,7 +64,6 @@ void RenderableDrawer::setState(const RenderableDrawerArguments& args, RenderPas
 	}
 
 	// Space 0 globals
-	const Bool bForwardShading = args.m_renderingTechinuqe == RenderingTechnique::kForward;
 #define ANKI_RASTER_PATH 1
 #include <AnKi/Shaders/MaterialBindings.def.h>
 

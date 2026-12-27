@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <material shadows="0">
-	<shaderProgram name="GBufferGeneric">
+	<shaderProgram name="OpaqueGeneric">
 		<mutation>
 			<mutator name="DIFFUSE_TEX" value="0"/>
 			<mutator name="SPECULAR_TEX" value="0"/>

@@ -1,0 +1,240 @@
+// Copyright (C) 2009-present, Panagiotis Christopoulos Charitos and contributors.
+// All rights reserved.
+// Code licensed under the BSD License.
+// http://www.anki3d.org/LICENSE
+
+// Prepare the work for the GBuffer compute dispatches
+
+#pragma anki technique Init comp
+#pragma anki technique Count comp
+#pragma anki technique PrefixSum comp
+#pragma anki technique WritePixels comp
+
+#include <AnKi/Shaders/PackFunctions.hlsl>
+#include <AnKi/Shaders/Functions.hlsl>
+#include <AnKi/Shaders/GpuScene.h>
+
+// ===========================================================================
+// Init                                                                      =
+// ===========================================================================
+#if ANKI_TECHNIQUE_Init
+
+RWStructuredBuffer<U32> g_bucketPixelCounts : register(u0); // One for every bucket
+
+[numthreads(64, 1, 1)] void main(COMPUTE_ARGS)
+{
+	if(svDispatchThreadId.x < getStructuredBufferElementCount(g_bucketPixelCounts))
+	{
+		g_bucketPixelCounts[svDispatchThreadId.x] = 0u;
+	}
+}
+#endif
+
+// ===========================================================================
+// Count                                                                     =
+// ===========================================================================
+
+// Counts the pixels per render state bucket
+
+#if ANKI_TECHNIQUE_Count
+
+Texture2D<UVec2> g_vbufferTex : register(t0);
+StructuredBuffer<GpuSceneRenderable> g_renderables : register(t1);
+
+RWStructuredBuffer<U32> g_bucketPixelCounts : register(u0); // One for every bucket
+
+groupshared U32 g_bucketCounts[256];
+
+[numthreads(8, 8, 1)] void main(COMPUTE_ARGS)
+{
+	const UVec2 coord = getOptimalDispatchThreadId8x8Amd(svGroupIndex, svGroupId.xy);
+	const UVec2 texSize = getDimensions(g_vbufferTex);
+
+	if(any(coord >= texSize))
+	{
+		return;
+	}
+
+	const UVec2 packedVBuffer = g_vbufferTex[coord];
+	if(all(packedVBuffer == kMaxU32))
+	{
+		// Sky
+		return;
+	}
+
+	const VBuffer vbuffer = unpackVBuffer(packedVBuffer);
+
+	const GpuSceneRenderable renderable = g_renderables[vbuffer.m_renderableIndex];
+	const U32 bucketIdx = renderable.m_gbufferRenderStateBucket;
+
+	while(true)
+	{
+		if(WaveReadLaneFirst(bucketIdx) == bucketIdx)
+		{
+			const U32 count = WaveActiveCountBits(true);
+
+			if(WaveIsFirstLane())
+			{
+				InterlockedAdd(g_bucketPixelCounts[bucketIdx], count);
+			}
+
+			break;
+		}
+	}
+}
+#endif
+
+// ===========================================================================
+// PrefixSum                                                                 =
+// ===========================================================================
+
+// Exclusive prefix sum. The g_bucketPixelOffsets will contain the offset of the pixels. It also does some additional setup.
+
+#if ANKI_TECHNIQUE_PrefixSum
+
+constexpr U32 kThreadCount = 256;
+
+RWStructuredBuffer<U32> g_bucketPixelCounts : register(u0); // One for every bucket
+RWStructuredBuffer<U32> g_bucketPixelOffsets : register(u1); // One for every bucket
+RWStructuredBuffer<DispatchIndirectArgs> g_dispatchArgs : register(u2); // One for every bucket
+
+groupshared U32 g_tmp[kThreadCount];
+
+// Exclusive prefix sum. See the PrefixSum technique of GpuVisibilityLocalLights.ankiprog. The buckets are processed in chunks of kThreadCount
+[numthreads(kThreadCount, 1, 1)] void main(COMPUTE_ARGS)
+{
+	const U32 bucketCount = getStructuredBufferElementCount(g_bucketPixelCounts);
+
+	U32 carry = 0u; // The sum of all the previous chunks
+	[loop] for(U32 chunkBase = 0u; chunkBase < bucketCount; chunkBase += kThreadCount)
+	{
+		const U32 bucketIdx = chunkBase + svGroupIndex;
+		const U32 pixelCount = (bucketIdx < bucketCount) ? g_bucketPixelCounts[bucketIdx] : 0u;
+
+		GroupMemoryBarrierWithGroupSync(); // Wait for the previous chunk to finish reading g_tmp
+		g_tmp[svGroupIndex] = pixelCount;
+
+		// Perform reduction
+		[loop] for(U32 s = 1u; s < kThreadCount; s <<= 1u)
+		{
+			GroupMemoryBarrierWithGroupSync();
+
+			const U32 left = svGroupIndex * s * 2u + s - 1u;
+			const U32 right = left + s;
+			if(right < kThreadCount)
+			{
+				g_tmp[right] += g_tmp[left];
+			}
+		}
+
+		// The last element holds the total of the chunk. Read it before clearing it
+		GroupMemoryBarrierWithGroupSync();
+		const U32 chunkTotal = g_tmp[kThreadCount - 1u];
+		GroupMemoryBarrierWithGroupSync();
+
+		if(svGroupIndex == 0u)
+		{
+			g_tmp[kThreadCount - 1u] = 0u;
+		}
+
+		// Perform downsweep
+		[loop] for(U32 s = kThreadCount / 2u; s > 0u; s >>= 1u)
+		{
+			GroupMemoryBarrierWithGroupSync();
+
+			const U32 left = svGroupIndex * s * 2u + s - 1u;
+			const U32 right = left + s;
+			if(right < kThreadCount)
+			{
+				const U32 tmp = g_tmp[left];
+				g_tmp[left] = g_tmp[right];
+				g_tmp[right] += tmp;
+			}
+		}
+
+		GroupMemoryBarrierWithGroupSync();
+
+		// Writeout
+		if(bucketIdx < bucketCount)
+		{
+			g_bucketPixelOffsets[bucketIdx] = carry + g_tmp[svGroupIndex];
+
+			g_dispatchArgs[bucketIdx].m_threadGroupCountX = (pixelCount + kGBufferComputeThreadCount - 1u) / kGBufferComputeThreadCount;
+			g_dispatchArgs[bucketIdx].m_threadGroupCountY = 1u;
+			g_dispatchArgs[bucketIdx].m_threadGroupCountZ = 1u;
+
+			g_bucketPixelCounts[bucketIdx] = 0u; // For the next pass
+		}
+
+		carry += chunkTotal;
+	}
+}
+#endif
+
+// ===========================================================================
+// WritePixels                                                               =
+// ===========================================================================
+
+// Use the prefix sum and populate the pixels for each bucket.
+
+#if ANKI_TECHNIQUE_WritePixels
+
+StructuredBuffer<U32> g_bucketPixelOffsets : register(t0); // One for every bucket
+Texture2D<UVec2> g_vbufferTex : register(t1);
+StructuredBuffer<GpuSceneRenderable> g_renderables : register(t2);
+
+RWStructuredBuffer<U32> g_bucketPixelCounts : register(u0); // One for every bucket. Used as the write cursor of each bucket
+RWStructuredBuffer<U32> g_pixels : register(u1);
+RWTexture2D<Vec4> g_gbufferRt0 : register(u2);
+RWTexture2D<Vec4> g_gbufferRt1 : register(u3);
+RWTexture2D<Vec4> g_gbufferRt2 : register(u4);
+RWTexture2D<Vec2> g_gbufferRt3 : register(u5);
+
+[numthreads(8, 8, 1)] void main(COMPUTE_ARGS)
+{
+	const UVec2 coord = getOptimalDispatchThreadId8x8Amd(svGroupIndex, svGroupId.xy);
+	const UVec2 texSize = getDimensions(g_vbufferTex);
+
+	if(any(coord >= texSize))
+	{
+		return;
+	}
+
+	const UVec2 packedVBuffer = g_vbufferTex[coord];
+	if(all(packedVBuffer == kMaxU32))
+	{
+		// Sky
+		g_gbufferRt0[coord] = 0.0;
+		g_gbufferRt1[coord] = 0.0;
+		g_gbufferRt2[coord] = 0.0;
+		g_gbufferRt3[coord] = 1.0; // Velocity of 1.0 means no velocity
+		return;
+	}
+
+	const VBuffer vbuffer = unpackVBuffer(packedVBuffer);
+	const GpuSceneRenderable renderable = g_renderables[vbuffer.m_renderableIndex];
+	const U32 bucketIdx = renderable.m_gbufferRenderStateBucket;
+
+	U32 offset;
+	while(true)
+	{
+		if(WaveReadLaneFirst(bucketIdx) == bucketIdx)
+		{
+			const U32 count = WaveActiveCountBits(true);
+			U32 baseOffset = 0;
+			if(WaveIsFirstLane())
+			{
+				InterlockedAdd(g_bucketPixelCounts[bucketIdx], count, baseOffset);
+			}
+
+			offset = WaveReadLaneFirst(baseOffset) + WavePrefixCountBits(true);
+
+			break;
+		}
+	}
+
+	// Writeout
+	const U32 packedPixelCoord = (coord.x << 16u) | coord.y;
+	g_pixels[g_bucketPixelOffsets[bucketIdx] + offset] = packedPixelCoord;
+}
+#endif

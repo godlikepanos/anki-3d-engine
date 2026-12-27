@@ -159,6 +159,8 @@ void IndirectDiffuseProbes::populateRenderGraph()
 		return;
 	}
 
+	ANKI_ASSERT(0 && "Not supported with VBuffers. To be removed");
+
 	const Bool probeTouchedFirstTime = probeToRefresh->getNextCellForRefresh() == 0;
 	if(probeTouchedFirstTime)
 	{

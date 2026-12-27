@@ -155,11 +155,10 @@ constexpr U8 kMaxMipsSinglePassDownsamplerCanProduce = 12u;
 
 constexpr U32 kMaxPrimitivesPerMeshlet = 124; ///< nVidia prefers 126 but meshoptimizer choks with that value.
 constexpr U32 kMaxVerticesPerMeshlet = 128;
-#define ANKI_TASK_SHADER_THREADGROUP_SIZE 64u
-constexpr U32 kMeshletGroupSize = ANKI_TASK_SHADER_THREADGROUP_SIZE;
 
-#define ANKI_MESH_SHADER_THREADGROUP_SIZE 32u
-static_assert(kMaxVerticesPerMeshlet % ANKI_MESH_SHADER_THREADGROUP_SIZE == 0);
+constexpr U32 kMeshShaderThreadCount = 32u;
+static_assert(kMaxVerticesPerMeshlet % kMeshShaderThreadCount == 0);
+constexpr U32 kGBufferComputeThreadCount = 64u; // The thread count of GBuffer compute shaders
 
 constexpr F32 kPcfTexelRadius = 4.0f;
 constexpr F32 kPcssSearchTexelRadius = 12.0;
