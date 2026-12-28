@@ -501,6 +501,16 @@ UVec2 getOptimalDispatchThreadId8x8Amd(U32 svGroupIndex, UVec2 svGroupId)
 	return svGroupId * 8u + localInvocationId;
 }
 
+// Same as getOptimalDispatchThreadId8x8Amd but for groups of groupSize x groupSize threads. Every 64 threads cover an 8x8 tile with the same
+// swizzle. groupSize should be a power of 2 and at least 8. Pass it as a constant so the divisions become shifts
+UVec2 getOptimalDispatchThreadIdAmd(U32 svGroupIndex, UVec2 svGroupId, U32 groupSize)
+{
+	const U32 tilesPerRow = groupSize / 8u;
+	const U32 tileIdx = svGroupIndex / 64u;
+	const UVec2 tile = UVec2(tileIdx % tilesPerRow, tileIdx / tilesPerRow);
+	return svGroupId * groupSize + tile * 8u + _ARmpRed8x8(svGroupIndex);
+}
+
 // https://github.com/GPUOpen-Effects/FidelityFX-CAS/blob/master/ffx-cas/ffx_a.h
 UVec2 getOptimalGroupThreadId8x8Amd(U32 svGroupIndex)
 {

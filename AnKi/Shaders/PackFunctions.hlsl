@@ -274,21 +274,40 @@ struct VBuffer
 {
 	U32 m_lod;
 	U32 m_renderableIndex;
-	U32 m_primitiveId;
-	U32 m_meshletIndex; // Relative to GpuSceneMeshLod::m_firstMeshletGeometryDescriptor
+	U32 m_primitiveId; // Only for !m_meshShaders
+	UVec3 m_vertexIndices; // Only for m_meshShaders. Relative to the LOD's vertex streams (GpuSceneMeshLod::m_firstPosition etc)
 	Bool m_meshShaders;
 };
 
+// i0 (16 bits) | i1 - i0 (signed 8 bits) | i2 - i0 (signed 8 bits). The deltas fit because a meshlet has at most kMaxVerticesPerMeshlet verts
+U32 packVBufferVertexIndices(UVec3 vertexIndices)
+{
+	static_assert(kMaxVerticesPerMeshlet <= 128); // The signed 8-bit deltas need it
+
+	const I32 delta1 = I32(vertexIndices.y) - I32(vertexIndices.x);
+	const I32 delta2 = I32(vertexIndices.z) - I32(vertexIndices.x);
+	ANKI_ASSERT(vertexIndices.x < (1u << 16u) && delta1 >= -128 && delta1 <= 127 && delta2 >= -128 && delta2 <= 127);
+
+	return vertexIndices.x | ((U32(delta1) & 0xFFu) << 16u) | (U32(delta2) << 24u);
+}
+
+UVec3 unpackVBufferVertexIndices(U32 packed)
+{
+	const I32 i0 = I32(packed & 0xFFFFu);
+	const I32 delta1 = I32(packed << 8u) >> 24; // Arithmetic shift to sign extend
+	const I32 delta2 = I32(packed) >> 24;
+	return UVec3(i0, i0 + delta1, i0 + delta2);
+}
+
 // x: renderable index (29 bits) | mesh shaders flag (1 bit) | LOD (2 bits)
-// y: primitive ID (8 bits) | LOD-relative meshlet index (24 bits) for mesh shaders, primitive ID (32 bits) otherwise
+// y: packVBufferVertexIndices() for mesh shaders, primitive ID (32 bits) otherwise
 UVec2 packVBuffer(VBuffer vbuff)
 {
 	ANKI_ASSERT(vbuff.m_renderableIndex < (1u << 29u) && vbuff.m_lod < 4u);
-	ANKI_ASSERT(!vbuff.m_meshShaders || (vbuff.m_primitiveId < 256u && vbuff.m_meshletIndex < (1u << 24u)));
 
 	UVec2 packed;
 	packed.x = (vbuff.m_renderableIndex << 3u) | (U32(vbuff.m_meshShaders) << 2u) | vbuff.m_lod;
-	packed.y = (vbuff.m_meshShaders) ? ((vbuff.m_primitiveId << 24u) | vbuff.m_meshletIndex) : vbuff.m_primitiveId;
+	packed.y = (vbuff.m_meshShaders) ? packVBufferVertexIndices(vbuff.m_vertexIndices) : vbuff.m_primitiveId;
 	return packed;
 }
 
@@ -298,7 +317,7 @@ VBuffer unpackVBuffer(UVec2 packed)
 	vbuff.m_lod = packed.x & 3u;
 	vbuff.m_meshShaders = (packed.x >> 2u) & 1u;
 	vbuff.m_renderableIndex = packed.x >> 3u;
-	vbuff.m_primitiveId = (vbuff.m_meshShaders) ? (packed.y >> 24u) : packed.y;
-	vbuff.m_meshletIndex = packed.y & 0xFFFFFFu; // Garbage if !m_meshShaders
+	vbuff.m_primitiveId = packed.y; // Garbage if m_meshShaders
+	vbuff.m_vertexIndices = unpackVBufferVertexIndices(packed.y); // Garbage if !m_meshShaders
 	return vbuff;
 }

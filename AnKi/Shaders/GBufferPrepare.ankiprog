@@ -14,6 +14,11 @@
 #include <AnKi/Shaders/Functions.hlsl>
 #include <AnKi/Shaders/GpuScene.h>
 
+constexpr U32 kHotBucketCount = 256;
+groupshared U32 g_bucketCounts[kHotBucketCount];
+
+constexpr U32 kThreadCountPerDim = 16;
+
 // ===========================================================================
 // Init                                                                      =
 // ===========================================================================
@@ -43,43 +48,68 @@ StructuredBuffer<GpuSceneRenderable> g_renderables : register(t1);
 
 RWStructuredBuffer<U32> g_bucketPixelCounts : register(u0); // One for every bucket
 
-groupshared U32 g_bucketCounts[256];
-
-[numthreads(8, 8, 1)] void main(COMPUTE_ARGS)
+[numthreads(kThreadCountPerDim, kThreadCountPerDim, 1)] void main(COMPUTE_ARGS)
 {
-	const UVec2 coord = getOptimalDispatchThreadId8x8Amd(svGroupIndex, svGroupId.xy);
+	const UVec2 coord = getOptimalDispatchThreadIdAmd(svGroupIndex, svGroupId.xy, kThreadCountPerDim);
 	const UVec2 texSize = getDimensions(g_vbufferTex);
 
-	if(any(coord >= texSize))
-	{
-		return;
-	}
-
 	const UVec2 packedVBuffer = g_vbufferTex[coord];
-	if(all(packedVBuffer == kMaxU32))
-	{
-		// Sky
-		return;
-	}
+	const Bool isSky = all(packedVBuffer == kMaxU32);
+	const Bool isPixelValid = all(coord < texSize) && !isSky;
 
 	const VBuffer vbuffer = unpackVBuffer(packedVBuffer);
 
-	const GpuSceneRenderable renderable = g_renderables[vbuffer.m_renderableIndex];
-	const U32 bucketIdx = renderable.m_gbufferRenderStateBucket;
-
-	while(true)
+	U32 bucketIdx = 0;
+	if(isPixelValid)
 	{
-		if(WaveReadLaneFirst(bucketIdx) == bucketIdx)
+		const GpuSceneRenderable renderable = g_renderables[vbuffer.m_renderableIndex];
+		bucketIdx = renderable.m_gbufferRenderStateBucket;
+	}
+
+	// Init shared memory, only what is required
+	if(isPixelValid && bucketIdx < kHotBucketCount)
+	{
+		g_bucketCounts[bucketIdx] = 0u;
+	}
+
+	GroupMemoryBarrierWithGroupSync();
+
+	// Increment the atomics. Aggregate per wave so only one lane per bucket does the atomic
+	Bool threadDoesGlobalAtomic = false;
+	if(isPixelValid)
+	{
+		while(true)
 		{
-			const U32 count = WaveActiveCountBits(true);
-
-			if(WaveIsFirstLane())
+			if(WaveReadLaneFirst(bucketIdx) == bucketIdx)
 			{
-				InterlockedAdd(g_bucketPixelCounts[bucketIdx], count);
-			}
+				const U32 count = WaveActiveCountBits(true);
+				if(WaveIsFirstLane())
+				{
+					if(bucketIdx < kHotBucketCount)
+					{
+						// Use the hot path
+						U32 prev;
+						InterlockedAdd(g_bucketCounts[bucketIdx], count, prev);
+						threadDoesGlobalAtomic = (prev == 0u);
+					}
+					else
+					{
+						// Use the cold path
+						InterlockedAdd(g_bucketPixelCounts[bucketIdx], count);
+					}
+				}
 
-			break;
+				break;
+			}
 		}
+	}
+
+	GroupMemoryBarrierWithGroupSync();
+
+	// Dump the shared memory to global memory
+	if(threadDoesGlobalAtomic)
+	{
+		InterlockedAdd(g_bucketPixelCounts[bucketIdx], g_bucketCounts[bucketIdx]);
 	}
 }
 #endif
@@ -190,51 +220,96 @@ RWTexture2D<Vec4> g_gbufferRt1 : register(u3);
 RWTexture2D<Vec4> g_gbufferRt2 : register(u4);
 RWTexture2D<Vec2> g_gbufferRt3 : register(u5);
 
-[numthreads(8, 8, 1)] void main(COMPUTE_ARGS)
+[numthreads(kThreadCountPerDim, kThreadCountPerDim, 1)] void main(COMPUTE_ARGS)
 {
-	const UVec2 coord = getOptimalDispatchThreadId8x8Amd(svGroupIndex, svGroupId.xy);
+	const UVec2 coord = getOptimalDispatchThreadIdAmd(svGroupIndex, svGroupId.xy, kThreadCountPerDim);
 	const UVec2 texSize = getDimensions(g_vbufferTex);
 
-	if(any(coord >= texSize))
+	const UVec2 packedVBuffer = g_vbufferTex[coord];
+	const Bool isSky = all(packedVBuffer == kMaxU32);
+	const Bool isPixelValid = all(coord < texSize) && !isSky;
+
+	const VBuffer vbuffer = unpackVBuffer(packedVBuffer);
+
+	U32 bucketIdx = 0;
+	if(isPixelValid)
 	{
-		return;
+		const GpuSceneRenderable renderable = g_renderables[vbuffer.m_renderableIndex];
+		bucketIdx = renderable.m_gbufferRenderStateBucket;
 	}
 
-	const UVec2 packedVBuffer = g_vbufferTex[coord];
-	if(all(packedVBuffer == kMaxU32))
+	// Init shared memory, only what is required
+	if(isPixelValid && bucketIdx < kHotBucketCount)
 	{
-		// Sky
+		g_bucketCounts[bucketIdx] = 0u;
+	}
+
+	GroupMemoryBarrierWithGroupSync();
+
+	// Increment the atomics. Aggregate per wave so only one lane per bucket does the atomic
+	Bool threadDoesGlobalAtomic = false;
+	U32 offset = 0;
+	if(isPixelValid)
+	{
+		while(true)
+		{
+			if(WaveReadLaneFirst(bucketIdx) == bucketIdx)
+			{
+				const U32 count = WaveActiveCountBits(true);
+				U32 waveBase = 0u;
+				if(WaveIsFirstLane())
+				{
+					if(bucketIdx < kHotBucketCount)
+					{
+						// Use the hot path
+						InterlockedAdd(g_bucketCounts[bucketIdx], count, waveBase);
+						threadDoesGlobalAtomic = (waveBase == 0u);
+					}
+					else
+					{
+						// Use the cold path
+						InterlockedAdd(g_bucketPixelCounts[bucketIdx], count, waveBase);
+					}
+				}
+
+				offset = WaveReadLaneFirst(waveBase) + WavePrefixCountBits(true);
+
+				break;
+			}
+		}
+	}
+
+	GroupMemoryBarrierWithGroupSync();
+
+	// Dump the shared memory to global memory
+	const U32 packedPixelCoord = (coord.x << 16u) | coord.y;
+	if(threadDoesGlobalAtomic)
+	{
+		U32 baseOffset;
+		InterlockedAdd(g_bucketPixelCounts[bucketIdx], g_bucketCounts[bucketIdx], baseOffset);
+
+		// Only the owner touches this slot here so reuse it to share the base with the rest of the group
+		g_bucketCounts[bucketIdx] = baseOffset;
+	}
+
+	GroupMemoryBarrierWithGroupSync();
+
+	if(isPixelValid && bucketIdx < kHotBucketCount)
+	{
+		offset += g_bucketCounts[bucketIdx];
+	}
+
+	if(isPixelValid)
+	{
+		g_pixels[g_bucketPixelOffsets[bucketIdx] + offset] = packedPixelCoord;
+	}
+	else
+	{
+		// Clear the GBuffer
 		g_gbufferRt0[coord] = 0.0;
 		g_gbufferRt1[coord] = 0.0;
 		g_gbufferRt2[coord] = 0.0;
 		g_gbufferRt3[coord] = 1.0; // Velocity of 1.0 means no velocity
-		return;
 	}
-
-	const VBuffer vbuffer = unpackVBuffer(packedVBuffer);
-	const GpuSceneRenderable renderable = g_renderables[vbuffer.m_renderableIndex];
-	const U32 bucketIdx = renderable.m_gbufferRenderStateBucket;
-
-	U32 offset;
-	while(true)
-	{
-		if(WaveReadLaneFirst(bucketIdx) == bucketIdx)
-		{
-			const U32 count = WaveActiveCountBits(true);
-			U32 baseOffset = 0;
-			if(WaveIsFirstLane())
-			{
-				InterlockedAdd(g_bucketPixelCounts[bucketIdx], count, baseOffset);
-			}
-
-			offset = WaveReadLaneFirst(baseOffset) + WavePrefixCountBits(true);
-
-			break;
-		}
-	}
-
-	// Writeout
-	const U32 packedPixelCoord = (coord.x << 16u) | coord.y;
-	g_pixels[g_bucketPixelOffsets[bucketIdx] + offset] = packedPixelCoord;
 }
 #endif

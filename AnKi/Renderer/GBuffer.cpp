@@ -263,7 +263,7 @@ void GBuffer::populateRenderGraph()
 			cmdb.bindSrv(1, 0, GpuSceneArrays::Renderable::getSingleton().getBufferView());
 			cmdb.bindUav(0, 0, bucketPixelCountsBuff);
 
-			dispatchPPCompute(cmdb, 8, 8, getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y);
+			dispatchPPCompute(cmdb, 16, 16, getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y);
 		});
 	}
 
@@ -322,7 +322,7 @@ void GBuffer::populateRenderGraph()
 				rgraphCtx.bindUav(2 + i, 0, m_runCtx.m_colorRts[i]);
 			}
 
-			dispatchPPCompute(cmdb, 8, 8, getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y);
+			dispatchPPCompute(cmdb, 16, 16, getRenderer().getInternalResolution().x, getRenderer().getInternalResolution().y);
 		});
 	}
 

@@ -99,7 +99,7 @@ struct MeshPerPrimitiveOut
 
 	ANKI_PER_PRIMITIVE_MEMBER U32 m_renderableIndexAndLod : RENDERABLE_IDX;
 
-	ANKI_PER_PRIMITIVE_MEMBER U32 m_meshletIndexAndPrimitiveId : MESHLET_IDX;
+	ANKI_PER_PRIMITIVE_MEMBER U32 m_packedVertexIndices : VERTEX_INDICES; // See packVBufferVertexIndices()
 
 #if REALLY_ALPHA_TEST
 	ANKI_PER_PRIMITIVE_MEMBER U32 m_constantsOffset : CONSTS_OFFSET;
@@ -241,8 +241,7 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 			primitives[idx].m_constantsOffset = renderable.m_constantsOffset;
 #	endif
 			primitives[idx].m_renderableIndexAndLod = (instance.m_renderableIndex << 3u) | instance.m_lod;
-			primitives[idx].m_meshletIndexAndPrimitiveId =
-				(idx << 24u) | (instance.m_meshletGeometryDescriptorIndex - meshLod.m_firstMeshletGeometryDescriptor);
+			primitives[idx].m_packedVertexIndices = packVBufferVertexIndices(prim + meshlet.m_relativeFirstVertex);
 		}
 	}
 }
@@ -307,8 +306,7 @@ void main(
 #		if MESH_SHADERS
 	vbuff.m_renderableIndex = primOut.m_renderableIndexAndLod >> 3u;
 	vbuff.m_lod = primOut.m_renderableIndexAndLod & 7u;
-	vbuff.m_meshletIndex = primOut.m_meshletIndexAndPrimitiveId & 0xFFFFFFu;
-	vbuff.m_primitiveId = primOut.m_meshletIndexAndPrimitiveId >> 24u;
+	vbuff.m_vertexIndices = unpackVBufferVertexIndices(primOut.m_packedVertexIndices);
 	vbuff.m_meshShaders = true;
 #		else
 	vbuff.m_renderableIndex = vertOut.m_renderableIndexAndLod >> 3u;
@@ -356,24 +354,21 @@ void main(
 	WhiteNoiseRandomGenerator randg = createWhiteNoiseRandomGenerator(coord, g_globalRendererConstants.m_frame);
 	const F32 randFactor = rand(randg);
 
-	// Read the vertex
-	UnpackedMeshVertex verts[3];
+	// Read the vertices. Only compute the indices in the branch so the vertex fetch is not duplicated
+	UVec3 vertIndices;
 	if(vbuff.m_meshShaders)
 	{
-		const MeshletGeometryDesc meshlet = g_meshletGeometryDescriptors[meshLod.m_firstMeshletGeometryDescriptor + vbuff.m_meshletIndex];
-		const UVec3 indices = g_unifiedGeom_R8G8B8A8_Uint[meshlet.m_firstPrimitive + vbuff.m_primitiveId].xyz;
-		[unroll] for(U32 i = 0; i < 3; ++i)
-		{
-			verts[i] = loadVertexLocalIndex(meshLod, meshlet, indices[i]);
-		}
+		vertIndices = vbuff.m_vertexIndices;
 	}
 	else
 	{
-		const U16Vec3 indices = g_unifiedGeom.Load<U16Vec3>(meshLod.m_firstIndex * sizeof(U16) + vbuff.m_primitiveId * sizeof(U16Vec3));
-		[unroll] for(U32 i = 0; i < 3; ++i)
-		{
-			verts[i] = loadVertex(meshLod, indices[i]);
-		}
+		vertIndices = g_unifiedGeom.Load<U16Vec3>(meshLod.m_firstIndex * sizeof(U16) + vbuff.m_primitiveId * sizeof(U16Vec3));
+	}
+
+	UnpackedMeshVertex verts[3];
+	[unroll] for(U32 i = 0; i < 3; ++i)
+	{
+		verts[i] = loadVertex(meshLod, vertIndices[i]);
 	}
 
 	Vec3 prevLocalPositions[3];
