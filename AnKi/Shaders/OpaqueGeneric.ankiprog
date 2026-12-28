@@ -97,9 +97,7 @@ struct MeshPerPrimitiveOut
 {
 	ANKI_PER_PRIMITIVE_MEMBER Bool m_cullPrimitive : SV_CULLPRIMITIVE;
 
-	ANKI_PER_PRIMITIVE_MEMBER U32 m_renderableIndexAndLod : RENDERABLE_IDX;
-
-	ANKI_PER_PRIMITIVE_MEMBER U32 m_packedVertexIndices : VERTEX_INDICES; // See packVBufferVertexIndices()
+	ANKI_PER_PRIMITIVE_MEMBER UVec2 m_packedVBuffer : PACKED_VBUFFER;
 
 #if REALLY_ALPHA_TEST
 	ANKI_PER_PRIMITIVE_MEMBER U32 m_constantsOffset : CONSTS_OFFSET;
@@ -240,8 +238,14 @@ main(U32 svGroupId : SV_GROUPID, U32 svGroupIndex : SV_GROUPINDEX, out vertices 
 #	if REALLY_ALPHA_TEST
 			primitives[idx].m_constantsOffset = renderable.m_constantsOffset;
 #	endif
-			primitives[idx].m_renderableIndexAndLod = (instance.m_renderableIndex << 3u) | instance.m_lod;
-			primitives[idx].m_packedVertexIndices = packVBufferVertexIndices(prim + meshlet.m_relativeFirstVertex);
+
+			VBuffer vbuffer;
+			vbuffer.m_lod = instance.m_lod;
+			vbuffer.m_renderableIndex = instance.m_renderableIndex;
+			vbuffer.m_primitiveId = 0;
+			vbuffer.m_vertexIndices = prim + meshlet.m_relativeFirstVertex;
+			vbuffer.m_meshShaders = true;
+			primitives[idx].m_packedVBuffer = packVBuffer(vbuffer);
 		}
 	}
 }
@@ -302,19 +306,16 @@ void main(
 
 	// VBuffer out
 #	if VBUFFER
-	VBuffer vbuff;
 #		if MESH_SHADERS
-	vbuff.m_renderableIndex = primOut.m_renderableIndexAndLod >> 3u;
-	vbuff.m_lod = primOut.m_renderableIndexAndLod & 7u;
-	vbuff.m_vertexIndices = unpackVBufferVertexIndices(primOut.m_packedVertexIndices);
-	vbuff.m_meshShaders = true;
+	pixelOut = primOut.m_packedVBuffer;
 #		else
+	VBuffer vbuff;
 	vbuff.m_renderableIndex = vertOut.m_renderableIndexAndLod >> 3u;
 	vbuff.m_lod = vertOut.m_renderableIndexAndLod & 7u;
 	vbuff.m_primitiveId = svPrimitiveId;
 	vbuff.m_meshShaders = false;
-#		endif // MESH_SHADERS
 	pixelOut = packVBuffer(vbuff);
+#		endif // MESH_SHADERS
 #	endif // VBUFFER
 }
 #endif
