@@ -10,7 +10,7 @@
 #include <AnKi/Collision/Sphere.h>
 #include <AnKi/Resource/MeshBinary.h>
 #include <AnKi/Shaders/MeshTypes.h>
-#include <MeshOptimizer/meshoptimizer.h>
+#include <MeshOptimizer/src/meshoptimizer.h>
 
 namespace anki {
 

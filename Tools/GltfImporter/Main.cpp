@@ -301,7 +301,7 @@ int myMain(int argc, char** argv)
 		return 1;
 	}
 
-	ANKI_IMPORTER_LOGI("File written: {}", cmdArgs.m_inputFname);
+	ANKI_IMPORTER_LOGI("GLTF imported: {}", cmdArgs.m_inputFname);
 
 	return 0;
 }
